@@ -55,12 +55,15 @@ export function savedMenu(id) {
     title,
     items: rows.map(([name, price, description = '']) => ({ name, price, description })),
   }))
-  return { sections, updatedAt: null, policyCheckedAt: null }
+  const source = sources.get(id)?.url
+  return { sections, ...(source && { source }), updatedAt: null, policyCheckedAt: null }
 }
 
 // Gran Morsi also lists packages, glass/bottle pairs and unpriced bottles.
 // Keep those sections when a refresh returns only individually priced dishes.
 export function completeMenu(id, menu) {
+  // Older cache entries and refreshed featured menus can omit the catalog URL.
+  if (!menu?.source && sources.has(id)) menu = { ...menu, source: sources.get(id).url }
   if (id !== 'gran' || !menu?.sections?.length) return menu
   const sectionKey = (title) => title.toLowerCase().split(' (')[0].trim()
   const sections = new Map(savedMenu(id).sections.map((s) => [sectionKey(s.title), s]))

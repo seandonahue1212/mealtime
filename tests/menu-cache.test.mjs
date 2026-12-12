@@ -23,6 +23,7 @@ test('every opening venue has a sized image and instant menu, also after adding 
     const key = p.photo
     assert.ok(publicPage(sources.get(key).url), key)
     const saved = savedMenu(key)
+    assert.equal(saved.source, sources.get(key).url)
     assert.ok(saved.sections.flatMap((s) => s.items).length >= 5, key)
     assert.deepEqual(await menuFor({ id: key }), saved)
     const added = venue(publicPlace(p))
@@ -161,6 +162,7 @@ test('featured refresh uses the fixed branch URL and reuses the result after sel
   })
   const menuFor = menuService()
   const menu = await menuFor({ id: p.photo })
+  assert.equal(menu.source, sources.get(p.photo).url)
   assert.equal(menu.sections[0].items[0].name, 'Dish 0')
   assert.deepEqual(await menuFor(venue(publicPlace(p))), menu)
   assert.equal(mock.mock.callCount(), 1)

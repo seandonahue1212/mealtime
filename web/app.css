@@ -739,7 +739,7 @@ details[open] > summary svg:last-child {
   margin-block: 16px;
   border-block: 1px solid var(--l);
 }
-.menu-access:not([hidden]) {
+.menu-access {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -751,7 +751,7 @@ details[open] > summary svg:last-child {
   width: auto;
   min-height: 48px;
 }
-.menu-access:not([hidden]) + .menu-section {
+.menu-section + .menu-access {
   border-top: 1px solid var(--l);
 }
 .venue-menu > p {

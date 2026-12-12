@@ -528,9 +528,8 @@ const refreshAt = new Map()
 const pendingMenus = new Map()
 const previewMisses = new Set()
 const menuPanel = '<div class="venue-menu" role="region" aria-label="Menu"></div>'
-function menuContent(menu, opened = []) {
-  const access = menu.source ? '<div class=menu-access>' + linkout(menu.source, menuLinkLabel(menu)) + '</div>' : ''
-  return access + menu.sections.map(({ title, items }, index) =>
+function menuSections(sections, opened = []) {
+  return sections.map(({ title, items }, index) =>
     `<details class=menu-section ${(opened[index] ?? index === 0) ? 'open' : ''}>
       <summary>${e(menuSectionTitle(title))}${ic('ChevronDown', 16)}</summary>
       <ul>${items.map(item => `<li><div><strong>${e(item.name)}</strong>
@@ -538,8 +537,10 @@ function menuContent(menu, opened = []) {
         <span>${e(item.price)}</span></li>`).join('')}</ul>
     </details>`).join('')
 }
-function menuLinkLabel(menu) {
-  return menu?.shared ? 'Brand menu' : menu?.external ? 'Menu source' : 'View menu'
+function menuContent(p, menu, opened) {
+  return menuSections(menu?.sections || [], opened) +
+    '<div class=menu-access>' + linkout(findMenuUrl(p, menu), 'View menu') +
+    '<span class=sm role=status></span></div>'
 }
 function menuRequest(p) {
   const pid = featuredKey(p) || p.id
@@ -632,44 +633,30 @@ async function fillMenu(p) {
   const saved = !!previous?.sections.length
   const fresh = !previewMisses.has(key) && refreshAt.get(key) > Date.now()
   const emptyMessage = 'Dishes unavailable right now.'
-  let hint, access
-  if (saved) {
-    panel.innerHTML = menuContent(previous)
-  } else {
-    // The link works immediately. Keep it in place if dishes arrive while
-    // someone is trying to follow it or navigating with the keyboard.
-    const url = findMenuUrl(p, previous)
-    const label = url.startsWith('https://www.google.com/') || new URL(url).pathname === '/'
-      ? 'Find menu' : menuLinkLabel(previous)
-    panel.innerHTML = '<div class=menu-access>' + linkout(url, label) +
-      '<span class=sm role=status></span></div>'
-    access = panel.querySelector('a')
-    if (fresh) panel.querySelector('[role=status]').textContent = emptyMessage
-    else hint = setTimeout(() => {
-      if (panel.isConnected) panel.querySelector('[role=status]').textContent = 'Looking for dishes…'
-    }, 400)
+  panel.innerHTML = menuContent(p, previous)
+  const status = panel.querySelector('[role=status]')
+  if (fresh) {
+    if (!saved) status.textContent = emptyMessage
+    return
   }
-  if (fresh) return
+  const hint = !saved && setTimeout(() => {
+    if (panel.isConnected) status.textContent = 'Looking for dishes…'
+  }, 400)
   const menu = await loadMenu(request)
   clearTimeout(hint)
   if (!panel.isConnected) return
-  if (access) {
-    panel.querySelector('[role=status]').textContent = menu?.sections?.length ? '' : emptyMessage
-    if (menu?.source) {
-      access.href = findMenuUrl(p, menu)
-      access.firstChild.textContent = (new URL(access.href).pathname === '/' ? 'Find menu' : menuLinkLabel(menu)) + ' '
-    }
-    if (menu?.sections?.length) {
-      if (!menu.source && document.activeElement !== access) access.closest('.menu-access').hidden = true
-      panel.insertAdjacentHTML('beforeend', menuContent({sections:menu.sections}))
-    }
+  if (!saved) {
+    status.textContent = menu?.sections?.length ? '' : emptyMessage
+    if (menu?.source) panel.querySelector('a').href = findMenuUrl(p, menu)
+    // Keep the link focused when dishes arrive above it.
+    if (menu?.sections?.length) panel.insertAdjacentHTML('afterbegin', menuSections(menu.sections))
     return
   }
   if (!menu?.sections?.length || (menu.updatedAt || 0) <= (previous.updatedAt || 0)) return
   // An open accordion or a focused menu is already being read. Keep it stable.
   if (panel.contains(document.activeElement) || panel.getBoundingClientRect().top < 0) return
   const opened = [...panel.querySelectorAll('.menu-section')].map(section => section.open)
-  panel.innerHTML = menuContent(menu, opened)
+  panel.innerHTML = menuContent(p, menu, opened)
 }
 const policies = new Map(), policyReads = new Map()
 function recentPolicy(pid) {
@@ -1278,7 +1265,9 @@ function detail() {
  ${p.checked ? `<p class=sm>${e(p.source)} checked for ${p.count} at ${new Date(p.checked).toLocaleTimeString()}.</p>` : ''}
  ${p.times?.length ? `<h2>Table times</h2><div class=row style="flex-wrap:wrap">${p.times.map((t) => (m.open.some((s) => s.time === t && s.pid === p.id) ? b('time:' + t, fmt(t), 'tag') : `<span class=sm>${fmt(t)} · Conflict</span>`)).join('')}</div>` : ''}
  ${m.host && !m.awaiting && connected() && biltState.tables ? b('liveTable:' + p.id, 'Check with Bilt', 'btn pill') : ''}
- ${m.host && !m.awaiting ? b('slots', 'Enter checked times', 'link') : ''}${menuPanel}${m.host ? b('drop', 'Remove from shortlist', 'link') : ''}${linkout(dest(p), 'Restaurant booking page')}${linkout('https://maps.apple.com/?q=' + encodeURIComponent(p.name + ' ' + (p.address || m.area)), 'Directions')}</div>${foot(v ? b('select:' + p.id, 'Choose ' + e(p.name)) : b('table', 'Back to the table', 'btn ghost'))}`)
+ ${m.host && !m.awaiting ? b('slots', 'Enter checked times', 'link') : ''}${menuPanel}
+ ${linkout('https://maps.apple.com/?q=' + encodeURIComponent(p.name + ' ' + (p.address || m.area)), 'Directions')}
+ ${m.host ? b('drop', 'Remove from shortlist', 'link') : ''}${linkout(dest(p), 'Restaurant booking page')}</div>${foot(v ? b('select:' + p.id, 'Choose ' + e(p.name)) : b('table', 'Back to the table', 'btn ghost'))}`)
   fillMenu(p)
   fillTerms(p)
 }
@@ -1361,8 +1350,8 @@ function done() {
   const p = find(m.booked.pid)
   draw(`${bar('home', '', 'options', 'Ellipsis')}<div class="mid pad">${sp}<div class="ctr red">${ic('CircleCheck', 18)}${m.booked.source === 'Bilt' ? 'Reserved through Bilt' : 'Confirmed by host'}</div><h1>${e(p.name)}</h1>${tableArt()}
  <div style="font-size:17px;line-height:1.7">${when(m.date)} · ${fmt(m.booked.time)}<br>${e(p.address || m.area)}</div>
- ${benefit(p,m.date)}${linkout('https://maps.apple.com/?q=' + encodeURIComponent(p.name + ' ' + (p.address || m.area)), 'Directions')}
- ${menuPanel}
+ ${benefit(p,m.date)}${menuPanel}
+ ${linkout('https://maps.apple.com/?q=' + encodeURIComponent(p.name + ' ' + (p.address || m.area)), 'Directions')}
  ${p.id === 'gran' ? b('receipt', 'Group menu estimate', 'link') : ''}
  </div>${foot(b('shareDone', ic('Share', 19) + 'Share meal plans', 'btn pill') + b('calendar', ic('CalendarPlus', 17) + 'Add to calendar', 'link').replace('class="link"', 'class="link" style="margin:auto"'))}`)
   fillMenu(p)
@@ -2169,7 +2158,7 @@ async function boot() {
   let [kind, i, c] = location.hash.slice(1).split('/')
   if (!catalog.length) {
     const [opening, data] = await Promise.all([
-      Promise.resolve(window.openingPlaces).then(value => value || fetch('/places?menus=1&v=2').then(r => r.json())),
+      Promise.resolve(window.openingPlaces).then(value => value || fetch('/places?menus=1&v=3').then(r => r.json())),
       api('session'),
     ])
     // Older servers can still return the inline menu array during a rolling update.

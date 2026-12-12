@@ -22,7 +22,7 @@ async function review(engine, executablePath) {
         const sections = data.preview ? [] : [
           {title:'Appetizers',items:[{name:'Guacamole',price:'$11.95',description:''}]},
         ]
-        return route.fulfill({json:{sections,updatedAt:Date.now(),source:'https://lupeskitchen.com/new-york-soho-lupe-s-east-la-kitchen-food-menu'}})
+        return route.fulfill({json:{sections,external:true,updatedAt:Date.now(),source:'https://lupeskitchen.com/new-york-soho-lupe-s-east-la-kitchen-food-menu'}})
       }
       if (data.pid === 'nyc-50086442') {
         await gate.promise
@@ -43,6 +43,15 @@ async function review(engine, executablePath) {
       await page.locator('#app .venue-menu '+selector).first().waitFor({timeout:1400})
       return Date.now()-start
     }
+    const link = page.locator('#app .venue-menu a')
+    const checkMenuLink = async () => {
+      assert.equal(await link.count(), 1)
+      assert.equal((await link.textContent()).trim(), 'View menu')
+      assert.equal(await link.getAttribute('target'), '_blank')
+      assert.match(await link.getAttribute('href'), /^https:\/\//)
+      assert.ok(await page.locator('#app .venue-menu > .menu-access:last-child').isVisible())
+      assert.ok(await page.locator('#app .venue-menu + a').filter({hasText:'Directions'}).isVisible())
+    }
     await page.goto(url)
     await tap('new')
     await signup(page,'Menu review')
@@ -50,13 +59,15 @@ async function review(engine, executablePath) {
     await search('Katzs deli')
     const saved = await select('li')
     await page.locator('#app').getByText('Pastrami',{exact:true}).waitFor()
+    await checkMenuLink()
+    assert.equal(await link.getAttribute('href'), 'https://katzsdelicatessen.com/store-menu')
     assert(!calls.some(c=>c.pid==='nyc-40732665'))
     await tap('add')
     const preview = page.waitForRequest(r=>r.url().endsWith('/api') && r.postDataJSON()?.pid==='nyc-50086442')
     await search('Crown Shy')
     assert.equal((await preview).postDataJSON().preview,true)
     const direct = await select('a')
-    const link = page.locator('#app .venue-menu a')
+    await checkMenuLink()
     assert.equal(await link.getAttribute('href'),'https://www.crownshy.nyc/menus/')
     await page.locator('#app .menu-access [role=status]').getByText(/Looking for dishes/).waitFor()
     assert(await button('addBranch').isEnabled())
@@ -67,6 +78,7 @@ async function review(engine, executablePath) {
     const finished = page.waitForResponse(r=>r.url().endsWith('/api') && r.request().postDataJSON()?.pid==='nyc-50086442')
     gate.resolve()
     await finished
+    await checkMenuLink()
     assert.match(await link.getAttribute('href'), /Lilia/i)
     assert.equal(await page.locator('#app').getByText('Test risotto').count(),0)
     await tap('add')
@@ -81,6 +93,7 @@ async function review(engine, executablePath) {
     await (await response).finished()
     await select('li')
     await page.locator('#app .venue-menu').getByText('Guacamole').waitFor()
+    await checkMenuLink()
     assert.match(await link.getAttribute('href'), /lupeskitchen.com.*food-menu$/)
     await tap('add')
     await select('li')

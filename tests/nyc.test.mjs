@@ -125,3 +125,20 @@ test('String searches with public branch details, accepts street abbreviations a
   ])
   assert.equal(sent[1][1].url, 'https://match.example.com/menu')
 })
+
+test('Nobu Downtown is one restaurant across map, search, draft, and manual suggestions', async () => {
+  const { create, id, mutate } = await import('../netlify/server/meal.mjs')
+  const { sameVenue } = await import('../web/nyc.js')
+  const hits = searchCity(places,'Nobu')
+  assert.deepEqual(hits.filter(p=>p.address.startsWith('195 Broadway')).map(p=>p.id),['nobu'])
+  assert.ok(hits.some(p=>p.name.includes('Fifty Seven')))
+  const permit = {id:'nyc-50060822'}
+  assert.equal(venue(permit).id,'nobu')
+  assert.equal(sameVenue({name:'Nobu',address:'195 Broadway'},venue(permit)),true)
+  assert.equal(sameVenue({name:'Nobu',address:'40 W 57th St'},venue(permit)),false)
+  const host=id()
+  const m=create({name:'Host',date:'2099-01-01',area:'NYC',time:1140,start:1100,end:1200,
+    places:[permit,{id:'nobu'}]},host)
+  assert.equal(m.places.length,1)
+  assert.throws(()=>mutate(m,host,{action:'add',place:{name:'Nobu',address:'195 Broadway'}}),/Already/)
+})

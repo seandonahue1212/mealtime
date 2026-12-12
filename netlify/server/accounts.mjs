@@ -134,6 +134,7 @@ export async function dashboard(account, read) {
           approvals: v.host && !v.booked ? v.requests.length : 0,
           reopened: !!v.reopened,
           declined: v.me?.declined,
+          needsReply: !!v.me?.needsReply,
           address: v.booked && v.places.find((p) => p.id === v.booked.pid)?.name,
         }
       }),

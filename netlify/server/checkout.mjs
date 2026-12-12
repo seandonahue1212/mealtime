@@ -102,3 +102,26 @@ export function verifySession(data, cart) {
     throw Error('Unknown status')
   return data.status
 }
+
+// Check only the hosted HTML shell. Never send a launch code or partner token.
+export async function hostedAccess(sessionId, request = fetch) {
+  if (!/^[a-zA-Z0-9_-]{8,128}$/.test(sessionId)) return 'unknown'
+  try {
+    const r = await request(staging + '/checkout/' + sessionId, {
+      redirect: 'manual', signal: AbortSignal.timeout(4500), headers: { Accept: 'text/html' },
+    })
+    if (r.status === 401 || r.status === 403) {
+      await r.body?.cancel()
+      return 'protected'
+    }
+    if (!r.ok || !r.headers.get('content-type')?.includes('text/html')) {
+      await r.body?.cancel()
+      return 'unknown'
+    }
+    const html = await r.text()
+    if (/protected page/i.test(html)) return 'protected'
+    return /<html[\s>]/i.test(html) ? 'available' : 'unknown'
+  } catch {
+    return 'unknown'
+  }
+}

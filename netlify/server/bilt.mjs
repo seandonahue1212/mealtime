@@ -1,6 +1,7 @@
+import { futureSeating } from '../../web/meal-time.js'
 import { checkPolicy } from './string.mjs'
 import { start, connect } from './member.mjs'
-import { checkout, sessionInfo, verifySession } from './checkout.mjs'
+import { checkout, sessionInfo, verifySession, hostedAccess } from './checkout.mjs'
 import {
   argumentsFor,
   findTables,
@@ -10,7 +11,7 @@ import {
   providerLink,
   localWindow,
 } from './tables.mjs'
-import { check, id, match, people } from './meal.mjs'
+import { check, id, match, people, bookingRevision, awaitingReplies } from './meal.mjs'
 import { recommendations } from '../../scripts/personalize.mjs'
 
 const sessions = new Map(),
@@ -89,7 +90,7 @@ export async function lookup(member, m, pid) {
   return availability(member, planFor(m), place, m.plan)
 }
 export async function availability(member, plan, place, revision) {
-  check(localWindow(plan, place), 'Choose a future time to check availability.')
+  check(futureSeating(plan.date, plan.time) && localWindow(plan, place), 'Choose a future time to check availability.')
   let result
   try {
     result = await findTables(member, plan, place, place.biltId)
@@ -105,6 +106,7 @@ export async function availability(member, plan, place, revision) {
     checked: result.at,
     restaurant: result.match.id,
     times: [...result.slots.keys()]
+      .filter(time => futureSeating(plan.date, time))
       .sort((a, b) => Math.abs(a - plan.time) - Math.abs(b - plan.time))
       .slice(0, 35),
   }
@@ -112,7 +114,7 @@ export async function availability(member, plan, place, revision) {
 export function applyLookup(m, data) {
   const p = m.places.find((v) => v.id === data.pid)
   check(
-    p &&
+    p && !awaitingReplies(m) &&
       !m.booked &&
       !m.reserving &&
       m.plan === data.plan &&
@@ -138,7 +140,7 @@ function allowed(m, x) {
       !m.reserving &&
       place?.source === 'Bilt' &&
       place.biltId != null &&
-      m.rev === x.rev &&
+      bookingRevision(m) === x.rev &&
       match(m).open.some((s) => s.pid === x.pid && s.time === x.time),
     'Review the latest table before booking.',
   )
@@ -211,7 +213,7 @@ async function recheck(member, m, x, verify) {
     date: plan.date,
     pid: x.pid,
     time: x.time,
-    rev: m.rev,
+    rev: bookingRevision(m),
     mid: m.id,
   }
 }
@@ -262,15 +264,15 @@ export async function reserve(member, token, m, x, persist, verify = checkPolicy
   await persist()
   check(outcome === 'confirmed', 'Bilt declined this reservation. Check available times again.')
 }
-export async function cartFor(m, x, persist, provider = { checkout, sessionInfo }) {
+export async function cartFor(m, x, persist, provider = { checkout, sessionInfo, hostedAccess }) {
   const count = people(m).length
   check(
-    !m.reserving && m.places.some((p) => p.id === 'gran') && (!m.booked || m.booked.pid === 'gran'),
+    !m.reserving && !awaitingReplies(m) && m.places.some((p) => p.id === 'gran') && (!m.booked || m.booked.pid === 'gran'),
     'Choose Gran Morsi for this test menu.',
   )
   const launch = x.action === 'biltCheckout'
   const create = launch || x.action === 'biltPrepare'
-  if (create) check(m.rev === x.rev && x.count === count, 'The meal changed. Review the subtotal again.')
+  if (create) check(bookingRevision(m) === x.rev && x.count === count, 'The meal changed. Review the subtotal again.')
   let cart = m.staging
   const verify = async () => {
     const data = await provider.sessionInfo(cart.sessionId)
@@ -283,6 +285,14 @@ export async function cartFor(m, x, persist, provider = { checkout, sessionInfo 
     }
     return status
   }
+  async function access() {
+    const state = await provider.hostedAccess(cart.sessionId)
+    if (cart.access !== state) {
+      cart.access = state
+      await persist()
+    }
+    return state === 'available'
+  }
   const sameMeal = () => cart.count === count && cart.date === m.date
   if (cart?.sessionId) {
     const status = await verify()
@@ -291,7 +301,8 @@ export async function cartFor(m, x, persist, provider = { checkout, sessionInfo 
     if (status !== 'OPEN') cart = null
     else {
       check(sameMeal(), 'The open test cart has a different date or headcount. Wait for it to expire.')
-      if (!launch) return { status, count }
+      const available = await access()
+      if (!launch || !available) return { status, count }
     }
   }
   if (!create) return { status: cart?.status || 'NONE' }
@@ -309,6 +320,7 @@ export async function cartFor(m, x, persist, provider = { checkout, sessionInfo 
   }
   const status = await verify()
   check(sameMeal(), 'The original test cart was recovered. The meal has changed since then.')
+  if (status === 'OPEN' && (!launch || !cart.access) && !(await access())) return { status, count }
   if (launch && status === 'OPEN') {
     check(result.url, 'This checkout was already opened. Return to Bilt or refresh payment status.')
     return { status, count, url: result.url }

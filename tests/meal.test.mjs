@@ -14,7 +14,7 @@ const setup = (opts = {}) => {
       start: 1080,
       end: 1210,
       time: 1170,
-      date: '2026-12-19',
+      date: '2099-12-19',
       area: 'Tribeca',
       places: [{ id: 'gran' }, { id: 'pep' }, { id: 'white' }],
       invite: true,
@@ -103,7 +103,7 @@ test('check times expire and are specific to party size and date', () => {
   assert.throws(() => save(1))
   save(2)
   assert.equal(match(m).open.length, 1)
-  act(h, 'edit', { title: 'Lunch', area: 'Tribeca', time: 710, date: '2026-12-20' })
+  act(h, 'edit', { title: 'Lunch', area: 'Tribeca', time: 710, date: '2099-12-20' })
   assert.equal(match(m).open.length, 0)
 })
 test('a hard budget blocks a required menu but allows an optional menu', () => {
@@ -284,4 +284,77 @@ test('the radius filters and orders known places by straight-line miles', () => 
   assert.deepEqual(nearby(list, center), [center, close])
   assert.deepEqual(nearby(list, { ...center, radius: 1 }), [center, close, far])
   assert.equal(nearby(list, null), list)
+})
+
+test('a new date needs fresh replies, including guests admitted after rescheduling', () => {
+  for (const invite of [true, false]) {
+    const { m, act, join } = setup({ times: false, invite })
+    join()
+    act(h, 'edit', {title:'Sunday', date:'2099-12-20', time:m.time, area:m.area})
+    if (!invite) act(h, 'permit', {uid:getView(m,h).requests[0].id, ok:true})
+    const slots = () => act(h, 'slots', {pid:'gran', count:2, date:m.date, times:[1170]})
+    const v = getView(m,g)
+    assert.equal(v.me.needsReply,true)
+    assert.equal(v.guests.length,1)
+    assert.equal(getView(m,h).awaiting,1)
+    assert.throws(slots, /Wait for replies/)
+    const old = {name:'Sam', start:1110, end:1170, dateVersion:0}
+    assert.throws(() => act(g,'reply',old),/date changed/)
+    act(g,'reply',{...old,dateVersion:v.dateVersion})
+    slots()
+    assert.equal(match(m).open.length,1)
+    assert.equal(getView(m,h).guests.length,2)
+  }
+})
+
+test('unchanged replies, budget, diet and title edits preserve a private yes or no', () => {
+  for (const yes of [true,false]) {
+    const { m, act, join } = setup()
+    join()
+    act(g,'respond',{keyReply:getView(m,g).ask.key,yes})
+    const previous = {...member(m,g)}
+    act(g,'reply',previous)
+    act(g,'reply',{...previous,diet:'vegan',budget:30})
+    act(h,'edit',{date:m.date,area:m.area,time:m.time,title:'Updated title'})
+    assert.equal(match(m).ask,null)
+    assert.equal(match(m).open.length,yes ? 2 : 0)
+    assert.deepEqual(getView(m,g).acceptedTimes, yes ? [1185] : [])
+    assert.deepEqual(getView(m,h).acceptedTimes, [])
+    act(g,'reply',{...previous,end:1160})
+    assert.equal(match(m).ask?.time,1185)
+  }
+})
+
+test('NYC wall time rejects stale, impossible and skipped times independent of browser zone', async () => {
+  const {futureSeating} = await import('../web/meal-time.js')
+  const now = Date.parse('2026-12-12T19:20:20Z')
+  assert.equal(futureSeating('2026-12-12',860,now),false)
+  assert.equal(futureSeating('2026-12-12',861,now),true)
+  assert.equal(futureSeating('2027-02-29',780,now),false)
+  assert.equal(futureSeating('2027-03-14',150,now),false)
+  assert.equal(futureSeating('2027-03-14',180,now),true)
+  assert.throws(() => setup({date:'2000-01-01'}),/future/)
+  const {m,act} = setup()
+  assert.throws(() => act(h,'edit',{area:m.area,title:m.title,date:'2000-01-01',time:600}), /future/)
+  m.date = '2000-01-01'
+  assert.throws(() => act(h,'slots',{date:m.date,count:1,pid:'gran',times:[600]}),/future/)
+})
+
+test('chat advances the stream cursor without invalidating a review', async () => {
+  const {advanceRevision} = await import('../netlify/server/meal.mjs')
+  const { m, act, join } = setup()
+  join({end:1200})
+  const before=getView(m,h)
+  const choice={pid:'gran',time:1185,count:2,rev:before.bookingRev,confirmed:true}
+  for (const text of ['Hey', 'Thanks']) {
+    act(g,'message',{text})
+    advanceRevision(m,'message')
+  }
+  const after=getView(m,h)
+  assert.equal(after.rev,before.rev+2)
+  assert.equal(after.bookingRev,before.bookingRev)
+  assert.equal(after.messages.length,2)
+  mutate(structuredClone(m),h,{action:'confirm',...choice})
+  advanceRevision(m,'slots')
+  assert.throws(()=>act(h,'confirm',choice),/group or table changed/)
 })

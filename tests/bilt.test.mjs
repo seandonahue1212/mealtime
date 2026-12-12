@@ -202,6 +202,7 @@ test('Checkout ignores redirect claims, reuses open order and verifies amount an
     amounts: { subtotalCents: 19000, currency: 'USD' },
   }
   const provider = {
+    hostedAccess: async () => 'available',
     checkout: async (count, order) => {
       orders.push(order)
       return { sessionId: data.sessionId, url: 'launch' }
@@ -462,6 +463,7 @@ test('preparing and recovering a staging cart never launches or duplicates an or
   const { m, guest } = await group()
   const orders = []
   const provider = {
+    hostedAccess: async () => 'available',
     async checkout(count, order) {
       orders.push(order)
       if (orders.length === 1) throw Error('timeout')
@@ -488,4 +490,44 @@ test('preparing and recovering a staging cart never launches or duplicates an or
   await assert.rejects(act('biltCheckout'), /Unexpected cart/)
   assert.equal(orders.length,2)
   assert.equal(m.booked,undefined)
+})
+
+test('a chat message during Bilt review keeps the same preview valid', async () => {
+  const {advanceRevision} = await import('../netlify/server/meal.mjs')
+  const {m,guest,preview,submit,calls}=await group()
+  const {ticket}=await preview()
+  mutate(m,guest,{action:'message',text:'Thanks'})
+  advanceRevision(m,'message')
+  await submit(ticket)
+  assert.equal(calls.length,1)
+  assert.equal(m.booked.source,'Bilt')
+})
+
+test('protected staging pages cannot launch, retries reuse the same unpaid cart', async () => {
+  const {hostedAccess}=await import('../netlify/server/checkout.mjs')
+  const {m,guest,host}=await group()
+  let status=401, created=0
+  const provider={
+    checkout:async()=>{created++;return {sessionId:'test-session',url:'launch'}},
+    sessionInfo:async sessionId=>({sessionId,status:'OPEN',amounts:{subtotalCents:19000,currency:'USD'}}),
+    hostedAccess:sid=>hostedAccess(sid,async (url,options)=>{
+      assert.equal(url,'https://staging.biltrewards.com/checkout/test-session')
+      assert.deepEqual(options.headers,{Accept:'text/html'})
+      return new Response('<html>Checkout</html>',{status,headers:{'content-type':'text/html'}})
+    })
+  }
+  const act=action=>cartFor(m,{action,rev:m.rev,count:2},async()=>{m.rev++},provider)
+  await act('biltPrepare')
+  assert.equal(getView(m,host).checkout.access,'protected')
+  assert.equal(getView(m,guest).checkout,undefined)
+  assert.equal((await act('biltCheckout')).url,undefined)
+  status=503
+  assert.equal((await act('biltCheckout')).url,undefined)
+  assert.equal(created,1)
+  assert.equal(m.staging.access,'unknown')
+  status=200
+  await act('biltPrepare')
+  assert.equal(m.staging.access,'available')
+  assert.equal(created,1)
+  assert.equal((await act('biltCheckout')).url,'launch')
 })

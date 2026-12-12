@@ -97,7 +97,7 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
       const list = row.closest('.feed-list')
       row.remove()
       if (shelf && !shelf.querySelector('.pick-card')) shelf.remove()
-      if (list && list === state?.list && !list.childElementCount) more(state)
+      if (list && list === state?.list && !list.querySelector('.venue-row')) more(state)
     },
     true,
   )
@@ -204,7 +204,9 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
       '" fetchpriority="' +
       (i === 0 ? 'high' : i < 4 ? 'auto' : 'low') +
       '">'
-    return b(
+    const beyond = s.district && p.area !== s.district &&
+      (!i || s.shown[i-1].area === s.district)
+    return (beyond ? '<h2 class="nearby-label">Nearby neighborhoods</h2>' : '') + b(
       'venue:' + i,
       image +
         '<span class=venue-copy><strong>' +
@@ -230,7 +232,9 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     if (items.length) {
       const before = s.list.childElementCount
       s.list.insertAdjacentHTML('beforeend', items.map((p, j) => markup(p, start + j, s)).join(''))
-      for (let i = before; i < s.list.childElementCount; i++) previews.observe(s.list.children[i])
+      for (const row of Array.from(s.list.children).slice(before)) {
+        if (row.matches('.venue-row')) previews.observe(row)
+      }
     }
     if (start) previews.add(items)
     else preload(s)
@@ -243,7 +247,10 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
   }
   function watchNext(s) {
     if (s.remaining.length) watch.observe(s.status)
-    else if (!s.list.childElementCount) s.status.textContent = 'No restaurant photos in this area yet.'
+    else if (!s.list.querySelector('.venue-row')) {
+      s.list.replaceChildren()
+      s.status.innerHTML = '<p>No photos nearby yet. Try another neighborhood.</p>' + b('around','Choose area','link')
+    }
   }
   function show(catalog, profile, day, cuisine, area) {
     if (!locationRequest) locate(true)
@@ -306,7 +313,7 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     if (!s.shown.length) more(s)
     else {
       s.list.innerHTML = s.shown.map((p, i) => (hasPhoto(p) ? markup(p, i, s) : '')).join('')
-      for (const row of s.list.children) previews.observe(row)
+      for (const row of s.list.querySelectorAll('.venue-row')) previews.observe(row)
       preload(s)
       watchNext(s)
     }

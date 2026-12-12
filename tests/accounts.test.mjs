@@ -14,7 +14,7 @@ import {
 } from '../netlify/server/accounts.mjs'
 
 const signup = { action: 'signup', username: 'Casey_1', password: id(), name: ' Casey ' }
-const plan = { start: 1080, end: 1200, time: 1140, date: '2026-12-20', area: 'Tribeca' }
+const plan = { start: 1080, end: 1200, time: 1140, date: '2099-12-20', area: 'Tribeca' }
 
 test('passwords and session tokens stay out of saved plaintext and the profile', async () => {
   const { account, token } = await signIn(signup)

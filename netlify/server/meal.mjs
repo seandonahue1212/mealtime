@@ -1,3 +1,5 @@
+import { futureSeating, futureMessage } from '../../web/meal-time.js'
+import { sameVenue } from '../../web/nyc.js'
 import { cuisineMatches } from '../../web/dining.js'
 import { directoryVenue } from './nyc.mjs'
 import { randomBytes, createHash } from 'node:crypto'
@@ -83,10 +85,10 @@ export const venues = [
 ]
 export function venue(x) {
   const branch = directoryVenue(x.id)
-  if (branch) return branch
+  if (branch) return { ...(venues.find(v => sameVenue(v, branch)) || branch) }
   check(!/^(nyc-|featured-)/.test(x.id), 'Restaurant unavailable. Choose another location.')
   const v = venues.find(
-    (y) => x.id === y.id || clean(x.name).toLowerCase() === y.name.toLowerCase(),
+    (y) => x.id === y.id || sameVenue({ name: clean(x.name), address: clean(x.address, 100) }, y),
   )
   if (v) return { ...v }
   const name = clean(x.name)
@@ -143,7 +145,7 @@ export function create(x, key) {
     time: num(x.time),
     ...locationFields(x),
     title: clean(x.title, 40) || 'Dinner',
-    date: clean(x.date, 10),
+    date: x.date,
     invite: !!x.invite,
     suggest: !!x.suggest,
     style: 'card',
@@ -157,19 +159,28 @@ export function create(x, key) {
     pending: {},
     seen: Date.now(),
   }
-  check(/^\d{4}-\d{2}-\d{2}$/.test(m.date) && !isNaN(Date.parse(m.date)), 'Choose a valid date.')
+  check(futureSeating(m.date, m.time), futureMessage)
   m.members[host] = { ...reply(x), id: id(), declined: false }
   for (const p of (x.places ?? []).slice(0, 20)) {
     let v = venue(p)
-    if (!m.places.some((a) => a.id === v.id)) m.places.push(v)
+    if (!m.places.some((a) => sameVenue(a, v))) m.places.push(v)
   }
   return m
 }
-export const people = (m) => Object.values(m.members).filter((a) => !a.declined)
+export const people = (m) => Object.values(m.members).filter((a) => !a.declined && !a.needsReply)
+export const awaitingReplies = m => Object.values(m.members).filter(u => u.needsReply).length
+// The stream cursor advances on every save. Only non-chat saves invalidate a review.
+export const bookingRevision = m => m.bookingRev ?? m.rev
+export function advanceRevision(m, action) {
+  if (action === 'message') m.bookingRev = bookingRevision(m)
+  else delete m.bookingRev
+  m.rev++
+}
 const slotKey = (m, p, t) => [m.plan, p.id, t].join(':')
 function slots(m, p) {
+  if (awaitingReplies(m)) return null
   const n = people(m).length
-  if (p.checked && p.count === n && Date.now() - p.checked < (p.source === 'Bilt' ? 5 : 15) * 60000) return p.times
+  if (p.checked && p.count === n && Date.now() - p.checked < (p.source === 'Bilt' ? 5 : 15) * 60000) return p.times.filter(t => futureSeating(m.date, t))
   return null
 }
 export function match(m) {
@@ -242,6 +253,8 @@ export function getView(m, key, code) {
     suggest,
     style,
     rev,
+    bookingRev: bookingRevision(m),
+    dateVersion: m.dateVersion || 0,
     booked,
     guests,
     organizer: m.members[m.host].name,
@@ -265,9 +278,11 @@ export function getView(m, key, code) {
     ...meta,
     host,
     me: u,
+    awaiting: awaitingReplies(m),
+    acceptedTimes: m.accept.filter(a => a.id === u.id && a.plan === m.plan).map(a => a.time),
     reopened: !m.booked && m.reopened,
     reserving: m.reserving,
-    ...(host && m.staging ? { checkout: { status:m.staging.status, count:m.staging.count, date:m.staging.date, verifiedAt:m.staging.verifiedAt, expiresAt:m.staging.expiresAt } } : {}),
+    ...(host && m.staging ? { checkout: { access:m.staging.access, status:m.staging.status, count:m.staging.count, date:m.staging.date, verifiedAt:m.staging.verifiedAt, expiresAt:m.staging.expiresAt } } : {}),
     places: m.places.map(place => {
       // Check freshness before stripping private provider data. Only the host
       // needs the remaining inventory and provider-specific booking options.
@@ -306,6 +321,9 @@ export function mutate(m, key, x) {
     else m.places.forEach(p => { delete p.checked })
     delete m.reserving
     return
+  }
+  if (a === 'reply' || a === 'join') {
+    check((x.dateVersion ?? 0) === (m.dateVersion || 0), 'The date changed. Review the new date and reply again.')
   }
   if (a === 'join' && !u) {
     const t = m.invites[hash(x.code)]
@@ -360,7 +378,21 @@ export function mutate(m, key, x) {
         return
       case 'edit': {
         const location = locationFields(x, m)
-        check(clean(x.title) && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && !isNaN(Date.parse(x.date)))
+        check(clean(x.title), 'Enter a meal title.')
+        check(futureSeating(x.date, x.time), futureMessage)
+        const dateChanged = m.date !== x.date
+        const locationChanged = location.area !== m.area || JSON.stringify(location.zone) !== JSON.stringify(m.zone)
+        if (!dateChanged && !locationChanged && m.time === x.time) {
+          m.title = clean(x.title, 40)
+          return
+        }
+        if (dateChanged) {
+          m.dateVersion = (m.dateVersion || 0) + 1
+          for (const diner of [...Object.values(m.members), ...Object.values(m.pending)]) {
+            delete diner.menu
+            if (diner !== u && !diner.declined) diner.needsReply = true
+          }
+        }
         if (m.time !== x.time) {
           u.start = Math.max(0, x.time - 60)
           u.end = Math.min(1439, x.time + 60)
@@ -375,18 +407,24 @@ export function mutate(m, key, x) {
         m.denied = []
         break
       }
-      case 'reply':
-        Object.assign(u, reply(x))
-        if (host) u.declined = false
-        m.denied = m.denied.filter((v) => v.id !== u.id)
+      case 'reply': {
+        const next = reply(x)
+        if (host) next.declined = false
+        if (['start', 'end', 'flex', 'declined'].some(k => next[k] !== u[k])) {
+          m.accept = m.accept.filter(v => v.id !== u.id)
+          m.denied = m.denied.filter(v => v.id !== u.id)
+        }
+        if (next.declined) delete u.menu
+        Object.assign(u, next)
+        delete u.needsReply
         break
+      }
       case 'add': {
         check(host || m.suggest, 'Suggestions are closed.')
         check(m.places.length < 20)
         const v = venue(x.place)
         check(
-          !m.places.some((z) => z.id === v.id || (z.name.toLowerCase() === v.name.toLowerCase() &&
-            !(z.id.startsWith('nyc-') && v.id.startsWith('nyc-') && z.address !== v.address))),
+          !m.places.some(z => sameVenue(z, v)),
           'Already on the shortlist.',
         )
         m.places.push({ ...v, by: u.name })
@@ -398,10 +436,12 @@ export function mutate(m, key, x) {
         for (const votes of Object.values(m.votes)) delete votes[p.id]
         break
       case 'slots':
+        check(!awaitingReplies(m), 'Wait for replies to the new date before checking tables.')
         check(
           p && x.count === people(m).length && x.date === m.date,
           'Guest count or date changed. Check again.',
         )
+        check(Array.isArray(x.times) && x.times.every(t => futureSeating(m.date, t)), futureMessage)
         delete p.biltId
         delete p.routes
         Object.assign(p, {
@@ -440,7 +480,7 @@ export function mutate(m, key, x) {
       case 'confirm': {
         check(
           p &&
-            m.rev === x.rev &&
+            bookingRevision(m) === x.rev &&
             x.count === people(m).length &&
             match(m).open.some((y) => y.pid === x.pid && y.time === x.time),
           'The group or table changed. Please recheck it.',
@@ -455,7 +495,6 @@ export function mutate(m, key, x) {
   }
   // A compromise applies to this time and day. Adding another venue or
   // refreshing inventory must not make someone consent to the same shift twice.
-  if (a==='reply') m.accept = m.accept.filter(v=>v.id!==u.id)
   if (a==='edit') {
     m.plan++
     m.accept = []

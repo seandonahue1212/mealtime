@@ -23,19 +23,40 @@ const normalize = (text) =>
     .trim()
 const compact = (text) => normalize(text).replaceAll(' ', '')
 
+// Match only the same branch. The directory calls Nobu Downtown "Nobu".
+const nameKey = p => compact(p.name || '').replace(/^the/, '').replace(/^nobudowntown$/, 'nobu')
+const streetKey = p => addressText((p.address || '').split(',')[0].replace(/\s*\([^)]+\)$/, ''))
+export function sameVenue(a, b) {
+  if (a.id && a.id === b.id) return true
+  const name = nameKey(a)
+  if (!name || name !== nameKey(b)) return false
+  const miles = Number.isFinite(a.lat) && Number.isFinite(a.lon) ? distance(a, b) : null
+  const left = streetKey(a), right = streetKey(b)
+  if (left && right) {
+    if (left === right) return miles == null || miles < 0.25
+    // Even next-door venues may be two separate branches.
+    if (/^\d/.test(left) && /^\d/.test(right)) return false
+  }
+  return miles == null ? !left || !right : miles < 0.08
+}
+
 // Prefer reviewed photos, menus and group rules at the same branch.
 export function cityPlaces(rows, catalog) {
   const reviewed = localCatalog(catalog).map((p) => ({ ...p, id: p.id || 'featured-' + p.photo }))
-  const keys = reviewed.map((p) => compact(p.name).replace(/^the/, ''))
+  const byName = new Map()
+  for (const p of reviewed) {
+    const key = nameKey(p)
+    if (!byName.has(key)) byName.set(key, [])
+    byName.get(key).push(p)
+  }
   const places = [...reviewed]
-  const seen = new Set()
   for (const row of rows) {
     const p = nycPlace(row)
-    const key = compact(p.name).replace(/^the/, '')
-    const branch = key + '|' + p.address
-    if (seen.has(branch)) continue
-    seen.add(branch)
-    if (keys.some((k, i) => key === k && (distance(reviewed[i], p) ?? Infinity) < 0.18)) continue
+    const key = nameKey(p)
+    const branches = byName.get(key) || []
+    if (branches.some(v => sameVenue(v, p))) continue
+    branches.push(p)
+    byName.set(key, branches)
     places.push(p)
   }
   return places

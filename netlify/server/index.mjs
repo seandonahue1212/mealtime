@@ -3,7 +3,7 @@ import { biltConfig, authorize, memberState, liveMember, privateRecommendations,
   availability, lookup, applyLookup, previewBooking, reserve, cartFor } from './bilt.mjs'
 import { begin, callback, flowCookie, identify, whopConfig } from './whop.mjs'
 import { whopSignIn } from './accounts.mjs'
-import { hash } from './meal.mjs'
+import { hash, advanceRevision, bookingRevision, awaitingReplies } from './meal.mjs'
 import {discovery, mapVenue} from './discover.mjs'
 import { createServer } from 'node:http'
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises'
@@ -41,8 +41,8 @@ async function read(k) {
     return null
   }
 }
-async function save(k, m, etag) {
-  m.rev++
+async function save(k, m, etag, action) {
+  advanceRevision(m, action)
   m.seen = Date.now()
   if (cloud) {
     const result = await getStore({ name: 'meals', consistency: 'strong' }).setJSON(
@@ -197,7 +197,7 @@ async function api(x, req, res, ip) {
     let found
     if (x.action === 'biltTables') {
       const meal = (await read(x.mid))?.data
-      check(meal && meal.host === hash(dinerKey(account, meal)) && meal.rev === x.rev,
+      check(meal && meal.host === hash(dinerKey(account, meal)) && bookingRevision(meal) === x.rev && !awaitingReplies(meal),
         'Review the latest meal before checking.')
       found = await lookup(liveMember(auth.token), meal, x.pid)
     }
@@ -216,7 +216,7 @@ async function api(x, req, res, ip) {
           if (cloud) check(tag, 'Reload to see the latest status.')
         }
         if (found) {
-          check(m.rev === x.rev, 'The meal changed. Refresh and check again.')
+          check(bookingRevision(m) === x.rev, 'The meal changed. Refresh and check again.')
           applyLookup(m, found)
           await persist()
         } else if (x.action === 'biltPreview') {
@@ -239,10 +239,10 @@ async function api(x, req, res, ip) {
       const extra = mutate(m, key, { ...x, name: account.profile.name })
       const view = getView(m, key, x.code)
       if (x.action === 'join') await remember(m.id)
-      await save(m.id, m, mealSnap.etag)
+      await save(m.id, m, mealSnap.etag, x.action)
       if (x.action === 'add') void menuFor(m.places.at(-1))
       notify(m)
-      return { ...view, rev: m.rev, ...extra }
+      return { ...view, rev: m.rev, bookingRev: bookingRevision(m), ...extra }
     })
   })
 }

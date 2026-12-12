@@ -1,7 +1,7 @@
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
-import { checkout, sessionInfo, verifySession } from './checkout.mjs'
+import { checkout, sessionInfo, verifySession, hostedAccess } from './checkout.mjs'
 import { connect, start } from './member.mjs'
 const base = 'http://localhost:45454'
 let login,
@@ -129,7 +129,9 @@ createServer(async (req, res) => {
         const v = await checkout(cart.count, cart.order)
         if (cart.sessionId && cart.sessionId!==v.sessionId) throw Error()
         cart.sessionId = v.sessionId
-        return send({ url:v.url, status:await cartStatus() })
+        const status = await cartStatus()
+        const access = status === 'OPEN' ? await hostedAccess(cart.sessionId) : undefined
+        return send({ url:access === 'available' ? v.url : undefined, status, access })
       } finally {
         active = false
       }

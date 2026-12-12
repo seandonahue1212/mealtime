@@ -29,10 +29,10 @@ const { chromium } = require('playwright'),
     console.log('PKCE redirect validated locally. No member data requested.')
     await go(true)
     await p.getByText('Create test cart').click({ timeout: 8000 })
-    await p.getByText('Open hosted checkout').waitFor({ timeout: 16000 })
+    await p.getByText('Open hosted checkout').or(p.getByText('Check access again')).waitFor({timeout: 24000})
     console.log(await p.locator('#status').innerText())
     await p.screenshot({ path: 'output/screens/staging.png' })
-    if (!process.env.CHECK_HOSTED) return
+    if (!process.env.CHECK_HOSTED || await p.getByText('Check access again').isVisible()) return
     const next = p.context().waitForEvent('page')
     await p.getByText('Open hosted checkout').click()
     const q = await next

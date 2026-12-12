@@ -298,6 +298,15 @@
           status.textContent = 'Verified staging session · ' + v.status
           panel.querySelector('a')?.remove()
           panel.querySelector('button').className = 'quiet'
+          if (!v.url) {
+            if (v.status === 'OPEN') {
+              status.textContent += v.access === 'protected'
+                ? ' · Unpaid. Bilt staging access required.'
+                : ' · Unpaid. Cannot open the test form right now.'
+              panel.querySelector('button').textContent = 'Check access again'
+            }
+            return
+          }
           const a = node(panel, 'a', 'Open hosted checkout')
           panel.querySelector('button').before(a)
           a.href = v.url

@@ -79,6 +79,20 @@ export function feedOrder(list, center, district, hour, profile, day, cuisine) {
 export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, toast, watchVenues }) {
   let state, watch, previews, cleanup, saved, selected
   let locationRequest = 0, locating = false
+  // The heading can wrap, and a signed-in diner may also have a meal alert.
+  const headerSize = new ResizeObserver(([entry]) => {
+    entry.target.parentElement.style.setProperty('--header-height', entry.borderBoxSize[0].blockSize + 'px')
+  })
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  function expandPhoto() {
+    const list = state?.list
+    if (!list || !app.contains(list)) return
+    const progress = Math.min(1, Math.max(0, scrollY / 180))
+    const inset = reduced.matches ? Number(progress === 0) : 1 - progress
+    list.querySelector('.venue-row')?.style.setProperty('--intro', inset)
+  }
+  window.addEventListener('scroll', expandPhoto, { passive: true })
+  reduced.addEventListener('change', expandPhoto)
   // A feed can sit behind a restaurant detail screen while lazy images load.
   // Keep data-a indices stable when dropping a failed card from either layer.
   document.addEventListener(
@@ -97,6 +111,7 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
       const shelf = row.closest('.pick-shelf')
       const list = row.closest('.feed-list')
       row.remove()
+      if (list) expandPhoto()
       if (shelf && !shelf.querySelector('.pick-card')) shelf.remove()
       if (list && list === state?.list && !list.querySelector('.venue-row')) more(state)
     },
@@ -111,6 +126,7 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     // A covered feed still owns its rows and intersection observers.
     if (state?.list?.isConnected && !app.contains(state.list)) return
     if (state && app.querySelector('[data-screen=explore]')) state.scroll = window.scrollY
+    headerSize.disconnect()
     watch?.disconnect()
     previews?.disconnect()
   }
@@ -278,23 +294,23 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     }
     const s = state
     const label = district ? 'in ' + district : center.gps ? 'near me' : 'in ' + center.label.split(',')[0]
-    const heading = locating ? 'Choose area' : slot[1] + ' ' + label
+    const heading = slot[1] + ' ' + label
     draw(
       '<header class="pad explore-head"><div class="between masthead"><span class=word>mealtime</span><div class=row>' +
         b('home', ic('CalendarDays', 23), 'ball', 'aria-label="My meals"') +
         accountButton() +
         '</div></div>' +
-        '<div class="agenda-alert" aria-live="polite"></div><div class=between><h1>' +
+        '<div class="agenda-alert" aria-live="polite"></div><h1>' +
         b(
           'around',
-          '<span>' + e(heading) + '</span>' + ic('ChevronDown', 18),
+          '<span>' + e(heading) + '</span>' + ic('ChevronDown', 24),
           'feed-location',
-          'aria-label="Change area' + (locating ? '' : ', ' + e(label)) + '"',
+          'aria-label="' + e(heading) + ', change area"',
         ) +
-        '</h1>' + b('cityMap',ic('Map',18)+'Map','link city-link','aria-label="NYC restaurant map"') + '</div>' +
-        '<div class="between booking-row">' + filterControl() +
-        b('browse', ic('Search', 18) + 'Search', 'link city-link', 'aria-label="Search restaurants"') + '</div></header>' +
-        '<div class="pad feed-list"></div><div class="feed-status sm" role=status></div>' +
+        '</h1><div class="between booking-row">' + filterControl() +
+        '<div class=row>' + b('cityMap',ic('Map',18)+'Map','link city-link','aria-label="NYC restaurant map"') +
+        b('browse', ic('Search', 18) + 'Search', 'link city-link', 'aria-label="Search restaurants"') + '</div></div></header>' +
+        '<div class=feed-list></div><div class="feed-status sm" role=status></div>' +
         '<div class="explore-dock pad">' +
         b('joinLink', ic('Link', 18) + 'Join a table', 'btn pill ghost') +
         b('new', ic('Plus', 19) + 'Create a table', 'btn pill') +
@@ -302,6 +318,7 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     )
     bindFilter(app, () => go('explore'))
     s.list = app.querySelector('.feed-list')
+    headerSize.observe(app.querySelector('.explore-head'))
     s.status = app.querySelector('.feed-status')
     if (locating) {
       s.status.dataset.locating = ''
@@ -322,6 +339,7 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
       preload(s)
       watchNext(s)
     }
+    expandPhoto()
     if (s.scroll)
       requestAnimationFrame(() => {
         if (s.list.isConnected) window.scrollTo(0, s.scroll)

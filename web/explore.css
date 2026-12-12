@@ -16,24 +16,19 @@ body {
   }
 }
 .explore-head h1 {
-  margin: clamp(7px, 1.8dvh, 19px) 0 0;
-  font: 750 clamp(25px, 7.2vw, 32px)/1.1 var(--n);
-  letter-spacing: -0.052em;
+  margin: clamp(14px, 4svh, 44px) 0 clamp(6px, 1.8svh, 20px);
+  font: 400 clamp(40px, 13.6vw, 68px)/1.02 var(--s);
+  letter-spacing: -0.035em;
 }
 .feed-location {
   display: flex;
+  margin-inline: auto;
   align-items: center;
   min-height: 44px;
-  gap: 7px;
+  gap: 8px;
   font: inherit;
   letter-spacing: inherit;
-  text-align: left;
-  max-width: 100%;
-}
-.feed-location span {
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
+  text-wrap: balance;
 }
 .feed-location svg {
   color: var(--r);
@@ -97,7 +92,7 @@ body {
 }
 .venue-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 24px;
+  grid-template-columns: minmax(0, 1fr) calc(24px + var(--pad));
   width: 100%;
   text-align: left;
   align-items: center;
@@ -105,21 +100,48 @@ body {
   margin-bottom: 24px;
   contain: layout style;
 }
+.feed-list .nearby-label {
+  padding-inline: var(--pad);
+}
 .venue-row > img {
   grid-column: 1/-1;
   width: 100%;
   height: auto;
   aspect-ratio: 1.69;
   object-fit: cover;
-  border-radius: 21px;
   background: #f5f3f1;
   display: block;
 }
+/* Keep the first row's height stable while the photograph opens sideways. */
+.venue-row:first-of-type {
+  --intro: 1;
+}
+.venue-row:first-of-type > img {
+  grid-row: 1;
+  justify-self: center;
+  width: calc(100% - 20% * var(--intro));
+  height: max(240px, 100svh - env(safe-area-inset-top) - var(--header-height, 220px));
+  border-radius: calc(22px * var(--intro)) calc(22px * var(--intro)) 0 0;
+}
+.venue-row:first-of-type::after {
+  content: '';
+  grid-area: 1 / 1 / 2 / -1;
+  align-self: end;
+  height: min(43svh, 78%);
+  background:
+    repeating-linear-gradient(90deg, #bf233b66 0 16px, transparent 16px 32px),
+    repeating-linear-gradient(#bf233b66 0 16px, transparent 16px 32px), white;
+  mask-image: linear-gradient(transparent, #0003 24%, #000c 60%, black 78%);
+  opacity: var(--intro);
+  pointer-events: none;
+}
 .venue-row > svg:last-child {
+  margin-right: var(--pad);
   justify-self: end;
   color: #696568;
 }
 .venue-copy {
+  padding-left: var(--pad);
   display: grid;
   gap: 4px;
 }
@@ -138,8 +160,11 @@ body {
   height: 1px;
 }
 .feed-status:not(:empty) {
-  padding: 20px 0;
+  padding: 20px var(--pad);
   text-align: center;
+}
+.feed-status .link {
+  margin-inline: auto;
 }
 [data-screen='around'] #area-search {
   margin-top: 6px;
@@ -161,9 +186,6 @@ body {
   .explore-dock svg {
     width: 16px;
   }
-  .venue-row > img {
-    border-radius: 18px;
-  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .venue-row {
@@ -172,6 +194,12 @@ body {
 }
 
 .booking-row { margin-bottom: 6px }
+.explore-head .booking-row {
+  margin-bottom: clamp(8px, 2svh, 20px);
+}
+.booking-row .row {
+  gap: clamp(10px, 4vw, 22px);
+}
 select.booking-filter {
   width: auto;
   max-width: 100%;

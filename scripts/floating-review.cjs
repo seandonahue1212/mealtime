@@ -61,7 +61,7 @@ async function review(engine, width, height) {
     await page.locator('#app [name="inviteURL"]').waitFor()
     await page.locator('#app .top button').first().click()
     await dock.getByRole('button', { name: 'Create a table' }).click()
-    await page.locator('#app #credentials').waitFor()
+    await page.locator('#app #plan').waitFor()
     console.log(label, count, 'restaurants, both actions opened')
   } finally {
     await browser.close()

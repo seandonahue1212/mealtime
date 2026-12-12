@@ -1258,7 +1258,7 @@ function tableArt() {
     return { guest, x: Math.cos(angle), y: Math.sin(angle) }
   })
   const settings = seats.map(({ x, y }) =>
-    `<g transform="translate(${170 + 98 * x - 22} ${128 + 62 * y - 22})">${plate}</g>`,
+    `<g transform="translate(${170 + 89 * x - 22} ${128 + 60 * y - 22})">${plate}</g>`,
   ).join('')
   const center = m.booked
     ? `<div class=num><div class=red>${fmt(m.booked.time).split(' ')[0]}</div>confirmed</div>`

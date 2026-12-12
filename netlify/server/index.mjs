@@ -1,3 +1,4 @@
+import { discovery } from './discover.mjs'
 import { createServer } from 'node:http'
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises'
 import { getStore } from '@netlify/blobs'
@@ -133,6 +134,7 @@ const server = createServer(async (req, res) => {
       )
       return
     }
+    if (path === '/discover' && req.method === 'GET') return discovery(req, res, url, rate)
     if (path === '/places') {
       res.end(JSON.stringify(venues))
       return
@@ -185,6 +187,7 @@ const server = createServer(async (req, res) => {
           css: 'text/css',
           js: 'text/javascript',
           jpg: 'image/jpeg',
+          webp: 'image/webp',
           png: 'image/png',
           svg: 'image/svg+xml',
           woff2: 'font/woff2',

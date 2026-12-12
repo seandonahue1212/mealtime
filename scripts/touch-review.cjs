@@ -42,7 +42,7 @@ async function check(engine, reducedMotion) {
       return [s.boxShadow, s.transform, s.filter, s.backgroundColor, s.backgroundImage]
     })
   try {
-    await p.goto(base)
+    await p.goto(base + '/#meals')
     const plan = get('new')
     await plan.waitFor()
     await p.evaluate(() => document.fonts.ready)

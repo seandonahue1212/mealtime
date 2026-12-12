@@ -18,3 +18,5 @@ for (const name of [
 ]) {
   await cp("output/" + name, "web/show/" + name, { recursive: true });
 }
+
+await import('./cache-photos.mjs')

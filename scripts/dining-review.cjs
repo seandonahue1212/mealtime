@@ -72,6 +72,7 @@ async function run() {
         return route.continue()
       })
     await page.goto(url)
+    await tap('home')
     await page.getByText('Places to try', { exact: true }).waitFor()
     const accounts = await page.locator('[data-a=login]').count()
     if (local && accounts) {
@@ -89,6 +90,9 @@ async function run() {
     await tap('importPicks')
     await page.getByText('Picked for you').waitFor()
     await page.reload()
+    await page.locator('[data-screen=explore]').waitFor()
+    assert.doesNotMatch(await page.locator('body').innerText(), /Bilt|Example reward/)
+    await tap('home')
     await page.getByText('Picked for you').waitFor()
     await page.evaluate(() => document.fonts.ready)
     await shot('personal')

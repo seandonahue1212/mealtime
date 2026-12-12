@@ -37,7 +37,7 @@ async function run([label, engine, width, height]) {
     }
     async function inspect(screen, ready) {
       await get(ready).waitFor()
-      const branded = screen === 'home'
+      const branded = screen === 'home' || screen === 'explore'
       const logos = p.locator('#app .word')
       const mentions = (await p.locator('#app').innerText()).match(/\bmealtime\b/gi) || []
       if ((await logos.count()) !== Number(branded) || mentions.length !== Number(branded))
@@ -94,6 +94,8 @@ async function run([label, engine, width, height]) {
     await p.goto(url)
     if (label === 'large' || process.env.AUDIT_ALL)
       await p.addScriptTag({ path: require.resolve('axe-core/axe.min.js') })
+    await inspect('explore','venue:0')
+    await tap('home')
     await inspect('home', 'new')
     await tap('new')
     await inspect('create', 'saveplan')

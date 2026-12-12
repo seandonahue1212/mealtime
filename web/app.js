@@ -1,3 +1,4 @@
+import { createExplorer, exploreHero, publicPlace, photo } from './explore.js'
 import { mountArea, areaLabel, distance, nearby, defaultRadius } from './area.js'
 import { recommend, benefitFor, validateProfile } from './dining.js'
 import { unseal } from './transfer.js'
@@ -101,19 +102,27 @@ const names = {
 }
 const ball = (a, i, l) =>
   b(a, ic(i), 'ball', `aria-label="${e(l || names[a] || (i === 'X' ? 'Close' : 'Back'))}"`)
-const bar = (
-  back = 'table',
-  title = '',
-  action = 'share',
-  icon = 'Share',
-  left = 'ChevronLeft',
-) =>
+const plate = `<svg class="plate" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+  <g fill="none" stroke="currentColor">
+    <circle cx="22" cy="22" r="12.5" stroke-width="1.65"/>
+    <circle cx="22" cy="22" r="9" stroke-opacity=".42" stroke-width="1.2"/>
+  </g>
+  <g class="knife" fill="var(--r)">
+    <path d="M23.4 9.5c0-1-1-1.4-1.7-.6-2.6 3-2.9 8.1-2.9 13.1l2.1 1.2-.4 10.6a1.5 1.5 0 0 0 3 0Z"/>
+  </g>
+  <g class="fork" fill="none" stroke="var(--r)" stroke-linecap="round">
+    <path d="M22 17v10" stroke="var(--paper)" stroke-width="4.8"/>
+    <path d="M19.3 9v6a2.7 2.7 0 0 0 5.4 0V9M22 9v8" stroke-width="1.65"/>
+    <path d="M22 18v16" stroke-width="2.7"/>
+  </g>
+</svg>`
+const bar = (back = 'table', title = '', action = 'share', icon = 'Share', left = 'ChevronLeft') =>
   `<div class=top>${ball(back, left, left === 'X' ? 'Close' : undefined)}<div class=bar-title>${title}</div>${action ? ball(action, icon) : '<div></div>'}</div>`
 const foot = (s) => `<div class=foot>${s}</div>`
 const place = (p, a, sub = p.kind, last = ic('ChevronRight', 18, '#999')) =>
   b(
     a,
-    `<img src=p${p.img || 13}.jpg alt=""><div class=short><div class=name>${e(p.name)}</div><div class=sm>${e(sub)}</div></div>${last}`,
+    `<img src=${photo(p)} alt=""><div class=short><div class=name>${e(p.name)}</div><div class=sm>${e(sub)}</div></div>${last}`,
     'place',
   )
 const toggle = (n, t, v) =>
@@ -144,7 +153,10 @@ const modalPages = [
   'create',
 ]
 
+const explore = createExplorer({ b, ic, e, draw, bar, plate, app, go, toast })
+let pageBack = 'home'
 function draw(html, css = '') {
+  explore.leave()
   activeMap?.destroy()
   activeMap = null
   const pageName = m?.booked && screen === 'table' ? 'done' : screen
@@ -353,7 +365,7 @@ function pickShelf() {
   const items = suggestions().slice(0, 3)
   if (!items.length) return ''
   return `<div class=pick-shelf><div class="between pad"><h2>${localDining() ? 'Picked for you' : 'Places to try'}</h2>${b('allPicks', 'See all', 'link')}</div>
-  <div class=pick-strip>${items.map((p, index) => b('peek:' + index, `<img src=p${p.img}.jpg alt=""><strong>${e(p.name)}</strong><span class=sm>${e(p.kind)} · ${e(p.address.split(',')[0])}</span>${ic('ChevronRight', 17)}`, 'pick-card')).join('')}</div></div>`
+  <div class=pick-strip>${items.map((p, index) => b('peek:' + index, `<img src=${photo(p)} alt=""><strong>${e(p.name)}</strong><span class=sm>${e(p.kind)} · ${e(p.address.split(',')[0])}</span>${ic('ChevronRight', 17)}`, 'pick-card')).join('')}</div></div>`
 }
 function allPicks() {
   draw(`${bar('home', '<strong>Places to try</strong>', null)}<div class=pad>
@@ -365,11 +377,11 @@ function allPicks() {
 function showPick() {
   const p = previewPlace
   draw(`${bar(previewBack, '<strong>Restaurant</strong>', null)}<div class=pad>
-  <img class=hero-photo src=p${p.img}.jpg alt=""><h1>${e(p.name)}</h1>
+  ${exploreHero(p)}<h1>${e(p.name)}</h1>
   <p class=copy>${e(p.kind)} · ${e(p.address)}</p>
   ${benefit(p, day >= today() ? day : today())}${sp}
   ${p.rule ? `<p class=copy>${e(p.rule)}</p>` : ''}
-  ${linkout('https://maps.apple.com/?q=' + encodeURIComponent(p.name + ' ' + p.address), 'Directions')}
+  ${linkout('https://maps.apple.com/?q=' + encodeURIComponent(p.coordinates || p.name + ' ' + p.address), 'Directions')}
   ${linkout(dest(p), p.book ? 'Restaurant booking page' : 'Find reservation options')}
   </div>${foot(b('planPick', 'Plan a meal here'))}`)
 }
@@ -462,7 +474,7 @@ function homePage() {
   )
   draw(`<div class="pad datebook">
     <div class="between masthead"><span class=word>mealtime</span><div class=row>${ball('joinLink', 'UserRoundPlus', 'Join with an invitation link')}${ball('profile', 'UserRound', 'Profile')}</div></div>
-    <div class="between agenda-heading"><h1>Bon appetite</h1></div>
+    <div class="between agenda-heading"><h1>Bon appetite</h1>${b('explore', 'Explore', 'link')}</div>
     <div class="between calendar-head">
     <label class=month>${when(day, { month: 'long', year: 'numeric' })}${ic('ChevronDown', 17)}<input name="jump" aria-label="Jump to date" type="date" value="${day}"></label>
     <div class=row>${ball('day:' + nextDay(-7, day), 'ChevronLeft', 'Previous week')}${ball('day:' + nextDay(7, day), 'ChevronRight', 'Next week')}</div></div>
@@ -480,7 +492,7 @@ function createPage(edit = false) {
   const textLine = (i, label, name, value, placeholder, n) =>
     `<label class="form-line">${ic(i, 18)}<span>${label}</span><input name="${name}" required maxlength="${n}" value="${e(value)}" placeholder="${placeholder}" autocomplete="${name === 'name' ? 'given-name' : 'off'}"></label>`
   const quick = nearby(catalog, d.zone).slice(0, 3)
-  draw(`${bar(edit ? 'settings' : 'home', `<strong>${edit ? 'Edit meal' : 'New meal'}</strong>`, null, null, 'X')}
+  draw(`${bar(edit ? 'settings' : pageBack, `<strong>${edit ? 'Edit meal' : 'New meal'}</strong>`, null, null, 'X')}
   <form id=plan class=pad>
   <div class=plan-hero><img src=house.svg alt=""><label class=title-field><input name=title aria-label="Meal title" required maxlength=40 value="${e(d.title)}" style="--length:${Math.max(1, d.title.length)}">${ic('PencilLine', 17)}</label></div>
   <div class=plan-fields>
@@ -500,7 +512,7 @@ function createPage(edit = false) {
       .map((p, i) =>
         b(
           'remove:' + i,
-          `<img src="p${p.img || 13}.jpg" alt="">${e(p.name)}${ic('X', 15)}`,
+          `<img src="${photo(p)}" alt="">${e(p.name)}${ic('X', 15)}`,
           'picked-place',
           `aria-label="Remove ${e(p.name)}"`,
         ),
@@ -510,7 +522,7 @@ function createPage(edit = false) {
       .map((v) =>
         b(
           'quick:' + v.id,
-          `<img src="p${v.img}.jpg" alt="">${e(v.name)}`,
+          `<img src="${photo(v)}" alt="">${e(v.name)}`,
           'quick-place',
           `aria-label="Add ${e(v.name)}"`,
         ),
@@ -719,7 +731,7 @@ function options() {
 function detail() {
   const p = find(focused),
     v = fit(p)
-  draw(`${bar('table', '<b>Restaurant</b>', null)}<div class=pad><img src=p${p.img}.jpg alt="" class=hero-photo><h1>${e(p.name)}</h1><p class=copy>${e(p.kind)} · ${e(p.address || m.area)}</p>
+  draw(`${bar('table', '<b>Restaurant</b>', null)}<div class=pad><img src=${photo(p)} alt="" class=hero-photo><h1>${e(p.name)}</h1><p class=copy>${e(p.kind)} · ${e(p.address || m.area)}</p>
  ${benefit(p, m.date)}<h2>For ${m.guests.length} diners</h2><div class=soft>${e(status(p))}</div>
  <p style="font-size:16px;line-height:1.5;margin-top:14px">${e(p.rule || 'Check pricing and dietary needs with the restaurant.')}</p>
  ${p.url ? `<div id=rule class=pop>${rule ? `<p class=sm>${rule.live ? 'Checked with ' + e(rule.engine) + ' · ' + new Date(rule.at).toLocaleTimeString() : 'Live check unavailable. Saved policy shown.'}</p>` : '<p class=sm>Saved restaurant policy</p>'}${b('verify', ic('RefreshCw', 16) + 'Check with String', 'link')}${linkout(p.url, 'Restaurant source')}</div>` : ''}
@@ -748,7 +760,7 @@ function review() {
   if (!p || !m.open.some((a) => a.pid === p.id && a.time === t)) return go('table')
   lastReview = { pid: p.id, count: m.guests.length, time: t, rev: m.rev }
   draw(`${bar('table', '<b>Review table</b>', null)}
- <div class=pad><img class=hero-photo src=p${p.img || 13}.jpg alt=""><h1>${e(p.name)}</h1><p class=copy>${e(p.address || m.area)}</p>${sp}
+ <div class=pad><img class=hero-photo src=${photo(p)} alt=""><h1>${e(p.name)}</h1><p class=copy>${e(p.address || m.area)}</p>${sp}
  ${benefit(p, m.date)}${field('CalendarDays', 'Date', when(m.date))}${field('Clock', 'Local time', fmt(t))}${field('UsersRound', 'Party size', m.guests.length)}
  ${sp}<div class=soft>Recheck the table and terms, then reserve directly. Mark it booked only after receiving confirmation.</div>${sp}
  <p class=copy>${e(p.rule || 'Check menu prices and terms with the restaurant.')}</p>
@@ -855,7 +867,7 @@ function vote() {
   draw(`${bar('table', '<b>Pick a place</b>', null)}<div class=pad>
  <div class="between line">${when(m.date)} · ${fmt(fit(p)?.time ?? currentTime())}<span class=sm>${viewVote + 1} of ${m.places.length}</span></div>
  <div class=taste-card>
- <img src=p${p.img || 13}.jpg draggable=false alt=""><div class=tag>${author ? ava(author, 24) : ''}${e(p.by || m.organizer)}’s pick</div>
+ <img src=${photo(p)} draggable=false alt=""><div class=tag>${author ? ava(author, 24) : ''}${e(p.by || m.organizer)}’s pick</div>
  <div class=taste-details>
  ${b('detail:' + p.id, e(p.name) + ic('ArrowUpRight'), 's')}
  <p class=sm>${e(p.kind)} · ${e(m.area)}</p><hr>
@@ -901,6 +913,10 @@ function enableSwipe(card) {
 }
 function render() {
   switch (screen) {
+    case 'explore':
+      return explore.show(catalog, localDining(), today())
+    case 'around':
+      return explore.locationPage()
     case 'home':
       return homePage()
     case 'areaPicker':
@@ -909,7 +925,7 @@ function render() {
       return sharedMap(true)
     case 'joinLink':
       return draw(
-        bar('home', '<b>Join a meal</b>', null) +
+        bar(pageBack, '<b>Join a table</b>', null) +
           '<div class=pad><h1>You’re invited</h1><p class=copy>Paste the invitation link from your host.</p>' +
           sp +
           input(
@@ -930,7 +946,7 @@ function render() {
       return showPick()
     case 'profile':
       return draw(
-        `${bar('home', '<b>My profile</b>', null)}<div class=pad><h1>About you</h1>${input('display', 'First name', get('name', ''))}${sp}<p class=sm>Meals are saved on this device. Keep your personal access private. Invite others with the Share button.</p>${sp}${b('profileSave', 'Save name')}${sp}${b('preferences', '<span class=row>' + ic('Utensils', 18) + 'Bilt dining picks</span>' + ic('ChevronRight', 17), 'between line')}</div>`,
+        `${bar(pageBack, '<b>My profile</b>', null)}<div class=pad><h1>About you</h1>${input('display', 'First name', get('name', ''))}${sp}<p class=sm>Meals are saved on this device. Keep your personal access private. Invite others with the Share button.</p>${sp}${b('profileSave', 'Save name')}${sp}${b('preferences', '<span class=row>' + ic('Utensils', 18) + 'Bilt dining picks</span>' + ic('ChevronRight', 17), 'between line')}</div>`,
       )
     case 'create':
       return createPage()
@@ -1043,8 +1059,21 @@ async function invite() {
 }
 async function action(cmd) {
   const [a, i] = cmd.split(':')
+  if (screen === 'explore' || screen === 'home') pageBack = screen
   if (screen === 'preview') return go('share')
   switch (a) {
+    case 'explore':
+      return go('explore')
+    case 'neighborhood':
+      return explore.select(Number(i))
+    case 'locate':
+      return explore.locate()
+    case 'moreVenues':
+      return explore.more()
+    case 'venue':
+      previewPlace = explore.at(Number(i))
+      previewBack = 'explore'
+      return go('pick')
     case 'home':
       return home()
     case 'openLink': {
@@ -1092,12 +1121,16 @@ async function action(cmd) {
       }
       if (a === 'planPick') {
         const p = previewPlace
-        draft.area = p.id
-          ? p.id === 'nobu'
-            ? 'Financial District, NYC'
-            : 'Tribeca, NYC'
-          : p.address.split(',').slice(1).join(',').trim().slice(0, 60) || p.address.slice(0, 60)
-        draft.places = [p]
+        draft.area = (
+          p.area && p.area !== 'Nearby'
+            ? p.area
+            : p.id
+              ? p.id === 'nobu'
+                ? 'Financial District, NYC'
+                : 'Tribeca, NYC'
+              : p.address.split(',').slice(1).join(',').trim() || p.address
+        ).slice(0, 60)
+        draft.places = [publicPlace(p)]
       }
       draft.title = when(draft.date, { weekday: 'long' }) + ' supper'
       return go('create')
@@ -1387,7 +1420,11 @@ async function boot() {
   let [kind, i, c] = location.hash.slice(1).split('/')
   if (!catalog.length) catalog = await fetch('/places').then((r) => r.json())
   if (kind === 'meal' || kind === 'join') return openMeal(i, c)
-  home()
+  if (kind === 'meals' || kind === 'demo') return home()
+  disconnect()
+  mid = code = ''
+  m = null
+  go('explore')
 }
 window.addEventListener('hashchange', () => run(boot))
 run(boot)

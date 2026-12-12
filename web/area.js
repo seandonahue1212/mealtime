@@ -308,4 +308,4 @@ function mountArea(root, plan) {
   }
 }
 
-export { areaLabel, nearby, distance, mountArea, radiusAtZoomZero }
+export { areaLabel, nearby, distance, mountArea, radiusAtZoomZero, searchForm }

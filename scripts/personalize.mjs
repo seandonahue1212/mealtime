@@ -1,6 +1,8 @@
 import { diningProfile, unmatched } from '../web/dining.js'
 import { seal } from '../web/transfer.js'
-import { venues } from '../netlify/server/meal.mjs'
+import { venues as regular } from '../netlify/server/meal.mjs'
+import { featured } from '../web/neighborhoods.js'
+const venues = [...regular, ...featured]
 
 // Only populate fields which a read-only tool actually advertises.
 function argsFor(tool, now, restaurant = '') {

@@ -251,7 +251,15 @@ function benefitFor(p, profile, date, now = Date.now()) {
 }
 // A merchant contributes once regardless of frequency or spending. Rotate
 // discoveries daily and never give a repeat and a benefit a combined boost.
-function recommend(catalog, profile, day, now = Date.now(), cuisine = '') {
+function recommend(
+  catalog,
+  profile,
+  day,
+  now = Date.now(),
+  cuisine = '',
+  context = () => 0,
+  limit = Infinity,
+) {
   const favorite = kindKey(cuisine)
   const pool = [...catalog, ...(profile?.extra || [])]
   const rows = pool.map((p) => {
@@ -262,6 +270,7 @@ function recommend(catalog, profile, day, now = Date.now(), cuisine = '') {
     for (const c of day + key(p.name)) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619)
     const preference = favorite && kind === favorite ? 4 : profile?.kinds.includes(kind) ? 3 : 0
     const score =
+      context(p) +
       (familiar ? 0 : preference) +
       (familiar ? 0.18 : benefit ? 0.16 : 0) +
       (seed >>> 0) / 2 ** 32
@@ -271,15 +280,21 @@ function recommend(catalog, profile, day, now = Date.now(), cuisine = '') {
   const used = new Set()
   let repeats = 0,
     perks = 0
-  while (rows.length) {
+  while (rows.length && result.length < limit) {
     const value = (r) => r.score - (used.has(r.kind) ? 5 : 0)
-    rows.sort((a, b) => value(b) - value(a))
-    let index = rows.findIndex(
-      (r) =>
-        (result.length >= 3 || !r.familiar || (!repeats && result.length > 0)) &&
-        (result.length >= 3 || !r.benefit || !perks),
-    )
-    if (index < 0) index = 0
+    let index = -1,
+      fallback = 0
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i]
+      if (value(r) > value(rows[fallback])) fallback = i
+      if (
+        result.length < 3 &&
+        ((r.familiar && (repeats || result.length === 0)) || (r.benefit && perks))
+      )
+        continue
+      if (index < 0 || value(r) > value(rows[index])) index = i
+    }
+    if (index < 0) index = fallback
     const [r] = rows.splice(index, 1)
     result.push(r.p)
     used.add(r.kind)

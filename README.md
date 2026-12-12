@@ -70,3 +70,11 @@ Only staging Checkout needs BILT_CLIENT_ID and BILT_CLIENT_SECRET in a local, un
 This is a solo hackathon build. Device-local random keys identify diners. Clearing site data loses access and a different browser has a separate identity. Keep invitation links private. Anyone with an invitation sees the selected area and pin. Map views request OpenFreeMap vector tiles and fonts and the Find button sends only the search text through Netlify Server to Photon. Results are cached in memory for up to 15 minutes. Typing a location directly needs neither service. Names and the plan are visible to invitees. The server stores replies and chat in the meal record and omits other diners’ individual limits and votes from client views. Aggregate outcomes can reveal preferences in small groups. No account recovery or automatic data deletion is provided. Use sample information for demonstrations.
 
 Restaurant and profile photos are illustrative. See [credits](CREDITS.md).
+
+## Explore
+
+The app opens on a restaurant and bar feed. Tap the area heading to search or opt into device location. Tribeca is the fallback. The calendar opens Bon appetite. Invite links still open their meal directly.
+
+The phone ranks venues by distance, time of day, cuisine and optional private dining preferences. Dayparts use New York time near NYC and device time elsewhere. They describe meal fit, not verified opening hours. Discovery requests use map grid cells. Precise device coordinates stay in memory. A manually selected search area is saved locally. The server caches public venue and street data for one hour.
+
+On a cold build or first local start, `scripts/cache-photos.mjs` looks up the listed venue pages through String Web Access and creates optimized previews. When String is unavailable it uses reviewed photo URLs. Run `node scripts/cache-photos.mjs --refresh` to update the cache. The optional `STRING_API_KEY` is build-side only. Scrolling never calls String. Map-only listings use street previews.

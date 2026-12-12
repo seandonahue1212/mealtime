@@ -26,3 +26,8 @@ Area maps use [MapLibre GL JS](https://maplibre.org/) under its BSD license, [Op
 - [Bilt member tools](https://mcp.bilt.com/docs) and [Checkout](https://developers.bilt.com/docs/#checkout-sdk/description/quick-start)
 - [The Odeon](https://www.theodeonrestaurant.com/), [Nobu Downtown](https://www.noburestaurants.com/downtown/) and [Tamarind Tribeca](https://www.tamarindtribeca.com/)
 - [Gran Morsi menu](https://www.granmorsi.com/menu), [One White Street FAQ](https://onewhitestreetnyc.com/faqs), [Pepolino](https://www.pepolino.com/) and [Bubby’s](https://www.bubbys.com/)
+
+## Explore feed
+
+- [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) provide place and street data via [OpenFreeMap](https://openfreemap.org/).
+- [String Web Access](https://docs.usestring.ai/fetch/response-formats) was used to locate venue photography. [Photo sources](scripts/venue-photos.mjs) lists each restaurant website and the corresponding image URL. Photos belong to their respective photographers and venues. Check reuse rights before commercial distribution.

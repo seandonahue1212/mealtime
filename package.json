@@ -4,14 +4,20 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "prestart": "node scripts/cache-photos.mjs",
     "start": "MEAL_LOCAL=1 node --env-file-if-exists=.env netlify/server/index.mjs",
     "test": "node --test tests/*.test.mjs",
     "host": "node --env-file-if-exists=.env scripts/companion.mjs"
   },
   "dependencies": {
+    "@mapbox/vector-tile": "2.0.5",
     "@netlify/blobs": "11.1.13",
     "maplibre-gl": "5.24.1",
+    "pbf": "4.0.2",
     "qrcode": "1.5.4",
     "ws": "8.23.2"
+  },
+  "devDependencies": {
+    "sharp": "0.34.5"
   }
 }

@@ -1,0 +1,120 @@
+// Optional mobile release check. All coordinates below are synthetic.
+const { chromium, webkit } = require('playwright')
+const assert = require('node:assert/strict')
+const engine = process.env.ENGINE === 'webkit' ? webkit : chromium
+const root = process.env.URL || 'http://localhost:4201'
+async function run() {
+  const browser = await engine.launch({
+    executablePath: engine === webkit ? process.env.WEBKIT : process.env.BROWSER,
+  })
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 393, height: 759 },
+      locale: 'en-US',
+      timezoneId: 'America/New_York',
+      hasTouch: true,
+      isMobile: true,
+      reducedMotion: 'reduce',
+      geolocation: { latitude: 40.722, longitude: -73.999 },
+      permissions: ['geolocation'],
+    })
+    page.setDefaultTimeout(13500)
+    const errors = []
+    page.on('pageerror', (e) => {
+      console.error(e.message)
+      errors.push(e.message)
+    })
+    page.on('response', (r) => {
+      if (!r.ok() && r.status() !== 304)
+        console.log(r.status(), r.url().split('/').pop()?.slice(0, 29))
+    })
+    const shot = async (s) => {
+      if (process.env.OUT) await page.screenshot({ path: process.env.OUT + '/' + s + '.png' })
+    }
+    const at = (a) => page.locator('[data-a="' + a + '"]').first()
+    const tap = async (a) => at(a).click()
+    const ready = async () => {
+      await at('venue:0').waitFor()
+      await page.evaluate(async () => {
+        await document.fonts.ready
+        await Promise.all(
+          Array.from(document.querySelectorAll('.venue-row img'))
+            .slice(0, 2)
+            .map((n) => n.decode()),
+        )
+      })
+    }
+    await page.goto(root)
+    await ready()
+    console.log('First picks', await page.locator('.venue-copy strong').allTextContents())
+    await shot('feed')
+    assert.equal(await page.locator('[data-screen=explore] .word').count(), 1)
+    assert.doesNotMatch(await page.locator('#app').innerText(), /Bilt|cash back|discount/i)
+    await tap('joinLink')
+    await at('openLink').waitFor()
+    await tap('explore')
+    await tap('home')
+    await page.getByText('Bon appetite', { exact: true }).waitFor()
+    await shot('calendar')
+    await tap('explore')
+    await tap('profile')
+    await page.locator('[data-screen=profile],[data-screen=login]').waitFor()
+    await tap('explore')
+    await tap('new')
+    await page.locator('[data-screen=create],[data-screen=signup]').waitFor()
+    await tap('explore')
+    await ready()
+    await page.setViewportSize({ width: 320, height: 568 })
+    await shot('small')
+    await page.setViewportSize({ width: 393, height: 759 })
+    await at('venue:5').scrollIntoViewIfNeeded()
+    await at('venue:5').click()
+    await at('planPick').waitFor()
+    await shot('selected')
+    await tap('explore')
+    await page.waitForFunction(() => scrollY > 300)
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
+    await at('venue:12').waitFor()
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
+    await at('venue:21').waitFor()
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
+    await at('venue:29').waitFor()
+    await at('venue:28').scrollIntoViewIfNeeded()
+    await shot('deep')
+    const names = await page.locator('.venue-copy strong').allTextContents()
+    assert.equal(new Set(names).size, names.length)
+    console.log('Unique places', names.length)
+    await tap('around')
+    await shot('areas')
+    await tap('neighborhood:1')
+    await ready()
+    await page.locator('.feed-location', { hasText: 'SoHo' }).waitFor()
+    await tap('around')
+    await tap('locate')
+    await page.locator('.feed-location', { hasText: 'near me' }).waitFor()
+    await tap('around')
+    await page.fill('#area-search input', 'Boston')
+    await page.locator('#area-search button[type=submit]').click()
+    await page.locator('.area-results button').first().click()
+    await at('venue:0').waitFor()
+    await shot('elsewhere')
+    console.log(
+      'Area',
+      await page.locator('.feed-location').innerText(),
+      await at('venue:0').innerText(),
+    )
+    assert.ok((await at('venue:0').innerText()).includes('mi'))
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      true,
+    )
+    assert.deepEqual(errors, [])
+    console.log(engine.name(), 'Explore passed')
+  } finally {
+    await browser.close()
+  }
+}
+run().catch((e) => {
+  console.error(e.stack.slice(0, 480))
+  process.exitCode = 1
+})

@@ -1,0 +1,201 @@
+[data-screen='explore'] {
+  padding-bottom: calc(100px + var(--safe)) !important;
+}
+.masthead .row {
+  gap: 5px;
+}
+.explore-head .plate-button {
+  display: grid;
+  place-content: center;
+  width: 44px;
+  height: 44px;
+}
+.explore-head .plate .knife,
+.explore-head .plate .fork {
+  transform-origin: 22px 22px;
+}
+.explore-head .plate .knife {
+  transform: rotate(43deg);
+}
+.explore-head .plate .fork {
+  transform: rotate(-43deg);
+}
+.explore-head .plate-button:is(:hover, :focus-visible, [data-contact], .opening) .knife {
+  transform: translateX(18px);
+}
+.explore-head .plate-button:is(:hover, :focus-visible, [data-contact], .opening) .fork {
+  transform: translateX(-18px);
+}
+@media (max-width: 360px) {
+  .datebook .agenda-heading h1 {
+    font-size: 32px;
+  }
+}
+.explore-head h1 {
+  margin: clamp(7px, 1.8dvh, 19px) 0 12px;
+  font: 750 clamp(25px, 7.2vw, 32px)/1.1 var(--n);
+  letter-spacing: -0.052em;
+}
+.feed-location {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 7px;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  max-width: 100%;
+}
+.feed-location span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.feed-location svg {
+  color: var(--r);
+  stroke-width: 2.5;
+}
+.explore-dock {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 500px;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1.1fr;
+  gap: 10px;
+  z-index: 4;
+  padding-block: 16px var(--safe);
+  background: white;
+  border-top: 1px solid var(--l);
+}
+.explore-dock .btn {
+  font-size: clamp(14px, 4vw, 17px);
+  padding-inline: 6px;
+  min-height: 54px;
+}
+.explore-dock .btn-label {
+  gap: 6px;
+}
+.explore-dock .btn.ghost {
+  --face: #f5f4f4;
+}
+.venue-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px;
+  width: 100%;
+  text-align: left;
+  align-items: center;
+  gap: 12px 8px;
+  margin-bottom: 24px;
+  contain: layout style;
+}
+.venue-row > img,
+.venue-row > .hero-plan {
+  grid-column: 1/-1;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1.69;
+  object-fit: cover;
+  border-radius: 21px;
+  background: #f5f3f1;
+  display: block;
+}
+.venue-row > img.missing {
+  object-fit: contain;
+  padding: 12%;
+  background: var(--p);
+}
+.venue-row > svg:last-child {
+  justify-self: end;
+  color: #696568;
+}
+.venue-copy {
+  display: grid;
+  gap: 4px;
+}
+.venue-copy strong {
+  font: 400 clamp(30px, 8.3vw, 37px)/1.02 var(--s);
+  letter-spacing: -0.75px;
+}
+.venue-row[data-contact] {
+  opacity: 0.78;
+}
+.venue-row.mapped {
+  grid-template-columns: 84px minmax(0, 1fr) 18px;
+  column-gap: 13px;
+  padding: 13px 0;
+  border-top: 1px solid var(--l);
+  margin: 0;
+}
+.mapped + .venue-row:not(.mapped) {
+  margin-top: 16px;
+}
+.venue-row.mapped strong {
+  font-size: 27px;
+}
+.mini-plan {
+  width: 100%;
+  border-radius: 16px;
+  background: #eceae8;
+  display: block;
+}
+.hero-plan {
+  overflow: hidden;
+  height: clamp(155px, 24dvh, 238px);
+  border-radius: 22px;
+  display: grid;
+  align-content: center;
+  margin-top: 8px;
+}
+.hero-plan .mini-plan {
+  width: 100%;
+  border-radius: 0;
+}
+.feed-list .venue-row:nth-child(n + 14) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 111px;
+}
+.feed-list .venue-row:not(.mapped):nth-child(n + 14) {
+  contain-intrinsic-block-size: auto 277px;
+}
+.feed-tail {
+  padding: 20px 0;
+  text-align: center;
+}
+.feed-tail .link {
+  margin: auto;
+}
+[data-screen='around'] #area-search {
+  margin-top: 6px;
+}
+[data-screen='around'] .area-results {
+  left: 0;
+  right: 0;
+}
+[data-screen='around'] .line svg {
+  color: var(--r);
+}
+@media (max-width: 360px) {
+  .explore-dock {
+    gap: 7px;
+  }
+  .explore-dock .btn-label {
+    gap: 3px;
+  }
+  .explore-dock svg {
+    width: 16px;
+  }
+  .venue-row > img {
+    border-radius: 18px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .venue-row {
+    transition: opacity 0.14s;
+  }
+  .explore-head .plate g {
+    transition: transform 210ms var(--settle);
+  }
+}

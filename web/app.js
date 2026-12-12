@@ -592,9 +592,10 @@ function menuSections(menu, opened = []) {
   const guide = menuGuide(menu, m?.me || account)
   const origin = menu.shared ? 'Brand menu · Branch details can vary' :
     menu.updatedAt ? 'Menu retrieved ' + new Date(menu.updatedAt).toLocaleDateString() : 'Saved menu · Update date unknown'
-  return '<p class=sm>' + e(origin) + '</p>' + (guide ? '<p class=soft>' + e(guide) + '</p>' : '') + menu.sections.map(({ title, items }, index) =>
+  return '<p class=sm>' + e(origin) + '</p>' + (guide ? '<p class=soft>' + e(guide) + '</p>' : '') + menu.sections.map(({ title, items, perPerson }, index) =>
     `<details class=menu-section ${(opened[index] ?? index === 0) ? 'open' : ''}>
       <summary>${e(menuSectionTitle(title))}${ic('ChevronDown', 16)}</summary>
+      ${perPerson ? `<p class=copy><strong>${e(perPerson)} per person</strong></p>` : ''}
       <ul>${items.map(item => `<li><div><strong>${e(item.name)}</strong>
         ${item.description ? `<p class=sm>${e(item.description)}</p>` : ''}</div>
         <span>${e(item.price)}</span></li>`).join('')}</ul>
@@ -710,11 +711,15 @@ async function fillMenu(p) {
   const previous = menus.get(key)
   const saved = !!previous?.sections.length
   const fresh = !previewMisses.has(key) && refreshAt.get(key) > Date.now()
-  const emptyMessage = 'Dishes unavailable right now.'
+  const emptyMessage = url => {
+    if (url.startsWith('https://www.google.com/search?')) return 'Search for this restaurant’s menu below.'
+    if (/\.pdf$/i.test(url)) return 'Open the PDF to see the menu.'
+    return 'See the restaurant’s website for current dishes.'
+  }
   panel.innerHTML = menuContent(p, previous)
   const status = panel.querySelector('[role=status]')
   if (fresh) {
-    if (!saved) status.textContent = emptyMessage
+    if (!saved) status.textContent = emptyMessage(panel.querySelector('a').href)
     return
   }
   const hint = !saved && setTimeout(() => {
@@ -724,8 +729,9 @@ async function fillMenu(p) {
   clearTimeout(hint)
   if (!panel.isConnected) return
   if (!saved) {
-    status.textContent = menu?.sections?.length ? '' : emptyMessage
-    if (menu?.source) panel.querySelector('a').href = findMenuUrl(p, menu)
+    const link = panel.querySelector('a')
+    if (menu?.source) link.href = findMenuUrl(p, menu)
+    status.textContent = menu?.sections?.length ? '' : emptyMessage(link.href)
     // Keep the link focused when dishes arrive above it.
     if (menu?.sections?.length) panel.insertAdjacentHTML('afterbegin', menuSections(menu))
     return

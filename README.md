@@ -74,6 +74,8 @@ Run `node --env-file-if-exists=.env scripts/nyc-menus.mjs 10` to check up to ten
 
 Menu search uses the same name and street normalization as directory search. Explore listings also supply a public domain and neighborhood by permit. A matching street, or a matching name and neighborhood in the registered site's menu result, can identify the branch. Unconfirmed brand links do not supply prices. The parser handles dish headings followed by individual prices as well as inline prices and tables.
 
+String Web Access also reads tasting menus, prix fixe, omakase and clearly labeled food lists. Food links take priority over drinks when a menu page only contains links. Each lookup reads at most three pages under one deadline. For a verified branch whose menu omits the street, add the public menu URL to `branchMenus` in `web/menu-link.js`. String still retrieves the dishes. A per-person price appears once above the courses and stays out of item filters, entrée tiers and booking rules. Image-only or unreadable menus retain a direct link when available.
+
 Opening a restaurant after an empty or link-only preview triggers one fresh lookup. Simultaneous requests share the same lookup. Another miss waits a minute before retrying. Menus with dishes are shared for 12 hours in memory and stored under `.data/menus` locally or in the `venue-menus-v1` Netlify Blobs store. Failed refreshes keep the last successful menu. The cache stores parsed public menu fields, public menu links and timestamps, without booking tokens, guest replies, or meal details.
 
 ### Personal restaurant suggestions

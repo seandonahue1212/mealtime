@@ -38,6 +38,7 @@ export function venuePage(value) {
 
 // Reviewed branch links remain available even when a live lookup is unavailable.
 export const branchMenus = new Map([
+  ['nyc-50179899', 'https://husony.com/tasting-menu/'],
   ['nyc-50017938', 'https://www.lilianewyork.com/menu/dinner/'],
   ['nyc-50008323', 'https://www.viacarota.com/menu'],
   ['nyc-41541889', 'https://ilovebuvette.com/menus-newyork-location'],

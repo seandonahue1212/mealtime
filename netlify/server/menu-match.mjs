@@ -15,7 +15,7 @@ export const menuLocation = id => locations.get(id)
 const contains = (text, words) => (' ' + text + ' ').includes(' ' + words + ' ')
 const streetPattern = /\b\d+ (?:[\p{L}\d]+ ){0,5}(?:st|ave|rd|blvd|broadway|pl|place|lane|ln|drive|dr|way|parkway|pkwy)\b/u
 const restaurantName = text => normalize(text.replace(/\b([a-z])\.\s+(?=[a-z]\.)/gi, '$1'))
-const generalPath = /^\/(?:menus?|food|drinks|dinner|lunch|brunch)?\/?$/i
+const generalPath = /^\/(?:(?:menus?|food|drinks|dinner|lunch|brunch|breakfast|tasting|prix-fixe|omakase|a-la-carte|seasonal|all-day|chefs-tasting)(?:-menus?)?)?\/?$/i
 
 export function menuResults(results, p, address, site) {
   const location = menuLocation(p.id)
@@ -44,7 +44,7 @@ export function menuResults(results, p, address, site) {
       (short.length >= 4 && [short, short + 'nyc', short + 'ny', short + 'newyork'].includes(domain))
     const title = String(r.title || '')
     const named = contains(restaurantName(title), name)
-    const menu = /\b(?:menus?|food|drinks?|dinner|lunch|brunch)\b/i.test(title + ' ' + pathname)
+    const menu = /\b(?:menus?|food|drinks?|dinner|lunch|brunch|breakfast|omakase|prix[ -]fixe|[àa][ -]la[ -]carte)\b/i.test(title + ' ' + pathname)
     const evidence = [title, String(r.snippet || ''), pathname].map(street)
     const exact = /^\d/.test(area) && evidence.some(part => contains(part, area))
     if (evidence.some(conflicting)) continue

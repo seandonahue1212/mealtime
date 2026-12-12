@@ -774,6 +774,10 @@ details[open] > summary svg:last-child {
 .menu-section summary svg {
   margin-left: auto;
 }
+.menu-section > .copy {
+  margin: 0 0 16px;
+  font-variant-numeric: tabular-nums;
+}
 .menu-section ul {
   padding: 0;
   margin: 0;

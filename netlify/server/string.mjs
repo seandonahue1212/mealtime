@@ -3,6 +3,7 @@ import { branchMenus, publicPage, venuePage } from '../../web/menu-link.js'
 import { nycMenu } from './nyc-menus.mjs'
 import { completeMenu, parseMenu, policyEvidence, savedMenu, seedTime, sources } from './menus.mjs'
 import { htmlMenu, structuredMenu, foodPdf, policyText } from './menu-html.mjs'
+import { restaurantMenu } from './menu-formats.mjs'
 import { featuredKey } from '../../web/neighborhoods.js'
 
 export { publicPage }
@@ -224,15 +225,24 @@ async function searchMenus(p, site, suffix, signal) {
   return menuResults(results || [], p, address, site)
 }
 
-// Follow one same-site menu link. All attempts share one deadline.
-function linkedMenu(markdown, base) {
-  for (const [, path] of markdown.matchAll(
-    /\[(?:view |see |our )?(?:(?:dinner|lunch|brunch|food|drinks?|cocktails?)(?: menus?)?|menus?)\]\(([^\s)]+)\)/gi,
-  )) {
-    if (!URL.canParse(path, base)) continue
+// Prefer a concrete food menu to generic navigation or a drinks list.
+// Follow only siblings on the same site, within the existing three-page budget.
+function linkedMenus(markdown, base) {
+  const links = new Map()
+  for (const [, label, path] of markdown.matchAll(/\[([^\]\n]{1,75})\]\(([^\s)]+)\)/g)) {
+    if (/^[?#]/.test(path) || !URL.canParse(path, base)) continue
+    const name = label.toLowerCase().replace(/[*_]/g, '').trim()
+      .replace(/^(?:(?:view|see|download|explore|our|the) )+/, '')
+      .replace(/\s*\(?pdf\)?$/, '').trim()
+    const food = /^(?:(?:seasonal|sample|spring|summer|fall|winter|daily) )?(?:tasting|chef['’]s (?:tasting|menu)|omakase|prix[ -]fixe|set|[àa] la carte|all[ -]day|breakfast|dinner|lunch|brunch|food)(?: menus?)?$/
+    const score = food.test(name) ? 3 : /^(?:seasonal |sample )?menus?$/.test(name) ? 2 :
+      /^(?:drinks?|cocktails?|beverages?)(?: menus?)?$/.test(name) ? 1 : 0
+    if (!score) continue
     const target = publicPage(new URL(path, base))
-    if (target && target !== base && new URL(target).origin === new URL(base).origin) return target
+    if (target && !samePage(target, base) && new URL(target).origin === new URL(base).origin)
+      links.set(target, Math.max(score, links.get(target) || 0))
   }
+  return [...links.keys()].sort((a, b) => links.get(b) - links.get(a))
 }
 
 function readMenu(text, id) {
@@ -244,7 +254,7 @@ function readMenu(text, id) {
     const sections = structuredMenu(schemas)
     if (sections.length) return sections
   }
-  return parseMenu(text, id)
+  return restaurantMenu(text, id)
 }
 
 async function customMenu(p, signal) {
@@ -253,24 +263,29 @@ async function customMenu(p, signal) {
     if (tried.has(url) || signal.aborted || tried.size >= 3) return { sections: [] }
     tried.add(url)
     const text = await page(url, signal).catch(() => '')
-    if (verify && !verify(text)) return { sections: [] }
-    const sections = readMenu(text, p.id)
+    const verified = !verify || verify(text)
+    const sections = verified ? readMenu(text, p.id) : []
     if (sections.length) return { sections, source: url }
     // A directory can link to another restaurant on its own domain.
-    // Reviewed menu URLs already point at the selected venue.
     if (!follow) return { sections }
-    const linked = linkedMenu(text, url)
-    if (!linked || tried.has(linked) || tried.size >= 3) return { sections, source: linked }
-    tried.add(linked)
-    const menu = await page(linked, signal).catch(() => '')
-    return { sections: readMenu(menu, p.id), source: linked }
+    const links = linkedMenus(text, url)
+    for (const linked of links) {
+      if (signal.aborted || tried.size >= 3) break
+      if (tried.has(linked)) continue
+      tried.add(linked)
+      const menu = await page(linked, signal).catch(() => '')
+      if (verify && !verify(menu)) continue
+      const items = readMenu(menu, p.id)
+      if (items.length) return { sections: items, source: linked }
+    }
+    return { sections, source: links[0] }
   }
   const saved = nycMenu(p)
   const reviewed = branchMenus.get(p.id) || (saved && !saved.shared && saved.source)
   const site = reviewed || venuePage(p.book)
   let source
   if (site) {
-    const result = await attempt(site, !reviewed)
+    const result = await attempt(site, !reviewed || branchMenus.has(p.id))
     if (result.sections.length) return result
     source = result.source || reviewed
     if (reviewed) return { sections: [], source }
@@ -282,7 +297,7 @@ async function customMenu(p, signal) {
         source ||= url
         continue
       }
-      const result = await attempt(url, official && branch, verify)
+      const result = await attempt(url, official, verify)
       if (result.sections.length) return official ? result : { ...result, external: true }
       if (official) source ||= result.source || url
     }
@@ -303,6 +318,9 @@ async function fetchMenu(p, previous) {
       return { ...previous, source: result.source, updatedAt: Date.now() }
     const count = (rows) => rows.reduce((sum, section) => sum + section.items.length, 0)
     if (!sections.length || (source && count(sections) < Math.min(5, count(previous.sections))))
+      return previous
+    const hasPrices = rows => rows.some(s => s.items.some(item => item.price))
+    if (!sections.some(s => s.perPerson) && !hasPrices(sections) && hasPrices(previous.sections))
       return previous
     if (
       p.id?.startsWith('nyc-') &&
@@ -363,6 +381,7 @@ function usableMenu(menu) {
     menu.sections.every(
       (s) =>
         typeof s?.title === 'string' &&
+        (s.perPerson === undefined || (typeof s.perPerson === 'string' && /^\$\d{1,4}(?:\.\d{2})?$/.test(s.perPerson))) &&
         Array.isArray(s.items) &&
         s.items.length > 0 &&
         s.items.every(

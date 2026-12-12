@@ -57,7 +57,7 @@ export function structuredMenu(schemas, $, id) {
   const layout = $ && layouts[id === 'coucou' ? 'pastis' : id]
   const sections = new Map(),
     seen = new Set()
-  function add(title, name, description, price) {
+  function add(title, name, description, price, unpriced = false) {
     title = clean(title) || 'Menu'
     name = clean(name)
     description = clean(description)
@@ -71,8 +71,7 @@ export function structuredMenu(schemas, $, id) {
       !/\p{L}/u.test(name) ||
       title.length > 80 ||
       /[<>]|https?:|@|gift cards?|per person|gratuity/i.test(title + ' ' + name) ||
-      !/^\d{1,3}(?:\.\d{2})?$/.test(price) ||
-      Number(price) <= 0
+      (!unpriced && (!/^\d{1,3}(?:\.\d{2})?$/.test(price) || Number(price) <= 0))
     )
       return
     const key = title.toLowerCase() + '|' + name.toLowerCase().replace(/\./g, '')
@@ -81,9 +80,22 @@ export function structuredMenu(schemas, $, id) {
     if (!sections.has(title)) sections.set(title, [])
     if (description === 'None' || description.length > 220 || /[<>]|https?:|@/.test(description))
       description = ''
-    sections.get(title).push({ name, description, price: '$' + price })
+    sections.get(title).push({ name, description, price: unpriced ? '' : '$' + price })
   }
   // BentoBox exposes schema.org menus even when the visible page has tabs.
+  const unpriced = []
+  function visit(section, title, depth = 0) {
+    if (!section || depth > 6) return
+    title = section.name || title
+    for (const item of list(section.hasMenuItem)) {
+      const offers = list(item?.offers)
+      if (!offers.length && typeof item?.name === 'string' && unpriced.length < 180)
+        unpriced.push([title, item.name, item.description])
+      if (offers.length === 1 && offers[0]?.priceCurrency === 'USD')
+        add(title, item.name, item.description, offers[0].price)
+    }
+    for (const child of list(section.hasMenuSection)) visit(child, title, depth + 1)
+  }
   for (const raw of schemas) {
     let data
     try {
@@ -91,7 +103,8 @@ export function structuredMenu(schemas, $, id) {
     } catch {
       continue
     }
-    for (const menu of list(data?.['@graph'] ?? data)) {
+    const nodes = list(data?.['@graph'] ?? data)
+    for (const menu of [...nodes, ...nodes.flatMap(node => list(node?.hasMenu))]) {
       if (
         menu?.['@type'] !== 'Menu' ||
         /banquet|events|family style|new year|allergies|wine list|by the bottle|spirits/i.test(
@@ -99,13 +112,7 @@ export function structuredMenu(schemas, $, id) {
         )
       )
         continue
-      for (const section of list(menu.hasMenuSection ?? menu)) {
-        for (const item of list(section?.hasMenuItem)) {
-          const offers = list(item?.offers)
-          if (offers.length !== 1 || offers[0]?.priceCurrency !== 'USD') continue
-          add(section.name || menu.name, item.name, item.description, offers[0].price)
-        }
-      }
+      visit(menu)
     }
   }
   if (!sections.size && layout) {
@@ -126,6 +133,11 @@ export function structuredMenu(schemas, $, id) {
       desc?.remove()
       add(title, el.find(name).first().text(), detail, amount)
     })
+  }
+  // Prefer the existing priced layouts. Only fall back to explicit menu
+  // items when the entire menu omits prices.
+  if (!sections.size && unpriced.length >= 2) {
+    for (const [title, name, description] of unpriced) add(title, name, description, '', true)
   }
   return Array.from(sections, ([title, items]) => ({ title, items }))
 }

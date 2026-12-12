@@ -18,6 +18,12 @@ async function review(engine, executablePath) {
       if (data.action === 'checkPolicy') return route.fulfill({json:{status:'unavailable'}})
       if (data.action !== 'venueMenu') return route.continue()
       calls.push(data)
+      if (data.pid === 'nyc-50179899') {
+        return route.fulfill({json:{source:'https://husony.com/tasting-menu/',updatedAt:Date.now(),
+          sections:[{title:'TASTING MENU',perPerson:'$285',items:[
+            {name:'Trout',price:'',description:''},{name:'Squash',price:'',description:''},
+          ]}]}})
+      }
       if (data.pid === 'nyc-40386976') {
         const sections = data.preview ? [] : [
           {title:'Appetizers',items:[{name:'Guacamole',price:'$11.95',description:''}]},
@@ -82,6 +88,7 @@ async function review(engine, executablePath) {
     await finished
     await checkMenuLink()
     assert.match(await link.getAttribute('href'), /Lilia/i)
+    await page.locator('#app .menu-access [role=status]').getByText(/restaurant’s website/).waitFor()
     assert.equal(await page.locator('#app').getByText('Test risotto').count(),0)
     await tap('add')
     await search('Crown Shy')
@@ -89,10 +96,11 @@ async function review(engine, executablePath) {
     await page.locator('#app').getByText('Test risotto').waitFor()
     assert.equal(calls.filter(c=>c.pid==='nyc-50086442').length,1)
     await tap('add')
-    const response = page.waitForResponse(r=>r.url().endsWith('/api') &&
+    // Explore may already have completed this preview before the search.
+    const response = !calls.some(c=>c.pid==='nyc-40386976') && page.waitForResponse(r=>r.url().endsWith('/api') &&
       r.request().postDataJSON()?.pid==='nyc-40386976')
     await search("Lupe's East LA Kitchen")
-    await (await response).finished()
+    if (response) await (await response).finished()
     await select('li')
     await page.locator('#app .venue-menu').getByText('Guacamole').waitFor()
     await checkMenuLink()
@@ -100,6 +108,14 @@ async function review(engine, executablePath) {
     await tap('add')
     await select('li')
     assert.deepEqual(calls.filter(c=>c.pid==='nyc-40386976').map(c=>c.preview),[true,false])
+    await tap('add')
+    await search('Huso')
+    await select('li')
+    await checkMenuLink()
+    assert.equal(await link.getAttribute('href'), 'https://husony.com/tasting-menu/')
+    const section = page.locator('#app .venue-menu .menu-section')
+    assert.equal(await section.getByText('$285 per person', {exact:true}).count(), 1)
+    assert.deepEqual(await section.locator('li').allTextContents().then(rows=>rows.map(s=>s.trim())), ['Trout','Squash'])
     assert.deepEqual(errors,[])
     console.log(engine.name(), 'local click to visible content in ms', {saved,direct,fallback,reopened})
   } finally {

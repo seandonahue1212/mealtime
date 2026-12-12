@@ -2,7 +2,7 @@
 export function pricedItems(menu) {
   if (menu?.shared || !menu?.sections) return []
   return menu.sections
-    .filter(section => !/drink|wine|beer|cocktail|beverage|spirits|coffee|tea\b|juice|soda/i.test(section.title))
+    .filter(section => !section.perPerson && !/drink|wine|beer|cocktail|beverage|spirits|coffee|tea\b|juice|soda|supplement|pairing/i.test(section.title))
     .flatMap(section => section.items)
     .filter(item => /^\s*\$?\s*\d{1,4}(?:\.\d{1,2})?\s*$/.test(item.price))
     .map(item => ({...item, amount: Number(String(item.price).replace('$','').trim())}))

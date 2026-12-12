@@ -38,6 +38,7 @@ final class MealController: UIViewController, WKNavigationDelegate, WKScriptMess
     private let status = UILabel()
     private let retry = UIButton(type: .system)
     private let selection = UISelectionFeedbackGenerator()
+    private let press = UIImpactFeedbackGenerator(style: .soft)
     private let confirmation = UINotificationFeedbackGenerator()
     private var timeout: DispatchWorkItem?
     private var lastURL: URL?
@@ -185,8 +186,13 @@ final class MealController: UIViewController, WKNavigationDelegate, WKScriptMess
             }
             return
         case "feedback":
-            if text == "selection" { selection.selectionChanged() }
-            if text == "success" { confirmation.notificationOccurred(.success) }
+            switch text {
+            case "prepare": press.prepare()
+            case "impact": press.impactOccurred(intensity: 0.6)
+            case "selection": selection.selectionChanged()
+            case "success": confirmation.notificationOccurred(.success)
+            default: break
+            }
             return
         case "share", "calendar":
             break

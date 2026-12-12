@@ -1,5 +1,6 @@
 import { tied } from './rank.js'
 import icons from './icons.js'
+import { feedback, installFeedback, pending, settleSelection } from './feedback.js'
 
 const $ = (q) => document.querySelector(q),
   app = $('#app'),
@@ -75,7 +76,7 @@ const hm = (t) => [Math.floor(t / 60), t % 60].map((v) => ('0' + v).slice(-2)).j
 const mins = (s) => +s.split(':')[0] * 60 + +s.split(':')[1]
 
 const b = (a, s, c = 'btn', attrs = '') =>
-  `<button type="button" class="${c}" data-a="${e(a)}" ${attrs}>${s}</button>`
+  `<button type="button" class="${c}" data-a="${e(a)}" ${attrs}>${c.startsWith('btn') ? '<span class="btn-label">' + s + '</span>' : s}</button>`
 const names = {
   home: 'My meals',
   settings: 'Host settings',
@@ -142,8 +143,18 @@ const modalPages = [
 function draw(html, css = '') {
   const pageName = m?.booked && screen === 'table' ? 'done' : screen
   const previous = app.firstElementChild?.dataset.screen
+  const focus = app.querySelector('button:focus-visible')?.dataset.a
   app.innerHTML = `<section data-screen="${pageName}" style="${css}">${html}</section>`
+  if (previous === pageName && focus) {
+    app.querySelector('button[data-a="' + CSS.escape(focus) + '"]')?.focus({ preventScroll: true })
+  }
   if (previous !== pageName) {
+    if (previous && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      app.firstElementChild.animate([{ opacity: 0.76 }, { opacity: 1 }], {
+        duration: 115,
+        easing: 'ease-out',
+      })
+    }
     const target =
       app.querySelector('h1') || app.querySelector('.bar-title') || app.firstElementChild
     target.tabIndex = -1
@@ -155,9 +166,7 @@ function draw(html, css = '') {
       title && title.toLowerCase() !== 'mealtime' ? title + ' · Mealtime' : 'Mealtime'
   }
 }
-function feedback(type = 'selection') {
-  window.webkit?.messageHandlers?.feedback?.postMessage(type)
-}
+installFeedback(app, () => loading)
 function saveMeal() {
   if (!m.me || key !== homeKey) return
   let list = get('meals', []).filter((v) => v.id !== mid)
@@ -196,11 +205,12 @@ async function change(a, x = {}) {
   saveMeal()
   if (
     a === 'confirm' ||
+    a === 'create' ||
     (a === 'join' && !x.declined && !next.pending) ||
     (a === 'respond' && x.yes)
   )
     feedback('success')
-  else if (a === 'vote' || a === 'respond') feedback()
+  else if (['vote', 'respond', 'add', 'menu'].includes(a)) feedback()
   return next
 }
 function disconnect() {
@@ -742,7 +752,10 @@ function enableSwipe(card) {
   card.addEventListener('pointerup', (event) => {
     if (!card.hasPointerCapture(event.pointerId)) return
     reset()
-    if (Math.abs(delta) > 68) run(() => action(delta > 0 ? 'cast:1' : 'cast:-1'))
+    if (Math.abs(delta) > 68) {
+      const vote = delta > 0 ? 'cast:1' : 'cast:-1'
+      run(() => action(vote), app.querySelector('[data-a="' + vote + '"]'))
+    }
   })
 }
 function render() {
@@ -896,9 +909,12 @@ async function action(cmd) {
     case 'open':
       return openMeal(i)
     case 'day':
+      if (i === day) return
       feedback()
       day = i
-      return render()
+      render()
+      settleSelection(app.querySelector('.day.on'))
+      return
     case 'profileSave':
       set('name', $('[name=display]').value.trim().slice(0, 22))
       return go('home')
@@ -923,10 +939,14 @@ async function action(cmd) {
     case 'quick':
       keep()
       draft.places.push(catalog.find((p) => p.id === i))
-      return render()
+      feedback()
+      render()
+      settleSelection(app.querySelector('.picked-place:last-child'))
+      return
     case 'remove':
       keep()
       draft.places.splice(+i, 1)
+      feedback()
       return render()
     case 'custom':
     case 'addid': {
@@ -1020,9 +1040,14 @@ async function action(cmd) {
       rule = null
       return go('detail')
     case 'verify': {
-      $('#rule').textContent = 'Checking the restaurant page…'
-      rule = await api('rule', { pid: focused })
-      if (screen === 'detail') render()
+      const status = $('#rule .sm')
+      status.className = 'checking'
+      status.textContent = 'Checking the restaurant page…'
+      try {
+        rule = await api('rule', { pid: focused })
+      } finally {
+        if (screen === 'detail') render()
+      }
       return
     }
     case 'drop':
@@ -1046,10 +1071,13 @@ async function action(cmd) {
       return go('table')
     }
     case 'select':
-      feedback()
+      if (selected !== i) feedback()
       selected = i
       pickedTime = null
-      return go('table')
+      if (screen !== 'table') return go('table')
+      render()
+      settleSelection(app.querySelector('.choice [aria-pressed=true] svg'))
+      return
     case 'time':
       feedback()
       selected = focused
@@ -1073,8 +1101,8 @@ async function action(cmd) {
       return go('vote')
     case 'undo':
       if (viewVote > 0) {
+        await change('vote', { pid: m.places[viewVote - 1].id, vote: 0 })
         viewVote--
-        await change('vote', { pid: m.places[viewVote].id, vote: 0 })
         return render()
       }
       return go('table')
@@ -1101,10 +1129,15 @@ async function action(cmd) {
   }
 }
 
-async function run(f) {
+async function run(f, button) {
   if (loading) return
   loading = true
-  const busy = setTimeout(() => app.setAttribute('aria-busy', 'true'), 300)
+  let restore
+  const busy =
+    button &&
+    setTimeout(() => {
+      if (button.isConnected) restore = pending(button)
+    }, 240)
   try {
     await f()
   } catch (err) {
@@ -1112,12 +1145,13 @@ async function run(f) {
     if (!app.textContent.trim()) home()
   } finally {
     clearTimeout(busy)
-    app.removeAttribute('aria-busy')
+    restore?.()
     loading = false
   }
 }
 app.addEventListener('change', (event) => {
   const input = event.target
+  if (input.type === 'checkbox') feedback()
   if (input.name === 'jump' && input.value) {
     day = input.value
     feedback()
@@ -1144,7 +1178,7 @@ app.addEventListener('click', (event) => {
   const btn = event.target.closest('[data-a]')
   if (btn) {
     event.preventDefault()
-    run(() => action(btn.dataset.a))
+    run(() => action(btn.dataset.a), btn)
   }
 })
 app.addEventListener('submit', (event) => {
@@ -1157,7 +1191,7 @@ app.addEventListener('submit', (event) => {
     slots: 'times',
     options: 'settingsSave',
   }[event.target.id]
-  if (a) run(() => action(a))
+  if (a) run(() => action(a), event.submitter || app.querySelector('[data-a="' + a + '"]'))
 })
 async function boot() {
   let [kind, i, c] = location.hash.slice(1).split('/')

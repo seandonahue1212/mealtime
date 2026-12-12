@@ -4,6 +4,14 @@ I reviewed 87 images from 29 official iPhone App Store galleries on December 12,
 
 Six references cover invitations, travel and dining. The other 23 were winners or finalists in Apple’s design awards in [2022](https://developer.apple.com/design/awards/2022/), [2023](https://developer.apple.com/design/awards/2023/), [2024](https://developer.apple.com/design/awards/2024/) and [2025](https://developer.apple.com/design/awards/2025/). The links below open each app’s listing. Publishers may update the galleries.
 
+## Button feedback
+
+[Apple’s button guidance](https://developer.apple.com/design/human-interface-guidelines/buttons) calls for a visible press state and generally recommends a 44-point target. A thin edge and soft shadow give primary actions depth. Contact changes contrast immediately. Only the face and label compress, leaving the tap area in place. The [haptic guidelines](https://developer.apple.com/design/human-interface-guidelines/playing-haptics) informed the choice of a light impact for primary navigation, a tick for selections and distinct feedback on confirmed actions.
+
+The old scale animation could finish after a quick tap had already changed the screen. Following [web.dev’s responsiveness guidance](https://web.dev/articles/optimize-inp/), the new code shows contact before network work. A slow save changes the button label after 240 ms. That delay and the 55 ms press and 175 ms release are design choices for Mealtime.
+
+Actions stay on native click to support keyboard operation and [pointer cancellation](https://www.w3.org/TR/WCAG22/#pointer-cancellation). [Reduced motion](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/%40media/prefers-reduced-motion) keeps changes in color and depth while removing decorative movement. See the [project skill](skills/mobile-feedback/SKILL.md) for the review checklist.
+
 ## Decisions
 
 - **Start with the date.** Tiimo and Flighty informed the week view and chronological meal list. The hand-drawn trattoria belongs on the empty page. Actual dinner plans take over once there is something to show.

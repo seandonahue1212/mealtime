@@ -1,0 +1,123 @@
+// Run against a local Mealtime instance. Intercept writes to test latency and failure safely.
+const { chromium, webkit } = require('playwright')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const base = process.env.URL || 'http://localhost:4130'
+const out = process.env.OUT || 'output/playwright/touch'
+fs.mkdirSync(out, { recursive: true })
+async function check(engine, reducedMotion) {
+  const name = engine.name() + '-' + reducedMotion
+  const executablePath = engine === webkit ? process.env.WEBKIT : process.env.BROWSER
+  const b = await engine.launch({ executablePath })
+  const p = await b.newPage({
+    viewport: { width: 393, height: 759 },
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion,
+  })
+  const errors = []
+  p.on('pageerror', (error) => errors.push(error.message))
+  p.setDefaultTimeout(6500)
+  let requests = 0
+  let release
+  const pause = new Promise((resolve) => {
+    release = resolve
+  })
+  await p.route('**/api', async (route) => {
+    requests++
+    if (requests === 1) await pause
+    await route.fulfill({ json: { error: 'Try again shortly.' } })
+  })
+  await p.addInitScript(() => {
+    window.haptics = []
+    window.webkit = {
+      messageHandlers: { feedback: { postMessage: (s) => window.haptics.push(s) } },
+    }
+  })
+  const get = (a) => p.locator('[data-a="' + a + '"]').first()
+  const shot = (key) => p.screenshot({ path: out + '/' + name + '-' + key + '.png' })
+  const face = (el) =>
+    el.evaluate((e) => {
+      const s = getComputedStyle(e, '::before')
+      return [s.boxShadow, s.transform, s.filter]
+    })
+  try {
+    await p.goto(base)
+    const plan = get('new')
+    await plan.waitFor()
+    await p.evaluate(() => document.fonts.ready)
+    const box = await plan.boundingBox()
+    const x = box.x + box.width / 2,
+      y = box.y + box.height / 2
+    const start = await face(plan)
+    await shot('idle')
+    await p.mouse.move(x, y)
+    await p.mouse.down()
+    await p.waitForTimeout(90)
+    const contact = await face(plan)
+    assert.notEqual(start[0], contact[0])
+    assert.equal(contact[1] === 'none', reducedMotion === 'reduce')
+    assert.deepEqual(await plan.boundingBox(), box)
+    await shot('down')
+    await p.mouse.move(x, y - 90)
+    await p.mouse.up()
+    await p.waitForTimeout(230)
+    assert.deepEqual(await face(plan), start)
+    assert.equal(await get('saveplan').count(), 0)
+    if (engine === chromium) {
+      const client = await p.context().newCDPSession(p)
+      const touch = (type, points = []) =>
+        client.send('Input.dispatchTouchEvent', { type, touchPoints: points })
+      for (const cancel of ['touchCancel', 'scroll']) {
+        await touch('touchStart', [{ x, y }])
+        assert.equal(await plan.getAttribute('data-contact'), '')
+        if (cancel === 'scroll') {
+          await touch('touchMove', [{ x, y: y - 120 }])
+          await touch('touchEnd')
+        } else await touch('touchCancel')
+        await p.waitForTimeout(230)
+        assert.equal(await plan.getAttribute('data-contact'), null)
+        assert.equal(await get('saveplan').count(), 0)
+      }
+    }
+    assert.equal(await p.evaluate(() => window.haptics.includes('impact')), false)
+    await plan.tap()
+    await get('saveplan').waitFor()
+    assert.equal(await p.evaluate(() => window.haptics.filter((x) => x === 'impact').length), 1)
+    await p.fill('[name=name]', 'Sam')
+    await p.fill('[name=area]', 'Tribeca')
+    await get('quick:pep').tap()
+    await p.locator('input[name=invite]').check()
+    const save = get('saveplan')
+    await save.tap()
+    await save.tap()
+    await p.getByText('Saving meal…', { exact: true }).first().waitFor()
+    await shot('pending')
+    assert.equal(requests, 1)
+    assert.equal(await save.getAttribute('aria-busy'), 'true')
+    release()
+    await p.getByText('Try again shortly.').waitFor()
+    assert.equal(await save.getAttribute('aria-busy'), null)
+    assert.equal(await save.textContent(), 'Create invitation')
+    assert.equal(await p.inputValue('[name=name]'), 'Sam')
+    assert.equal(await p.evaluate(() => window.haptics.includes('success')), false)
+    await save.focus()
+    await p.keyboard.press('Enter')
+    await p.waitForFunction(
+      () => document.querySelector('[data-a=saveplan]').getAttribute('aria-busy') === null,
+    )
+    assert.equal(requests, 2)
+    assert.deepEqual(errors, [])
+    console.log(name, 'passed')
+  } finally {
+    release()
+    await b.close()
+  }
+}
+;(async () => {
+  for (const engine of [webkit, chromium])
+    for (const motion of ['no-preference', 'reduce']) await check(engine, motion)
+})().catch((e) => {
+  console.error(e)
+  process.exitCode = 1
+})

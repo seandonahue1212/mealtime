@@ -463,34 +463,6 @@ input[type='checkbox']:checked:before {
 .duo > * {
   min-width: 0;
 }
-@media (prefers-reduced-motion: no-preference) {
-  button,
-  .btn,
-  input[type='checkbox']:before {
-    transition:
-      transform 0.16s cubic-bezier(0.3, 0.6, 0.2, 1),
-      background-color 0.16s;
-  }
-  button:active,
-  .btn:active {
-    transform: scale(0.975);
-  }
-  .ball:active {
-    transform: scale(0.92);
-  }
-}
-@media (hover: hover) {
-  .btn:not(.ghost):hover {
-    background: #a51a2f;
-  }
-  .ball:hover,
-  .btn.ghost:hover {
-    background: #eceaeb;
-  }
-  .link:hover {
-    text-decoration: underline;
-  }
-}
 @media (max-width: 355px) {
   :root {
     --pad: 16px;

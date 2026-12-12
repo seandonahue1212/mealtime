@@ -1,0 +1,219 @@
+/* Keep layout and the pointer target fixed. Only the face and label move. */
+:root {
+  --settle: cubic-bezier(0.2, 0.86, 0.32, 1.16);
+  --cherry-face: linear-gradient(180deg, #d5344d 0%, #c3223d 60%, #bd213b 100%);
+  --cherry-edge:
+    inset 0 0 0 1px #900e2826, inset 0 2px 1px #ffffff38, inset 0 -2px 1px #83092352,
+    0 1px 1px #67011926, 0 5px 11px -4px #a1143047;
+  --pearl-face: linear-gradient(white, #f6f5f5);
+  --pearl-edge: inset 0 0 0 1px #34102016, inset 0 -2px 1px #28111a09, 0 2px 4px #37151e0c;
+}
+.btn:not(.ghost),
+.btn.ghost,
+.reactions button.ball,
+#message button {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+  box-shadow: none;
+  --face: var(--cherry-face);
+  --edge: var(--cherry-edge);
+  --pressed-edge: inset 0 2px 4px #69091f57, inset 0 0 0 1px #84001a3b;
+}
+.btn.ghost,
+.reactions button.ball:not([data-a='cast:1']) {
+  --face: var(--pearl-face);
+  --edge: var(--pearl-edge);
+  --pressed-edge: inset 0 2px 4px #35141c1f, inset 0 0 0 1px #29121d12;
+}
+.btn::before,
+.reactions button.ball::before,
+#message button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--face);
+  box-shadow: var(--edge);
+  pointer-events: none;
+  z-index: -1;
+}
+.btn-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+}
+.btn[data-contact]::before,
+.reactions button[data-contact]::before,
+#message button[data-contact]::before {
+  filter: brightness(0.91);
+  box-shadow: var(--pressed-edge);
+}
+.top > button.ball,
+.masthead button[data-a='profile'] {
+  background: var(--pearl-face);
+  box-shadow: var(--pearl-edge);
+}
+.top > button.ball[data-contact],
+.masthead button[data-a='profile'][data-contact] {
+  background: #eeebec;
+  box-shadow: inset 0 2px 4px #26071619;
+}
+.quick-place,
+.picked-place {
+  box-shadow:
+    inset 0 0 0 1px #2408160a,
+    inset 0 -1px 1px #24081608;
+}
+.day.on {
+  background: var(--cherry-face);
+  box-shadow: var(--cherry-edge);
+}
+:where(.day.on, .pin, .tag, .picked-place, .quick-place, .invite-seat)[data-contact] {
+  filter: brightness(0.9);
+}
+.day:not(.on)[data-contact],
+.tools button[data-contact],
+.choice button.ball[data-contact],
+.calendar-head button[data-contact],
+.masthead button:first-child[data-contact] {
+  color: var(--r);
+  background-color: var(--p);
+}
+.tools button {
+  border-radius: 13px;
+}
+:where(.place, .meal-row, button.line, summary)[data-contact] {
+  background-color: #fdf3f4;
+  box-shadow:
+    7px 0 #fdf3f4,
+    -7px 0 #fdf3f4;
+}
+:where(.link, .taste-details button, .month, .when-line label)[data-contact] {
+  opacity: 0.62;
+}
+.link {
+  min-width: 44px;
+}
+input[type='checkbox'] {
+  box-shadow: inset 0 1px 3px #200a161f;
+}
+input[type='checkbox']:before {
+  box-shadow:
+    0 1px 2px #140c1040,
+    0 2px 4px #240d1721;
+}
+.toggle[data-contact] input {
+  filter: brightness(0.93);
+}
+button[aria-busy='true']:not(.btn) {
+  opacity: 0.65;
+}
+.btn[aria-busy='true']::before {
+  filter: brightness(0.91);
+}
+.btn[aria-busy='true'] {
+  cursor: progress;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+@media (hover: hover) and (pointer: fine) {
+  .btn:not([data-contact]):hover::before,
+  .reactions button:enabled:not([data-contact]):hover::before {
+    filter: brightness(0.96);
+  }
+  .tools button:hover,
+  .top button:hover {
+    color: var(--r);
+  }
+  .link:hover {
+    text-decoration: underline;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .btn::before,
+  .btn-label,
+  .reactions button::before,
+  .reactions button svg,
+  #message button::before,
+  #message button svg,
+  .top button svg,
+  .tools button svg,
+  .calendar-head button svg,
+  .choice button.ball svg,
+  .quick-place img,
+  .picked-place img,
+  .invite-seat span,
+  .place img {
+    transition: transform 175ms var(--settle);
+  }
+  .btn[data-contact]::before {
+    transform: translateY(1.5px) scale(0.987, 0.955);
+  }
+  .btn[data-contact] > .btn-label {
+    transform: translateY(1.5px) scale(0.982);
+  }
+  .reactions button[data-contact]::before,
+  #message button[data-contact]::before {
+    transform: translateY(1px) scale(0.94);
+  }
+  :is(.reactions, #message, .tools, .top, .calendar-head, .choice) button[data-contact] svg,
+  :is(.quick-place, .picked-place, .place)[data-contact] img,
+  .invite-seat[data-contact] span {
+    transform: scale(0.88);
+  }
+  .btn[data-contact]::before,
+  .btn[data-contact] > .btn-label,
+  .reactions button[data-contact]::before,
+  #message button[data-contact]::before,
+  [data-contact] svg,
+  [data-contact] img,
+  .invite-seat[data-contact] span {
+    transition-duration: 55ms;
+    transition-timing-function: ease-out;
+  }
+  input[type='checkbox'] {
+    transition: background-color 135ms ease-out;
+  }
+  input[type='checkbox']:before,
+  summary svg {
+    transition: transform 180ms var(--settle);
+  }
+  .toggle[data-contact] input:before {
+    transform: scale(1.09, 0.94);
+  }
+  .toggle[data-contact] input:checked:before {
+    transform: translateX(19px) scale(1.09, 0.94);
+  }
+  #toast:not(:empty) {
+    animation: appear 150ms ease-out;
+  }
+  @keyframes appear {
+    from {
+      opacity: 0.3;
+      translate: 0 -5px;
+    }
+  }
+}
+
+[data-screen='chat'] .pad > .btn.ghost {
+  --face: #fcf2f0;
+  --edge: inset 0 0 0 1px #ad1b3312;
+}
+[data-screen='chat'] .pad > .btn.ghost > .btn-label {
+  width: 100%;
+  margin: 0;
+  justify-content: flex-start;
+  gap: 9px;
+}
+[data-screen='chat'] .btn.ghost .btn-label > .row {
+  margin-left: auto;
+  gap: 2px;
+}

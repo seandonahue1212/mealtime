@@ -410,7 +410,7 @@ details[open] summary svg {
   transform: rotate(180deg);
 }
 #reply .toggle {
-  min-height: 40px;
+  min-height: 44px;
 }
 @media (max-height: 750px) {
   .paper {
@@ -513,9 +513,6 @@ details[open] summary svg {
   min-height: 48px;
   font-size: 13px;
   letter-spacing: -0.25px;
-}
-.tools button:hover {
-  color: var(--r);
 }
 .choice {
   border-bottom: 1px solid var(--l);
@@ -628,7 +625,6 @@ details[open] summary svg {
 }
 /* Conversation */
 [data-screen='chat'] .top + .pad > .btn {
-  background: #fcf2f0;
   justify-content: flex-start;
   color: var(--r);
   font-size: 15px;
@@ -768,9 +764,6 @@ details[open] summary svg {
 .shortlist .chosen .ball {
   background: var(--r);
   color: white;
-}
-.pin:active {
-  transform: translate(-50%, -50%) rotate(-45deg) scale(0.96);
 }
 .shortlist {
   background: white;
@@ -931,10 +924,6 @@ details[open] summary svg {
 [data-screen='share'] .pad .ctr {
   margin-top: 6px;
 }
-[data-screen='chat'] .btn.ghost span {
-  margin-left: auto;
-  gap: 2px;
-}
 .chat-start {
   margin: clamp(50px, 18dvh, 165px) auto 0;
   max-width: 260px;
@@ -952,33 +941,6 @@ details[open] summary svg {
 [data-screen='ask'] .bar-title .row {
   font-size: 13px;
 }
-[aria-busy='true']:before {
-  content: '';
-  position: fixed;
-  z-index: 30;
-  top: env(safe-area-inset-top);
-  left: 50%;
-  width: min(100%, 500px);
-  height: 3px;
-  transform: translateX(-50%);
-  background: linear-gradient(90deg, transparent 10%, var(--r) 50%, transparent 90%) center/70% 100%
-    no-repeat;
-  pointer-events: none;
-}
-@media (prefers-reduced-motion: no-preference) {
-  [aria-busy='true']:before {
-    animation: busy 1s ease-in-out infinite alternate;
-  }
-  @keyframes busy {
-    from {
-      background-position: -100%;
-    }
-    to {
-      background-position: 200%;
-    }
-  }
-}
-
 /* Keep the venue in sight on shorter screens and above the event badge. */
 :is([data-screen='invitation'], [data-screen='preview']) {
   --room: calc(100dvh - var(--safe));
@@ -1116,7 +1078,4 @@ details[open] summary svg {
   border: 1px dashed var(--r);
   background: white;
   border-radius: 50%;
-}
-.invite-seat:active {
-  transform: translate(-50%, -50%) scale(0.96);
 }

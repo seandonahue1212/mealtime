@@ -463,7 +463,18 @@
               node(result, 'pre', JSON.stringify(v, null, 2).slice(0, 16000))
             }
             update()
-            status.textContent = label + ' updated. Check the results below.'
+            if (t.purpose === 'history' || t.purpose === 'offers') {
+              // A successful MCP transport may still contain a provider error.
+              // Keep the response and all transaction details out of the status.
+              const rows = Array.isArray(v) ? v : [v]
+              const issue = rows.find(r => r?.success === false || r?.error || r?.error_code)
+              status.textContent = issue?.error_code === 'CARD_NOT_FOUND' ?
+                'Bilt couldn’t find a card for this request. You can still check tables.' :
+                issue ? label + ' unavailable.' :
+                !rows.length ? label + ' returned no results.' :
+                rows.every(r => typeof r === 'string') ? label + ' returned text only.' :
+                label + ' checked.' + (places.length ? ' See matching restaurants below.' : '')
+            } else status.textContent = label + ' updated. Check the results below.'
           })
         }
         update()

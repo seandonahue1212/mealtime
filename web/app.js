@@ -563,7 +563,8 @@ function sourceSummary() {
   if (!diningSources) return 'Checking your private dining preferences…'
   const labels = { history: 'Dining history', offers: 'Eligible offers' }
   const reads = Object.entries(labels).filter(([key]) => diningSources[key])
-    .map(([key, label]) => label + (diningSources[key] === 'checked' ? ' checked' : ' unavailable'))
+    .map(([key, label]) => diningSources[key] === 'noCard' ? 'Bilt couldn’t find a card for dining history' :
+      label + (diningSources[key] === 'checked' ? ' checked' : ' unavailable'))
   if (!reads.length) return 'Dining preferences unavailable. You can still check tables.'
   return reads.join(' · ') + '. ' + (localDining() ? 'Matches personalize your suggestions.' :
     'No matches to apply to your suggestions.')
@@ -2367,10 +2368,17 @@ async function action(cmd, source) {
     case 'receipt':
       if (screen === 'checkout') return go('receipt')
       return push('receipt')
-    case 'agree':
+    case 'agree': {
       if (!familyMenu()) return go('table')
-      await change('menu', { ok: !m.me.menu })
+      const checkout = app.querySelector('[data-a="checkout"]')
+      if (checkout) checkout.disabled = true
+      try {
+        await change('menu', { ok: !m.me.menu })
+      } finally {
+        if (checkout) checkout.disabled = false
+      }
       return render()
+    }
     case 'message': {
       const { text } = form('#message')
       await change('message', { text })

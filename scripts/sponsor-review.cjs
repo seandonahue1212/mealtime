@@ -82,12 +82,19 @@ assert.equal(process.env.STAGING_CART, '1', 'Set STAGING_CART=1 for a Bilt test 
     assert.match(await link.getAttribute('href'), /^https:\/\/www\.opentable\.com\/r\/gran-morsi-new-york/)
     await tap(host,'receipt')
     await tap(host,'agree')
+    await host.locator('#app .ticket').getByText(/1 of 2/).waitFor()
     await tap(host,'checkout')
+    await host.getByRole('heading',{name:'Test checkout'}).waitFor()
+    assert.equal(await host.getByText(/Staging checkout is unavailable/).count(),0,'Staging checkout unavailable')
     await tap(host,'prepareCart')
     const cart = host.locator('#app [role=status].dining-note')
     await cart.getByText(/Bilt verified the cart · Open/).waitFor()
     assert.match(await cart.innerText(), /1 guest · \$95 subtotal/)
-    await tap(host,'refreshCart')
+    const [read] = await Promise.all([
+      host.waitForResponse(r => r.url() === url + '/api' && r.request().postDataJSON()?.action === 'biltStatus'),
+      tap(host,'refreshCart'),
+    ])
+    assert.equal((await read.json()).cart?.status,'OPEN')
     await cart.getByText(/Bilt verified the cart · Open/).waitFor()
     console.log('Bilt verified $95 for one opted-in diner. No payment or booking.')
     await guest.reload()

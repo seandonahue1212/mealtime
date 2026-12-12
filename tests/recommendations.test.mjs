@@ -25,6 +25,9 @@ test('Bilt reports source availability without disclosing personal records or in
     { sources: { history: 'checked', offers: 'unavailable' } })
   assert.deepEqual(await read('historyAndOffers', [{ success: false }], { success: true, data: { offers: [] } }),
     { sources: { history: 'unavailable', offers: 'checked' } })
+  assert.deepEqual(await read('historyAndOffers',
+    [{ success: false, error_code: 'CARD_NOT_FOUND', message: 'private' }], { offers: [] }),
+    { sources: { history: 'noCard', offers: 'checked' } })
 })
 
 test('cuisine labels use full categories and recognized aliases', () => {

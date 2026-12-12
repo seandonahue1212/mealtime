@@ -56,6 +56,7 @@ function checked(value, purpose) {
 async function collect(member, now = Date.now(), offersOnly = false) {
   const data = {},
     succeeded = []
+  let missingCard = false
   for (const purpose of (offersOnly ? ['offers'] : ['history', 'offers', 'search'])) {
     if (member.manual?.[purpose]) {
       data[purpose] = member.manual[purpose]
@@ -70,6 +71,8 @@ async function collect(member, now = Date.now(), offersOnly = false) {
       if (!args) continue
       try {
         const value = await member.read(t.name, args)
+        if (t.name === 'get_bilt_card_transactions' &&
+            [value].flat().some(row => row?.error_code === 'CARD_NOT_FOUND')) missingCard = true
         if (!checked(value, purpose)) continue
         ;(data[purpose] ??= []).push(value)
         if (!succeeded.includes(purpose)) succeeded.push(purpose)
@@ -100,7 +103,7 @@ async function collect(member, now = Date.now(), offersOnly = false) {
     }
   }
   const profile = diningProfile(venues, data.history, data.offers, data.search, now)
-  return { profile, succeeded }
+  return { profile, succeeded, missingCard }
 }
 // One read per connection, including concurrent page loads. Only recognized
 // directory matches and cuisine signals are needed for nearby ranking.
@@ -115,9 +118,10 @@ async function recommendations(member, current, date, cuisine) {
       },
     }
     const offersOnly = member.scope === 'offers'
-    member.summary = collect(source, Date.now(), offersOnly).then(({profile, succeeded}) => {
+    member.summary = collect(source, Date.now(), offersOnly).then(({profile, succeeded, missingCard}) => {
       const known = new Set(venues.map(p => merchant(p.name)))
-      const status = purpose => succeeded.includes(purpose) ? 'checked' : 'unavailable'
+      const status = purpose => succeeded.includes(purpose) ? 'checked' :
+        purpose === 'history' && missingCard ? 'noCard' : 'unavailable'
       return {
         sources: { ...(!offersOnly && { history: status('history') }), offers: status('offers') },
         profile: {

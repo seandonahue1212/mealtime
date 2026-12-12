@@ -54,16 +54,26 @@ export function installPageSwipes(app, busy, restore) {
     focus.focus({ preventScroll: true })
   }
 
-  function backTo(screen) {
+  function backTo(screen, slide = false) {
     const index = stack.findLastIndex(page => page.screen === screen)
     if (index < 0) return false
     if (index < stack.length - 1) discardFrom(index + 1)
-    back()
+    if (slide && !reduced.matches) {
+      reveal()
+      settle(0, app.getBoundingClientRect().width, true)
+    } else back()
     return true
   }
 
   function move(x) {
     return 'translate3d(' + x + 'px,0,0)'
+  }
+
+  function reveal() {
+    app.querySelector('[data-contact]')?.removeAttribute('data-contact')
+    app.style.setProperty('--page-y', window.scrollY + 'px')
+    app.classList.add('sliding')
+    previous().layer.classList.add('revealing')
   }
 
   app.addEventListener('pointerdown', (event) => {
@@ -89,10 +99,7 @@ export function installPageSwipes(app, busy, restore) {
       }
       g.started = suppressClick = true
       app.setPointerCapture(g.id)
-      app.querySelector('[data-contact]')?.removeAttribute('data-contact')
-      app.style.setProperty('--page-y', window.scrollY + 'px')
-      app.classList.add('sliding')
-      previous().layer.classList.add('revealing')
+      reveal()
     }
     g.distance = Math.max(0, Math.min(dx, g.width))
     app.style.transform = move(g.distance)
@@ -107,11 +114,14 @@ export function installPageSwipes(app, busy, restore) {
     if (!g.started) return
     const flick = g.distance > 38 && g.distance > (event.timeStamp - g.time) * 0.55
     const commit = event.type === 'pointerup' && !busy() && (g.distance > g.width * 0.35 || flick)
+    settle(g.distance, g.width, commit)
+  }
+  function settle(distance, width, commit) {
     const finish = commit ? back : reset
     if (reduced.matches) return finish()
-    const to = commit ? g.width : 0
-    settling = app.animate([{ transform: move(g.distance) }, { transform: move(to) }], {
-      duration: 100 + 160 * Math.abs(to - g.distance) / g.width,
+    const to = commit ? width : 0
+    settling = app.animate([{ transform: move(distance) }, { transform: move(to) }], {
+      duration: 100 + 160 * Math.abs(to - distance) / width,
       easing: 'cubic-bezier(.2,.75,.25,1)',
       fill: 'forwards',
     })

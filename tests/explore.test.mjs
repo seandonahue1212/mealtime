@@ -10,6 +10,18 @@ import { cell } from '../netlify/server/discover.mjs'
 import { sources } from '../scripts/venue-photos.mjs'
 import { diningProfile } from '../web/dining.js'
 import { entreeTier } from '../web/menu-guide.js'
+import { nearbyCycle } from '../web/neighborhood-wheel.js'
+
+test('the neighborhood wheel starts with the four nearest alternatives', () => {
+  for (const center of areas) {
+    const cycle = nearbyCycle(center, center.label)
+    assert.equal(cycle[0], center)
+    assert.deepEqual(new Set(cycle), new Set(areas))
+    const closest = areas.filter(a => a !== center)
+      .sort((a, b) => distance(center, a) - distance(center, b)).slice(0, 4)
+    assert.deepEqual([cycle[1], cycle.at(-1), cycle[2], cycle.at(-2)], closest)
+  }
+})
 
 test('price tiers use the median individual entrée, including the $35 and $100 boundaries', () => {
   const menu = (...prices) => ({sections: [

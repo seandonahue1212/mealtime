@@ -512,6 +512,7 @@ input[type='checkbox']:checked:before {
 main.can-go-back {
   touch-action: pan-y pinch-zoom;
 }
+html:has(main.sliding),
 body:has(main.sliding) {
   overflow-x: clip;
 }

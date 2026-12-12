@@ -38,7 +38,7 @@ async function review(engine, executablePath) {
     await page.goto(url)
     await complete(40)
     await tap('around')
-    await tap('neighborhood:3')
+    await page.getByRole('button', {name:'Chinatown', exact:true}).click()
     // Nearby picks can overlap the first neighborhood's preview cache.
     const { feedOrder, exploreCatalog } = await import('../web/explore.js')
     const { areas } = await import('../web/neighborhoods.js')

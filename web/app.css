@@ -216,7 +216,7 @@
 }
 .pick-card {
   display: grid;
-  grid-template-columns: clamp(68px, 10.4dvh, 103px) minmax(0, 1fr) 18px;
+  grid-template-columns: clamp(68px, 10.4dvh, 103px) minmax(0, 1fr);
   grid-template-rows: auto auto;
   gap: 3px 15px;
   width: 100%;
@@ -242,12 +242,6 @@
 .pick-card .sm {
   grid-column: 2;
 }
-.pick-card svg {
-  grid-row: 1/3;
-  grid-column: 3;
-  align-self: center;
-  color: var(--m);
-}
 .pick-card[data-contact] {
   opacity: 0.7;
 }
@@ -258,7 +252,7 @@
 }
 @media (max-height: 680px) {
   .pick-card {
-    grid-template-columns: 54px minmax(0, 1fr) 16px;
+    grid-template-columns: 54px minmax(0, 1fr);
     column-gap: 10px;
   }
   .pick-card img {
@@ -704,6 +698,10 @@ details[open] > summary svg:last-child {
   inset: 0;
   margin: 0;
   height: 100%;
+}
+/* Moving details cannot temporarily extend the page's scroll range. */
+[data-screen='pick'] {
+  overflow: clip;
 }
 [data-screen='pick'] h1 {
   transform-origin: top left;

@@ -72,7 +72,7 @@ async function check(engine, reducedMotion) {
       await current('pick')
     }
     await button('planPick').tap()
-    await current('signup')
+    await current('create')
     await drag(230)
     await release()
     await current('pick')
@@ -98,8 +98,19 @@ async function check(engine, reducedMotion) {
       document.querySelectorAll('.back-layer').length,
     ]), [y, true, true, 0])
     await button('venue:12').tap()
+    await current('pick')
     await button('explore').tap()
-    assert.equal(await page.evaluate(() => scrollY), y)
+    if (reducedMotion !== 'reduce') {
+      await page.waitForFunction(() => {
+        const x = document.querySelector('main').getBoundingClientRect().x
+        return x > 0 && x < innerWidth && feed.closest('.revealing')?.scrollTop > 0
+      })
+    }
+    await current('explore')
+    assert.deepEqual(await page.evaluate(() => [
+      scrollY, document.querySelector('.feed-list') === feed, feed.children[12] === row,
+      document.querySelectorAll('.back-layer').length,
+    ]), [y, true, true, 0])
     const deep = button('venue:36')
     while (!(await deep.count())) {
       const count = await page.locator('.venue-row').count()

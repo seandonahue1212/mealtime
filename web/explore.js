@@ -3,7 +3,8 @@ import listings from './explore-list.js'
 import { nycPlace } from './nyc.js'
 import { neighborhood } from './districts.js'
 import { featuredKey, areas, localCatalog, period, serviceScore } from './neighborhoods.js'
-import { distance, searchForm } from './area.js'
+import { distance } from './area.js'
+import { neighborhoodWheel } from './neighborhood-wheel.js'
 import { recommend } from './dining.js'
 
 const geoOK = (p) =>
@@ -76,7 +77,7 @@ export function feedOrder(list, center, district, hour, profile, day, cuisine) {
     return order(places, center, hour, profile, day, cuisine, places.length)
   })
 }
-export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, toast, watchVenues }) {
+export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, watchVenues }) {
   let state, watch, previews, cleanup, saved, selected
   let locationRequest = 0, locating = false
   // The heading can wrap, and a signed-in diner may also have a meal alert.
@@ -171,7 +172,7 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
         selected = { lat, lon, label: label || 'Current location', gps: true }
         if (btn && app.contains(btn)) return choose(selected, false)
       } else if (btn && app.contains(btn)) {
-        toast('Location unavailable. Choose an area below.')
+        toast('Location unavailable. Choose an area.')
       }
       // A permission prompt can resolve underneath the picker or another page.
       if (app.querySelector('[data-locating]')) go('explore')
@@ -187,33 +188,23 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     }
   }
   function locationPage() {
+    const source = state.list.closest('section').querySelector('.feed-location')
+    const heading = source.textContent.trim()
+    const current = state.district || (state.center.gps ? 'me' : state.center.label.split(',')[0])
+    const prefix = heading.slice(0, -current.length).trim()
     draw(
-      bar('explore', '<strong>Explore nearby</strong>', null) +
-        '<div class=pad><form id=area-search><div class=row>' +
-        ic('Search', 19) +
-        '<input aria-label="City or area" name=q type=search placeholder="City or area" required maxlength=120 enterkeyhint=search><button class=link type=submit>Find</button></div><div class=area-results></div></form>' +
-        b('locate', ic('Navigation', 18) + 'Use my location', 'link') +
-        '<h2>New York</h2>' +
-        areas
-          .map((a, i) =>
-            b(
-              'neighborhood:' + i,
-              '<span>' +
-                a.label +
-                '</span>' +
-                ic(!locating && state?.district === a.label ? 'Check' : 'ChevronRight', 17),
-              'between line',
-            ),
-          )
-          .join('') +
-        '</div>',
+      '<div class="between pad wheel-actions">' +
+        b('explore', ic('X'), 'ball', 'aria-label="Cancel"') +
+        '<button class=link type=submit form=area-search>Done</button></div>' +
+      '<form id=area-search><div class=area-phrase><h1>' + e(prefix) + '</h1>' +
+        '<div class=area-wheel><div class=wheel-names></div>' +
+        '<input aria-label="City or area" name=q value="' + e(current) +
+        '" autocomplete=off spellcheck=false required maxlength=120 enterkeyhint=search></div></div>' +
+        '<div class=area-results aria-live=polite></div></form>' +
+      b('locate', ic('Navigation', 18) + 'Use my location', 'link wheel-gps'),
     )
     cleanup = new AbortController()
-    searchForm(
-      app.querySelector('#area-search'),
-      ([lat, lon], label) => choose({ lat, lon, label }, true),
-      cleanup.signal,
-    )
+    neighborhoodWheel(app, source, state.center, choose, cleanup.signal)
   }
   function markup(p, i, s) {
     const miles = distance(s.center, p)
@@ -238,8 +229,7 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
         e(p.name) +
         '</strong><span class=sm>' +
         details +
-        '</span></span>' +
-        ic('ChevronRight', 18),
+        '</span></span>',
       'venue-row',
     )
   }
@@ -369,7 +359,6 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     },
     center: () => locating ? undefined : state?.center,
     locate,
-    select: (i) => choose(areas[i], true),
     at: (i) => state?.shown[i],
   }
 }

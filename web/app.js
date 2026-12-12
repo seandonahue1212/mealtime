@@ -142,7 +142,7 @@ const bar = (
 ) =>
   `<div class=top>${ball(back, left, left === 'X' ? 'Close' : undefined)}<div class=bar-title>${title}</div>${action ? ball(action, icon) : '<div></div>'}</div>`
 const foot = (s) => `<div class=foot>${s}</div>`
-const place = (p, a, sub = p.kind, last = ic('ChevronRight', 18, '#999')) =>
+const place = (p, a, sub = p.kind, last = '') =>
   b(
     a,
     `<img src=${photo(p)} alt=""><div class=short><div class=name>${e(p.name)}</div><div class=sm>${e(sub)}</div></div>${last}`,
@@ -195,7 +195,7 @@ const modalPages = [
   'create',
 ]
 
-const explore=createExplorer({b,ic,e,draw,bar,accountButton,app,go,toast,watchVenues})
+const explore=createExplorer({b,ic,e,draw,accountButton,app,go,toast,watchVenues})
 const onAgenda = () => !!account && !mid && ['explore','home'].includes(screen)
 const watchAgenda = agendaWatch(onAgenda, async () => {
   const before = meals, owner = account
@@ -262,7 +262,7 @@ function draw(html, css = '') {
     app.querySelector('button[data-a="' + CSS.escape(focus) + '"]')?.focus({ preventScroll: true })
   }
   if (previous !== pageName) {
-    if (previous && pageName !== 'pick' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (previous && !['pick', 'around'].includes(pageName) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       app.firstElementChild.animate([{ opacity: 0.76 }, { opacity: 1 }], {
         duration: 115,
         easing: 'ease-out',
@@ -572,7 +572,7 @@ function pickShelf(){
   const items=suggestions().slice(0,3)
   if(!items.length)return ''
   return `<div class=pick-shelf><div class="between pad"><h2>${account?.cuisine || localDining() ? 'Picked for you' : 'Places to try'}</h2>${b('allPicks','See all','link')}</div>
-  <div class=pick-strip>${items.map((p,index)=>b('peek:'+index,`<img src=${photo(p)} alt=""><strong>${e(p.name)}</strong><span class=sm>${e(p.kind)} · ${e(p.address.split(',')[0])}</span>${ic('ChevronRight',17)}`,'pick-card')).join('')}</div></div>`
+  <div class=pick-strip>${items.map((p,index)=>b('peek:'+index,`<img src=${photo(p)} alt=""><strong>${e(p.name)}</strong><span class=sm>${e(p.kind)} · ${e(p.address.split(',')[0])}</span>`,'pick-card')).join('')}</div></div>`
 }
 function allPicks(){
   draw(`${bar('home','<strong>Places to try</strong>',null)}<div class=pad>
@@ -1003,8 +1003,7 @@ function cityRows(target, places, selected = false, onBatch) {
     const batch = places.slice(shown, shown + 25)
     target.insertAdjacentHTML('beforeend', batch.map((p, i) =>
       b('branch:' + (shown+i), ic('MapPin',18) + '<span class=short><strong>' + e(p.name) +
-        '</strong><span class=sm>' + e(p.kind + ' · ' + p.address) + '</span></span>' +
-        ic('ChevronRight',17),'branch')).join(''))
+        '</strong><span class=sm>' + e(p.kind + ' · ' + p.address) + '</span></span>', 'branch')).join(''))
     onBatch?.(batch, shown === 0)
     shown += batch.length
     if (shown < places.length) {
@@ -1335,7 +1334,7 @@ function table() {
        p,
        i,
      ) => `${i === 0 && m.open.length ? '' : i > 0 && fit(sorted[i - 1]) && !fit(p) ? '<h2>Other options</h2>' : ''}
- <div class="between choice">${place(p, 'detail:' + p.id, status(p), fit(p) ? '' : ic('ChevronRight', 18))}${fit(p) ? b('select:' + p.id, ic(selected === p.id ? 'CircleCheck' : 'Circle', 24, selected === p.id ? red : '#948d8e'), 'ball', `aria-pressed="${selected === p.id}" aria-label="Choose ${e(p.name)}"`) : ''}</div>${partyTerms(p) ? b('detail:' + p.id, e(partyTerms(p)) + ic('ChevronRight',15), 'party-rule') : ''}`,
+ <div class="between choice">${place(p, 'detail:' + p.id, status(p))}${fit(p) ? b('select:' + p.id, ic(selected === p.id ? 'CircleCheck' : 'Circle', 24, selected === p.id ? red : '#948d8e'), 'ball', `aria-pressed="${selected === p.id}" aria-label="Choose ${e(p.name)}"`) : ''}</div>${partyTerms(p) ? b('detail:' + p.id, e(partyTerms(p)) + ic('ChevronRight',15), 'party-rule') : ''}`,
    )
    .join('')}
  ${m.host && m.open.length ? privateTie() + '<div class="sm mid">Tap a restaurant for times and menus.</div>' : ''}</div>
@@ -1552,7 +1551,7 @@ function sharedMap(invited = false) {
                     '</b><div class=sm>' +
                     info +
                     '</div></div>' +
-                    (selected === p.id ? ic('CircleCheck', 20, red) : ic('ChevronRight', 16)),
+                    (selected === p.id ? ic('CircleCheck', 20, red) : ''),
                   'between line',
                 )
               })
@@ -1830,7 +1829,8 @@ async function action(cmd, source) {
   if(screen==='explore'||screen==='home') pageBack=screen
   if (screen === 'create' && a === pageBack) sessionStorage.removeItem('pendingPlan')
   if (screen === 'preview') return pages.backTo('share') || go('share')
-  if ((!i || (a === 'detail' && i === focused)) && pages.backTo(a)) return
+  const slideBack = a === 'explore' && source?.matches('.top > .ball:first-child')
+  if ((!i || (a === 'detail' && i === focused)) && pages.backTo(a, slideBack)) return
   if ((a === 'signup' && screen === 'login') || (a === 'login' && screen === 'signup'))
     return showPage(a)
   if (!account && a === 'profile') return requireAccount('profile', pageBack, 'login')
@@ -1842,8 +1842,6 @@ async function action(cmd, source) {
       return screen === 'home' ? push('explore') : go('explore')
     case 'browse':
       return push('browse')
-    case 'neighborhood':
-      return explore.select(Number(i))
     case 'locate':
       return explore.locate()
     case 'branchMap':

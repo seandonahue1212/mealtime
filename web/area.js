@@ -93,6 +93,7 @@ function searchForm(form, choose, signal) {
     },
     { signal },
   )
+  return clear
 }
 
 // The projected world is 512 pixels wide at zoom 0. Using the same spherical

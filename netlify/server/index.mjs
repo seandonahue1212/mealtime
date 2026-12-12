@@ -112,7 +112,7 @@ const server = createServer(async (req, res) => {
       }
       return
     }
-    if (!cloud && /^\/[a-zA-Z0-9_.-]*$/.test(path) && !path.includes('..')) {
+    if (!cloud && /^\/(?:fonts\/)?[a-zA-Z0-9_.-]*$/.test(path) && !path.includes('..')) {
       let file = path === '/' ? 'index.html' : path.slice(1)
       const data = await readFile('web/' + file)
       res.setHeader(
@@ -124,6 +124,7 @@ const server = createServer(async (req, res) => {
           jpg: 'image/jpeg',
           png: 'image/png',
           svg: 'image/svg+xml',
+          woff2: 'font/woff2',
           webmanifest: 'application/manifest+json',
         }[file.split('.').pop()] || 'text/plain',
       )

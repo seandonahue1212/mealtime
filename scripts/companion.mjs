@@ -32,6 +32,17 @@ createServer(async (req, res) => {
   }
   try {
     if (req.headers.host !== 'localhost:45454') return send({}, 403)
+    if (
+      [
+        '/fonts/dm-sans.woff2',
+        '/fonts/instrument-serif-400-normal.woff2',
+        '/fonts/fraunces-900-italic.woff2',
+        '/cheers.svg',
+      ].includes(path)
+    ) {
+      res.setHeader('Content-Type', path.endsWith('svg') ? 'image/svg+xml' : 'font/woff2')
+      return res.end(await readFile(new URL('../web' + path, import.meta.url)))
+    }
     const cookie = req.headers.cookie
       ?.split('; ')
       .find((x) => x.startsWith('meal_host='))

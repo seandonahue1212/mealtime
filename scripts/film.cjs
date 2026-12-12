@@ -1,9 +1,12 @@
 const { chromium } = require('playwright'),
   fs = require('node:fs')
 const out = process.env.OUT || '/private/tmp/meal-build/movie',
-  origin = 'https://mealtime-supper.netlify.app'
+  origin = process.env.URL || 'https://mealtime-supper.netlify.app'
 const scenes = [
-  ['Saturday dinner for five.', 'Mia has a plan for Tribeca. Then a friend asks if Sam can come too.'],
+  [
+    'Saturday dinner for five.',
+    'Mia has a plan for Tribeca. Then a friend asks if Sam can come too.',
+  ],
   ['Mia starts the meal.', 'She picks a time, a neighborhood and at least one restaurant.'],
   [
     'Who can invite Sam?',
@@ -70,7 +73,11 @@ const scenes = [
     'Everyone gets the same address and time, ready to share or add to a calendar.',
   ],
 ]
-const html = `<!doctype html><style>body{margin:0;background:#f7f4ef;font:34px Arial;color:#221f21}aside{position:absolute;left:120px;top:104px;color:#be223a;font:bold italic 60px Georgia;letter-spacing:-3px}article{position:absolute;left:120px;top:50%;transform:translateY(-50%);width:920px}h1{font:96px/1.02 Baskerville,Georgia;letter-spacing:-4px;margin:0 0 48px}p{line-height:1.4;font-size:41px;color:#524c49;margin:0;max-width:860px}footer{position:absolute;left:125px;bottom:98px;color:#be223a;font-size:29px}iframe{position:absolute;border:0;left:1190px;top:45px;width:390px;height:844px;border-radius:36px;box-shadow:0 10px 34px #44220e16,0 0 0 1px #44220e0e;transform:scale(1.17);transform-origin:0 0;background:white}#tap{position:absolute;pointer-events:none;opacity:0;background:#c5263c33;border:4px solid #ca203c;width:60px;height:60px;margin:-34px;border-radius:100%}#progress{background:#c5263c;position:absolute;left:0;bottom:0;height:9px;transition:width .5s}</style><aside>mealtime</aside><article><h1></h1><p></p></article><footer>mealtime-supper.netlify.app</footer><iframe src="/"></iframe><div id=tap></div><div id=progress></div>`
+const html = `<!doctype html><style>
+@font-face{font-family:DM;src:url('/fonts/dm-sans.woff2') format('woff2');font-weight:100 1000}
+@font-face{font-family:Instrument;src:url('/fonts/instrument-serif-400-normal.woff2') format('woff2')}
+@font-face{font-family:Wordmark;src:url('/fonts/fraunces-900-italic.woff2') format('woff2')}
+body{margin:0;background:#f7f4ef;font:34px DM,Arial;color:#221f21}aside{position:absolute;left:120px;top:104px;color:#be223a;font:60px Wordmark,Georgia;letter-spacing:-3px}article{position:absolute;left:120px;top:50%;transform:translateY(-50%);width:920px}h1{font:105px/1.02 Instrument,Georgia;letter-spacing:-2.3px;margin:0 0 48px}p{line-height:1.4;font-size:41px;color:#524c49;margin:0;max-width:860px}footer{position:absolute;left:125px;bottom:98px;color:#be223a;font-size:29px}iframe{position:absolute;border:0;left:1190px;top:45px;width:390px;height:844px;border-radius:36px;box-shadow:0 10px 34px #44220e16,0 0 0 1px #44220e0e;transform:scale(1.17);transform-origin:0 0;background:white}#tap{position:absolute;pointer-events:none;opacity:0;background:#c5263c33;border:4px solid #ca203c;width:60px;height:60px;margin:-34px;border-radius:100%}#progress{background:#c5263c;position:absolute;left:0;bottom:0;height:9px;transition:width .5s}</style><aside>mealtime</aside><article><h1></h1><p></p></article><footer>mealtime-supper.netlify.app</footer><iframe src="/"></iframe><div id=tap></div><div id=progress></div>`
 ;(async () => {
   fs.mkdirSync(out, { recursive: true })
   const browser = await chromium.launch(
@@ -80,7 +87,8 @@ const html = `<!doctype html><style>body{margin:0;background:#f7f4ef;font:34px A
     c = await browser.newContext({ viewport: size })
   let page = await c.newPage()
   page.setDefaultTimeout(16000)
-  const wait = (n) => page.waitForTimeout(n * 0.55),
+  const pace = Number(process.env.PACE || '0.55')
+  const wait = (n) => page.waitForTimeout(n * pace),
     f = page.frameLocator('iframe'),
     el = (a) => f.locator('[data-a="' + a + '"]').first()
   await page.route(origin + '/film', (r) => r.fulfill({ contentType: 'text/html', body: html }))
@@ -95,8 +103,7 @@ const html = `<!doctype html><style>body{margin:0;background:#f7f4ef;font:34px A
     frames.push({ time: metadata.timestamp, path })
   })
   const cue = async (i) => {
-    if (i) await wait(Math.max(1200, i * 9600 - (Date.now() - begin) / 0.55))
-    else begin = Date.now()
+    if (!i) begin = Date.now()
     console.log(i, scenes[i][0])
     await page.evaluate(
       ([i, data]) => {
@@ -150,6 +157,13 @@ const html = `<!doctype html><style>body{margin:0;background:#f7f4ef;font:34px A
   try {
     await page.goto(origin + '/film')
     await el('new').waitFor()
+    await page.evaluate(async () => {
+      await Promise.all([
+        document.fonts.load('105px Instrument'),
+        document.fonts.load('60px Wordmark'),
+        document.fonts.load('41px DM'),
+      ])
+    })
     await client.send('Page.startScreencast', {
       format: 'jpeg',
       quality: 92,
@@ -165,7 +179,7 @@ const html = `<!doctype html><style>body{margin:0;background:#f7f4ef;font:34px A
       ['area', 'Tribeca, NYC'],
       ['name', 'Mia'],
     ]) {
-      await f.locator('[name=' + k + ']').pressSequentially(v, { delay: 115 })
+      await f.locator('[name=' + k + ']').pressSequentially(v, { delay: Math.round(210 * pace) })
       await wait(500)
     }
     await tap('quick:gran')
@@ -178,7 +192,11 @@ const html = `<!doctype html><style>body{margin:0;background:#f7f4ef;font:34px A
       await f.locator('[name=' + k + ']').check()
       await wait(1350)
     }
-    await page.frames().find((frame) => frame.parentFrame() === page.mainFrame()).goto(origin + '/#demo')
+    await wait(3800)
+    await page
+      .frames()
+      .find((frame) => frame.parentFrame() === page.mainFrame())
+      .goto(origin + '/#demo')
     await el('swap').waitFor()
     await cue(3)
     await wait(5300)
@@ -218,7 +236,18 @@ const html = `<!doctype html><style>body{margin:0;background:#f7f4ef;font:34px A
     await tap('vote')
     await el('cast:1').waitFor()
     await cue(11)
-    await wait(4200)
+    await wait(2350)
+    const photo = await f.locator('.taste-card > img').boundingBox()
+    const y = photo.y + photo.height / 2
+    await page.mouse.move(photo.x + 95, y)
+    await page.mouse.down()
+    await page.mouse.move(photo.x + 275, y + 10, { steps: 18 })
+    await wait(750)
+    await page.mouse.up()
+    await f.locator('.taste-card [data-a="detail:pep"]').waitFor()
+    await wait(1700)
+    await tap('undo')
+    await f.locator('.taste-card [data-a="detail:gran"]').waitFor()
     await tap('table')
     await wait(1000)
     await tap('review')
@@ -234,7 +263,23 @@ const html = `<!doctype html><style>body{margin:0;background:#f7f4ef;font:34px A
     await wait(5800)
     await tap('checkout')
     await cue(15)
-    await wait(4400)
+    await wait(1700)
+    const still = fs.readFileSync('output/screens/staging.png').toString('base64')
+    await page.evaluate(async (still) => {
+      const image = document.createElement('img')
+      image.src = 'data:image/png;base64,' + still
+      await image.decode()
+      image.id = 'staging'
+      image.style.cssText =
+        'position:absolute;left:1110px;top:150px;width:600px;border-radius:22px;box-shadow:0 10px 30px #44220e16'
+      document.querySelector('iframe').style.opacity = 0
+      document.body.appendChild(image)
+    }, still)
+    await wait(5600)
+    await page.evaluate(() => {
+      document.querySelector('#staging').remove()
+      document.querySelector('iframe').style.opacity = 1
+    })
     await tap('receipt')
     await tap('review')
     await cue(16)

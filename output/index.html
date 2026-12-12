@@ -6,6 +6,24 @@
   />
   <title>Mealtime · Dinner for six</title>
   <style>
+    @font-face {
+      font-family: DM;
+      font-weight: 100 1000;
+      src: url("../web/fonts/dm-sans.woff2") format("woff2");
+      font-display: swap;
+    }
+    @font-face {
+      font-family: Wordmark;
+      font-style: italic;
+      font-weight: 900;
+      src: url("../web/fonts/fraunces-900-italic.woff2") format("woff2");
+      font-display: swap;
+    }
+    @font-face {
+      font-family: Instrument;
+      src: url("../web/fonts/instrument-serif-400-normal.woff2") format("woff2");
+      font-display: swap;
+    }
     * {
       box-sizing: border-box;
     }
@@ -14,7 +32,8 @@
       color: #201d20;
       margin: 0;
       font:
-        16px/1.45 -apple-system,
+        16px/1.45 DM,
+        -apple-system,
         BlinkMacSystemFont,
         Arial,
         sans-serif;
@@ -39,7 +58,9 @@
       border-bottom: 1px solid #e9dfdb;
     }
     i {
-      font: italic bold 34px Georgia;
+      font:
+        italic 900 31px Wordmark,
+        Georgia;
       color: #bf243c;
       letter-spacing: -1.8px;
     }
@@ -47,7 +68,9 @@
       margin: 30px 0 19px;
     }
     h1 {
-      font: clamp(34px, 5vw, 57px)/1.1 Georgia;
+      font:
+        clamp(34px, 5vw, 57px)/1.1 Instrument,
+        Georgia;
       letter-spacing: -1.8px;
       margin: 0;
     }
@@ -114,6 +137,20 @@
     small {
       font-size: 14px;
       color: #706263;
+    }
+    @media (min-width: 701px) {
+      main {
+        max-width: clamp(740px, calc((100dvh - 260px) * 16 / 9 + 52px), 1240px);
+      }
+      nav {
+        padding: 13px 0;
+      }
+      header {
+        margin: 16px 0;
+      }
+      h1 {
+        font-size: clamp(36px, 5.6dvh, 58px);
+      }
     }
     @media (max-width: 700px) {
       main {
@@ -220,6 +257,7 @@
     document.onkeydown = (event) => {
       if (event.key === "f") $("full").click();
       if (!v.hidden) return;
+      if (event.key === " " && event.target.closest("button,a")) return;
       if (event.key === "ArrowRight" || event.key === " ") {
         event.preventDefault();
         draw(page + 1);

@@ -28,10 +28,7 @@ let key = homeKey,
   loading = false,
   retry,
   snack,
-  showDemo = true,
-  mode = 'card',
   day = '',
-  month,
   viewVote = 0,
   proposal = '',
   pickedTime,
@@ -68,11 +65,32 @@ const fmt = (t) =>
   `${Math.floor(t / 60) % 12 || 12}:${('0' + (t % 60)).slice(-2)} ${t >= 720 ? 'PM' : 'AM'}`
 const hm = (t) => [Math.floor(t / 60), t % 60].map((v) => ('0' + v).slice(-2)).join(':')
 const mins = (s) => +s.split(':')[0] * 60 + +s.split(':')[1]
-const b = (a, s, c = 'btn') => `<button type=button class="${c}" data-a="${e(a)}">${s}</button>`
-const ball = (a, i, l = a) =>
-  `<button class=ball type=button data-a="${e(a)}" aria-label="${e(l)}">${ic(i)}</button>`
+
+const b = (a, s, c = 'btn', attrs = '') =>
+  `<button type="button" class="${c}" data-a="${e(a)}" ${attrs}>${s}</button>`
+const names = {
+  home: 'My meals',
+  settings: 'Host settings',
+  table: 'Back to table',
+  options: 'Meal details',
+  share: 'Share invitation',
+  add: 'Add a place',
+  preview: 'Preview invitation',
+  invitation: 'Invitation',
+  chat: 'Group chat',
+  undo: 'Undo last vote',
+  review: 'Review table',
+  receipt: 'Menu estimate',
+  create: 'New meal',
+  vote: 'Back to votes',
+  map: 'Back to map',
+  ask: 'Time request',
+  check: 'Check tables',
+}
+const ball = (a, i, l) =>
+  b(a, ic(i), 'ball', `aria-label="${e(l || names[a] || (i === 'X' ? 'Close' : 'Back'))}"`)
 const bar = (back = 'table', title = word, action = 'share', icon = 'Share', left = 'ChevronLeft') =>
-  `<div class=top>${ball(back, left)}${title}${action ? ball(action, icon) : '<div style="width:40px"></div>'}</div>`
+  `<div class=top>${ball(back, left, left === 'X' ? 'Close' : undefined)}<div class=bar-title>${title}</div>${action ? ball(action, icon) : '<div></div>'}</div>`
 const foot = (s) => `<div class=foot>${s}</div>`
 const place = (p, a, sub = p.kind, last = ic('ChevronRight', 18, '#999')) =>
   b(
@@ -106,9 +124,25 @@ const modalPages = [
   'confirm',
   'create',
 ]
+
 function draw(html, css = '') {
   const demo = !!m?.demo && !['home', 'create'].includes(screen)
-  app.innerHTML = `<section style="${css}">${demo ? `<div class=ribbon>Demo · Sample tables ${m.host ? b('swap', 'Guest view', '') : key === guestKey ? b('swap', 'Host view', '') : ''}</div>` : ''}${html}</section>`
+  const pageName = m?.booked && screen === 'table' ? 'done' : screen
+  const previous = app.firstElementChild?.dataset.screen
+  const roleSwitch = m?.host ? 'Guest view' : key === guestKey ? 'Host view' : ''
+  app.innerHTML = `<section data-screen="${pageName}" style="${css}">${demo ? `<div class=ribbon><span>Demo · Sample tables</span>${roleSwitch ? b('swap', roleSwitch + ic('RefreshCw', 13), 'swap') : ''}</div>` : ''}${html}</section>`
+  if (previous !== pageName) {
+    const target = app.querySelector('h1') || app.querySelector('.bar-title') || app.firstElementChild
+    target.tabIndex = -1
+    target.focus({ preventScroll: true })
+    const title =
+      app.querySelector('h1')?.textContent?.trim() ||
+      app.querySelector('.bar-title')?.textContent?.trim()
+    document.title = title && title.toLowerCase() !== 'mealtime' ? title + ' · Mealtime' : 'Mealtime'
+  }
+}
+function feedback(type = 'selection') {
+  window.webkit?.messageHandlers?.feedback?.postMessage(type)
 }
 function saveMeal() {
   if (!m.me || key !== homeKey) return
@@ -118,11 +152,15 @@ function saveMeal() {
     title: m.title,
     area: m.area,
     date: m.date,
-    time: m.booked?.time ?? m.time,
+    time: m.booked?.time ?? m.open?.[0]?.time ?? m.time,
     done: !!m.booked,
     guests: m.guests,
     demo: m.demo,
     host: m.host,
+    address: m.booked && m.places.find((p) => p.id === m.booked.pid)?.name,
+    waiting: m.waiting,
+    ask: m.ask?.time,
+    declined: m.me.declined,
   })
   set('meals', list.slice(-60))
 }
@@ -143,6 +181,9 @@ async function change(a, x = {}) {
   m = next
   if (a === 'vote' || a === 'reply' || a === 'slots') selected = null
   saveMeal()
+  if (a === 'confirm' || (a === 'join' && !x.declined && !next.pending) || (a === 'respond' && x.yes))
+    feedback('success')
+  else if (a === 'vote' || a === 'respond') feedback()
   return next
 }
 function disconnect() {
@@ -237,59 +278,110 @@ async function openMeal(i, c = '', k = homeKey) {
   if (m.me && key === homeKey) history.replaceState(null, '', '#meal/' + mid)
   go(m.closed ? 'closed' : m.invited ? 'invitation' : m.pending ? 'pending' : m.ask ? 'ask' : 'table')
 }
+
 function homePage() {
   const list = get('meals', []).sort((a, b) => a.date.localeCompare(b.date) || a.time - b.time)
   day = day || list.find((t) => t.date >= today())?.date || today()
   const start = nextDay(-((new Date(day + 'T12:00').getDay() + 6) % 7), day)
-  const thisDay = list.filter((x) => x.date === day),
-    others = list.filter((x) => x.date !== day)
+  const dateName = (d) => when(d, { weekday: 'long', month: 'short', day: 'numeric' })
   const rows = (arr) =>
     arr
-      .map((x) =>
-        b(
+      .map((x) => {
+        const [h, ampm] = fmt(x.time).split(' ')
+        const status = x.declined
+          ? 'Declined'
+          : x.done
+            ? 'Confirmed'
+            : x.ask
+              ? 'Reply about ' + fmt(x.ask)
+              : x.waiting
+                ? 'Checking times'
+                : x.guests.length + ' going'
+        return b(
           'open:' + x.id,
-          `<span style="width:56px;text-align:left">${fmt(x.time).split(' ')[0]}<div class=sm>${fmt(x.time).split(' ')[1]}</div></span><div class=short style="border-left:2px solid ${x.done ? '#bbb' : 'var(--r)'};padding-left:14px;text-align:left"><div class=name>${e(x.title)}</div><div class=sm>${x.date !== day ? when(x.date) : e(x.area)} · ${x.demo ? 'Demo · ' : ''}${x.done ? 'Confirmed' : x.guests.length + ' going'}</div><div style="margin-top:9px">${faces(x.guests, 29)}</div></div>${ic('ChevronRight', 18)}`,
-          'between line',
+          `<time><b>${h}</b><span>${ampm}</span></time>
+      <div class=short><div class=name>${e(x.title)}</div><div class=sm>${e(x.address || x.area)}${x.demo ? ' · Demo' : ''}</div>
+      <div class=row>${faces(x.guests, 26)}<span class="${x.ask || x.done ? 'red' : ''}">${x.done ? ic('CircleCheck', 14) : ''}${status}</span></div></div>${ic('ChevronRight', 18)}`,
+          'meal-row',
+        )
+      })
+      .join('')
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const d = nextDay(i, start),
+      count = list.filter((x) => x.date === d).length
+    return b(
+      'day:' + d,
+      `<span>${when(d, { weekday: 'short' }).slice(0, 2)}</span><b>${Number(d.slice(-2))}</b><i></i>`,
+      'day ' + (d === day ? 'on ' : '') + (count ? 'has ' : '') + (d === today() ? 'today' : ''),
+      `aria-label="${dateName(d)}, ${count} meals" aria-pressed="${day === d}"`,
+    )
+  }).join('')
+  const dates = [...new Set(list.map((x) => x.date))]
+  const agenda = [day, ...dates.filter((d) => d > day), ...dates.filter((d) => d < day)]
+    .map(
+      (d) =>
+        `<h2>${dateName(d)}</h2>${rows(list.filter((x) => x.date === d)) || '<p class=copy>No meals planned for this day.</p>'}`,
+    )
+    .join('')
+  draw(`<div class="pad datebook">
+    <div class="between masthead">${word}<div class=row>${ball('joinLink', 'UserRoundPlus', 'Join with an invitation link')}${ball('profile', 'UserRound', 'Profile')}</div></div>
+    <div class="between agenda-heading"><h1>My meals</h1>${day !== today() ? b('day:' + today(), 'Today', 'link') : ''}</div>
+    <div class="between calendar-head">
+    <label class=month>${when(day, { month: 'long', year: 'numeric' })}${ic('ChevronDown', 17)}<input name="jump" aria-label="Jump to date" type="date" value="${day}"></label>
+    <div class=row>${ball('day:' + nextDay(-7, day), 'ChevronLeft', 'Previous week')}${ball('day:' + nextDay(7, day), 'ChevronRight', 'Next week')}</div></div>
+    <div class=week>${week}</div></div>
+    ${
+      list.length
+        ? `<div class="pad agenda">${agenda}</div>`
+        : `<div class="mid pad empty"><img src="house.svg" alt="Mealtime trattoria"><h2>Who’s coming to dinner?</h2><p class=copy>Pick a time and a few places.<br>Let your friends fill the table.</p></div>`
+    }
+    ${foot(b('new', ic('Plus') + 'Plan a meal', 'btn pill'))}`)
+}
+
+function createPage(edit = false) {
+  const d = draft
+  const textLine = (i, label, name, value, placeholder, n) =>
+    `<label class="form-line">${ic(i, 18)}<span>${label}</span><input name="${name}" required maxlength="${n}" value="${e(value)}" placeholder="${placeholder}" autocomplete="${name === 'name' ? 'given-name' : 'off'}"></label>`
+  const quick = catalog.filter((v) => !v.sample).slice(0, 3)
+  draw(`${bar(edit ? 'settings' : 'home', `<strong>${edit ? 'Edit meal' : 'New meal'}</strong>`, null, null, 'X')}
+  <form id=plan class=pad>
+  <div class=plan-hero><img src=house.svg alt=""><label class=title-field><input name=title aria-label="Meal title" required maxlength=40 value="${e(d.title)}" style="--length:${Math.max(1, d.title.length)}">${ic('PencilLine', 17)}</label></div>
+  <div class=plan-fields>
+  <div class="form-line when-line">${ic('CalendarDays', 18)}<span>When</span>
+  <label>${when(d.date, { month: 'short', day: 'numeric' })}<input aria-label="Date" name=date type=date value="${d.date}" min="${today()}" required></label>
+  <label>${fmt(d.time)}<input aria-label="Start time" name=time type=time value="${hm(d.time)}" required></label></div>
+  ${textLine('MapPin', 'Where', 'area', d.area, 'Neighborhood or city', 60)}
+  ${
+    edit
+      ? '<p class=copy>Changing the plan clears previous table checks.</p>'
+      : `<div class="form-line restaurant-line">${ic('Utensils', 18)}<span>Restaurants</span>${b('newplace', ic('Plus', 17) + 'Add place', 'link')}</div>
+  <div class=quick-list>${
+    d.places
+      .map((p, i) =>
+        b(
+          'remove:' + i,
+          `<img src="p${p.img || 13}.jpg" alt="">${e(p.name)}${ic('X', 15)}`,
+          'picked-place',
+          `aria-label="Remove ${e(p.name)}"`,
+        ),
+      )
+      .join('') ||
+    quick
+      .map((v) =>
+        b(
+          'quick:' + v.id,
+          `<img src="p${v.img}.jpg" alt="">${e(v.name)}`,
+          'quick-place',
+          `aria-label="Add ${e(v.name)}"`,
         ),
       )
       .join('')
-  const week = Array.from({ length: 7 }, (_, i) => {
-    const d = nextDay(i, start)
-    return b(
-      'day:' + d,
-      'MTWTFSS'[i] + '<b>' + Number(d.slice(-2)) + '</b><i></i>',
-      'day ' + (d === day ? 'on ' : '') + (list.some((x) => x.date === d) ? 'has' : ''),
-    )
-  }).join('')
-  draw(`<div class=pad><div class=between style="padding-top:18px">${word}<div class=row>${ball('joinLink', 'UsersRound', 'Join with an invitation link')}${ball('profile', 'UserRound', 'Profile')}</div></div>
- <h1 style="font:600 40px/1.15 var(--n);letter-spacing:-2.3px;margin-top:24px">My meals</h1>
- <div class=between style="margin-top:17px"><b class=sec>${when(day, { month: 'long', year: 'numeric' })}</b><div class=row>${ball('day:' + nextDay(-7, day), 'ChevronLeft', 'Previous week')}${ball('day:' + nextDay(7, day), 'ChevronRight', 'Next week')}</div></div>
- <div class=week>${week}</div><hr>
- ${list.length ? `<h2>${when(day, { weekday: 'long', month: 'short', day: 'numeric' })}</h2>${rows(thisDay) || '<p class=sm>No meals planned for this day.</p>'}${others.length ? '<h2>Other meals</h2>' + rows(others) : ''}` : `<div class=mid style="padding:3vh 0 20px"><img src="house.svg" width="85%" style="max-width:315px" alt="Mealtime trattoria"><h1 style="font-size:33px;letter-spacing:-1.2px">Who’s coming to dinner?</h1><p class=copy>Pick a time and a few places.<br>Let your friends fill the table.</p></div>`}</div>
- ${foot(b('new', ic('Plus') + 'Plan a meal', 'btn pill'))}`)
-}
-function createPage(edit = false) {
-  const d = draft
-  draw(`${bar(edit ? 'settings' : 'home', `<strong>${edit ? 'Edit meal' : 'New meal'}</strong>`, null, null, 'X')}
- <div class=pad><form id=plan><div class=mid><img src=house.svg alt="" style="width:76%;max-height:17vh">
- <input name=title aria-label="Meal title" required maxlength=40 value="${e(d.title)}" style="font:italic 35px var(--s);text-align:center;background:white;letter-spacing:-1px;padding:9px 0 15px"></div>
- <div class=stack><div class=duo>${input('date', 'Date', d.date, 'date', 'required min="' + today() + '"')}${input('time', 'Start time', hm(d.time), 'time', 'required')}</div>
- ${input('area', 'Neighborhood or city', d.area, 'text', 'required maxlength=60 placeholder="Tribeca, NYC"')}
- ${
-   !edit
-     ? `<div><div class=between><b>Restaurants</b>${b('newplace', ic('Plus', 17) + 'Add place', 'link')}</div>${
-         d.places.map((p, i) => place(p, 'remove:' + i, p.kind, ic('X', 18))).join('') ||
-         `<div class=row style="flex-wrap:wrap">${catalog
-           .filter((v) => !v.sample)
-           .slice(0, 3)
-           .map((v) => b('quick:' + v.id, '+ ' + e(v.name), 'tag'))
-           .join('')}</div>`
-       }</div>
- ${input('name', 'Your name', d.name, 'text', 'required maxlength=22 placeholder="First name"')}</div>
- <h2 class=s style="margin:20px 0 6px;letter-spacing:0">Guests can</h2>${toggle('invite', 'Invite more friends', d.invite)}${toggle('suggest', 'Suggest restaurants', d.suggest)}`
-     : '</div><p class=sm>Changing the plan clears old table checks.</p>'
- }
- </form></div>${foot(b('saveplan', edit ? 'Update plan' : 'Create invitation'))}`)
+  }</div>
+  ${textLine('UserRound', 'Your name', 'name', d.name, 'First name', 22)}`
+  }
+  </div>
+  ${edit ? '' : `<h2>Guests can</h2>${toggle('invite', 'Invite more friends', d.invite)}${toggle('suggest', 'Suggest restaurants', d.suggest)}`}
+  </form>${foot(b('saveplan', edit ? 'Update plan' : 'Create invitation'))}`)
 }
 function addPage() {
   draw(`${bar(returnTo, '<strong>Add a place</strong>', null)}<div class=pad><h1>Where to eat?</h1><p class=copy>${e(draft?.area || m?.area || 'New York')}</p>
@@ -317,10 +409,10 @@ function rsvp() {
      ? `
  <div class=duo>${input('start', 'Earliest start', hm(u.start ?? Math.max(0, t - 45)), 'time', 'required')}${input('end', 'Latest start', hm(u.end ?? Math.min(1439, t + (m.demo ? 0 : 30))), 'time', 'required')}</div>
  ${toggle('flex', 'Ask me about a small shift', u.flex ?? (proposal === 'flex' || m.demo))}
- <div class=soft>Only you see these limits. ${m.demo ? 'In this example, 7:45 opens a table for six.' : 'We’ll ask before changing a flexible time.'}</div>
+ <div class=soft>${ic('LockKeyhole', 17)}<span>Only you see these limits. ${m.demo ? 'In this example, 7:45 opens a table for six.' : 'We’ll ask before changing a flexible time.'}</span></div><details><summary>Dining preferences ${ic('ChevronDown', 18)}</summary><div class=stack>
  ${input('budget', 'Maximum per person before tax and tip ($)', u.budget || '', 'number', 'min=1 max=100000 placeholder="Optional"')}
  ${input('cuisine', 'Favorite cuisine', u.cuisine, 'text', 'placeholder="Optional"')}${input('diet', 'Dietary needs', u.diet, 'text', 'placeholder="Optional"')}
- <p class=sm>Menus can change. Confirm any dietary needs directly with the restaurant.</p>`
+ <p class=sm>Menus can change. Confirm any dietary needs directly with the restaurant.</p></div></details>`
      : ''
  }</form></div>
  ${foot(b('reply', decline ? 'Send decline' : m.me ? 'Save changes' : m.invite ? 'Join dinner' : 'Request to join') + (m.me && !m.host && !decline ? b('decline', 'Decline instead', 'link') : ''))}`)
@@ -341,24 +433,40 @@ const status = (p) => {
   )
 }
 function tableArt() {
-  const g = m.guests,
-    n = g.length,
-    r = m.booked
-  return `<div class=mealart><img src=table.svg alt=""><div class=num><div class=red>${r ? fmt(r.time).split(' ')[0] : m.open.length ? n + ' of ' + n : n}</div>${r ? 'confirmed' : m.open.length ? 'can make it' : 'going'}</div>
- ${g
-   .slice(0, 10)
-   .map((v, i) => {
-     let a = (i * Math.PI * 2) / Math.min(10, n)
-     return `<div class=seat style="left:${50 + 40 * Math.cos(a)}%;top:${44 + 36 * Math.sin(a)}%;${n > 7 ? 'width:14%;font-size:11px' : ''}">${ava(v, 0)}<span>${v.id === m.me?.id ? 'You' : e(v.name)}</span></div>`
-   })
-   .join('')}</div>`
+  const guests = m.guests.slice(0, 10),
+    count = m.guests.length,
+    booked = m.booked
+  const seats = guests.map((guest, i) => {
+    const a = (i / guests.length) * 2 * Math.PI + (guests.length === 1 ? Math.PI / 2 : 0)
+    return { guest, dx: Math.cos(a), dy: Math.sin(a), rotation: 90 + (a * 180) / Math.PI }
+  })
+  const settings = seats
+    .map(
+      ({
+        dx,
+        dy,
+        rotation,
+      }) => `<g transform="translate(${170 + 96 * dx} ${120 + 56 * dy}) rotate(${rotation}) scale(${guests.length > 7 ? 0.8 : 1})">
+ <circle r="15" fill="white" stroke="#d5bdb3"/><circle r="12" fill="none" stroke="#f0d8ce"/>
+ <path d="M-7 -8H7V8H-7Z" fill="#c52a3f" transform="rotate(-14)"/><path d="M-5 4H6M-5 6H6" stroke-width=".65" stroke="white" transform="rotate(-14)"/>
+ <path d="M-19 -8v16 M-21 -8v6h4v-6 M18 -8q-2 2 -2 8h2v8z" stroke="#aa9086" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width=".9"/>
+ </g>`,
+    )
+    .join('')
+  return `<div class="mealart ${count > 7 ? 'crowded' : ''}"><svg viewBox="0 0 340 240" aria-hidden="true"><ellipse cx="170" cy="120" rx="122" ry="80" fill="#fff5ef" stroke="#ddc4b9"/><ellipse cx="170" cy="120" rx="117" ry="75" stroke="#eedbd2" fill="none"/>${settings}</svg>
+ <div class=num><div class=red>${booked ? fmt(booked.time).split(' ')[0] : m.open.length ? count + ' of ' + count : count}</div>${booked ? 'confirmed' : m.open.length ? 'can make it' : 'going'}</div>
+ ${count === 1 && !booked && (m.host || m.invite) ? b('share', `<span>${ic('Plus', 19)}</span>Invite`, 'invite-seat') : ''}
+ ${seats.map(({ guest: g, dx, dy }) => `<div class=seat style="left:${50 + 42 * dx}%;top:${48 + (count === 1 ? 44 : 40) * dy}%">${ava(g, 0)}<span>${g.id === m.me?.id ? 'You' : e(g.name)}</span></div>`).join('')}</div>`
 }
 const tool = (a, i, t) => b(a, ic(i) + t, '')
+function currentTime() {
+  return m.booked?.time ?? m.open.find((x) => x.pid === selected)?.time ?? m.open[0]?.time ?? m.time
+}
 function table() {
   if (m.booked) return done()
   if (m.me.declined)
     return draw(
-      `${bar('home', word, null)}<div class="mid pad"><img src=house.svg width="80%"><h1>Maybe next time</h1><p class=copy>You declined ${e(m.title)}.</p></div>${foot(b('in', 'Change my reply'))}`,
+      `${bar('home', word, null)}<div class="mid pad"><img src=house.svg width="80%" alt=""><h1>Maybe next time</h1><p class=copy>You declined ${e(m.title)}.</p></div>${foot(b('in', 'Change my reply'))}`,
     )
   const count = m.guests.length
   const sorted = [...m.places].sort(
@@ -368,11 +476,12 @@ function table() {
     selected = m.open[0]?.pid
     pickedTime = null
   }
-  const t = m.open.find((x) => x.pid === selected)?.time ?? m.time
+  const t = currentTime()
   const canShare = m.host || m.invite
   draw(`${bar('home', word, canShare ? 'share' : 'options', canShare ? 'Share' : 'Ellipsis')}<div class="pad">
  <div class=mid><h1>${e(m.title)}</h1><div class=sm style="font-size:15px">${when(m.date)} &nbsp;·&nbsp; ${fmt(t)} &nbsp;·&nbsp; ${count} going</div></div>
  ${tableArt()}
+ <div class=tools>${tool('in', 'PencilLine', 'My reply')}${tool('chat', 'MessageCircle', 'Chat')}${tool('map', 'Map', 'Map')}${tool('vote', 'Heart', 'Vote')}${tool('options', 'Ellipsis', 'More')}</div>
  ${m.ask ? b('ask', ic('LockKeyhole', 16) + 'A private time request', 'btn pill') : m.waiting ? '<div class="soft mid">No table fits yet. Checking a small change.</div>' : ''}
  ${m.requests.length ? b('settings', m.requests.length + ' waiting for approval', 'link') : ''}
  <div class=between><span class=sec>${m.open.length ? 'Places that fit' : 'Our shortlist'}</span>${m.host || m.suggest ? b('add', ic('Plus', 17) + 'Add place', 'link') : ''}</div>
@@ -382,10 +491,9 @@ function table() {
        p,
        i,
      ) => `${i === 0 && m.open.length ? '' : i > 0 && fit(sorted[i - 1]) && !fit(p) ? '<h2>Other options</h2>' : ''}
- <div class=between style="border-bottom:1px solid var(--l)">${place(p, 'detail:' + p.id, status(p), '')}${fit(p) ? b('select:' + p.id, ic(selected === p.id ? 'CircleCheck' : 'Circle', 25, selected === p.id ? red : '#c9c6c5'), 'ball') : b('detail:' + p.id, ic('ChevronRight', 20), 'ball')}</div>`,
+ <div class="between choice">${place(p, 'detail:' + p.id, status(p), fit(p) ? '' : ic('ChevronRight', 18))}${fit(p) ? b('select:' + p.id, ic(selected === p.id ? 'CircleCheck' : 'Circle', 24, selected === p.id ? red : '#948d8e'), 'ball', `aria-pressed="${selected === p.id}" aria-label="Choose ${e(p.name)}"`) : ''}</div>`,
    )
    .join('')}
- <div class=tools>${tool('in', 'PencilLine', 'My reply')}${tool('chat', 'MessageCircle', 'Chat')}${tool('map', 'Map', 'Map')}${tool('vote', 'Heart', 'Vote')}${tool('options', 'Ellipsis', 'More')}</div>
  ${m.host && m.open.length ? '<div class="sm mid">Tap a restaurant for times and menu rules.</div>' : ''}</div>
  ${m.host ? foot(m.open.length ? b('review', 'Review table for ' + count) : b('check', 'Check tables')) : ''}`)
 }
@@ -394,17 +502,27 @@ function ask() {
   if (!a) return table()
   const p = find(a.pid),
     d = a.time - a.from
-  draw(`${bar('table', `<div class="row sm">${ic('LockKeyhole', 15)}Only you can see this</div>`, 'table', 'X')}<div class=pad style="padding-top:4vh"><h1 style="font:700 clamp(32px,9.6vw,44px)/1.04 'Helvetica Neue',Arial;letter-spacing:-1.8px">Can you do<br>${Math.abs(d)} minutes ${d > 0 ? 'later' : 'earlier'}?</h1>
+  draw(`${bar('table', `<div class="row sm">${ic('LockKeyhole', 15)}Only you can see this</div>`, 'table', 'X')}<div class=pad ><h1>Can you do<br>${Math.abs(d)} minutes ${d > 0 ? 'later' : 'earlier'}?</h1>
  <p class=copy>That opens a table for all ${m.guests.length} of you.</p></div>
- <div class="red ctr" style="font:700 min(29vw,128px)/1.2 'Helvetica Neue',Arial;letter-spacing:-.07em;align-items:baseline;margin-top:26px">${fmt(a.time).split(' ')[0]}<span style="font-size:20px;letter-spacing:0">${fmt(a.time).split(' ')[1]}</span></div>
+ <div class="red ctr proposed-time">${fmt(a.time).split(' ')[0]}<span style="font-size:20px;letter-spacing:0">${fmt(a.time).split(' ')[1]}</span></div>
  <div style="margin:0 14px;position:relative;height:81px;background:repeating-linear-gradient(90deg,#aaa 0 1px,transparent 1px calc(100% / 36)) 0 0 /100% 14px no-repeat,repeating-linear-gradient(90deg,#aaa 0 1px,transparent 1px calc(100% / 12)) 0 0 /100% 29px no-repeat"><div style="width:3px;height:44px;margin:auto;background:var(--r)"></div><div class="between sm">${[-30, -15, 0, 15, 30].map((n) => (n ? '<span>' + fmt((a.time + n + 1440) % 1440).split(' ')[0] + '</span>' : `<span class=red>${d > 0 ? '+' : ''}${d} min</span>`)).join('')}</div></div>
  <div class=pad><hr>${place(p, 'detail:' + p.id, when(m.date) + ' · ' + m.area)}<hr>${sp}<div class=between>${faces(m.guests.filter((g) => g.id !== m.me.id))}<span class=sm>${m.guests.length - 1} can do ${fmt(a.time)}</span></div></div>
  ${foot(`<div class=stack>${b('yes', 'Yes, ' + fmt(a.time).split(' ')[0] + ' works', 'btn pill')}${b('no', 'Keep ' + fmt(a.from).split(' ')[0], 'btn pill ghost')}</div>`)}`)
 }
+
 function share() {
   const can = m.host || m.invite
-  draw(`${bar('table', '<strong>Invite friends</strong>', null)}<div class="pad mid"><h1>${e(m.title)}</h1><p class=copy>${when(m.date)} · ${fmt(m.time)} · ${e(m.area)}</p>
- ${can && link ? `<img style="margin:24px 0 12px;width:72%;max-width:280px" src="/qr?url=${encodeURIComponent(link)}" alt="Invitation QR code"><p class=sm>${m.invite ? 'Anyone with this link can join and invite others.' : 'You approve each request to join.'}</p>${sp}<div class=stack>${b('send', ic('Share', 18) + 'Share invitation')}${b('copy', ic('Copy', 17) + 'Copy link', 'btn ghost')}${b('preview', 'Preview invitation', 'link')}</div>` : '<p>Only the host can invite more guests.</p>'}</div>${foot(b('table', 'Go to the table', 'btn pill ghost'))}`)
+  draw(`${bar('table', '<strong>Invite friends</strong>', null)}
+ <div class="pad mid">
+ <h1>${e(m.title)}</h1><p class=copy>${when(m.date)} · ${fmt(m.time)} · ${e(m.area)}</p>
+ ${
+   can && link
+     ? `<div class="gingham qr"><div class=paper><img src="/qr?url=${encodeURIComponent(link)}" alt="Invitation QR code"></div></div>
+ <p class=sm>${m.invite ? 'Anyone with the link can join and invite others.' : 'You choose who joins when guests reply.'}</p>
+ <div class=ctr>${b('preview', ic('Eye', 17) + 'Preview invitation', 'link')}</div>
+ </div>${foot(`<div class=stack>${b('send', ic('Share', 18) + 'Share invitation', 'btn pill')}${b('copy', ic('Copy', 17) + 'Copy link', 'btn pill ghost')}</div>${b('table', 'Go to the table', 'link')}`)}`
+     : '<p>Only the host can invite more guests.</p></div>'
+ }`)
 }
 function settings() {
   draw(`${bar('table', '<strong>Host settings</strong>', null)}
@@ -415,7 +533,7 @@ function settings() {
  ${m.guests.map((v) => `<div class="row line">${ava(v)}${e(v.name)}</div>`).join('')}</div>${foot(b('settingsSave', 'Save settings'))}`)
 }
 function options() {
-  draw(`${bar('table', '<b>Meal details</b>', null)}<div class=pad><h1>${e(m.title)}</h1><p class=copy>${e(m.area)} · ${when(m.date)} · ${fmt(m.time)}</p>
+  draw(`${bar('table', '<b>Meal details</b>', null)}<div class=pad><h1>${e(m.title)}</h1><p class=copy>${e(m.area)} · ${when(m.date)} · ${fmt(currentTime())}</p>
  ${[
    ...(m.host && !m.booked
      ? [
@@ -438,7 +556,7 @@ function options() {
 function detail() {
   const p = find(focused),
     v = fit(p)
-  draw(`${bar('table', '<b>Restaurant</b>', null)}<div class=pad><img src=p${p.img}.jpg alt="" style="height:188px;object-fit:cover;width:100%;border-radius:23px"><h1>${e(p.name)}</h1><p class=copy>${e(p.kind)} · ${e(p.address || m.area)}</p>
+  draw(`${bar('table', '<b>Restaurant</b>', null)}<div class=pad><img src=p${p.img}.jpg alt="" class=hero-photo><h1>${e(p.name)}</h1><p class=copy>${e(p.kind)} · ${e(p.address || m.area)}</p>
  <h2>For ${m.guests.length} diners</h2><div class=soft>${e(status(p))}</div>
  <p style="font-size:16px;line-height:1.5;margin-top:14px">${e(p.rule || 'Check pricing and dietary needs with the restaurant.')}</p>
  ${p.url ? `<div id=rule class=pop>${rule ? `<p class=sm>${rule.live ? 'Checked with ' + e(rule.engine) + ' · ' + new Date(rule.at).toLocaleTimeString() : 'Live check unavailable. Saved policy shown.'}</p>` : '<p class=sm>Saved restaurant policy</p>'}${b('verify', ic('RefreshCw', 16) + 'Check with String', 'link')}${linkout(p.url, 'Restaurant source')}</div>` : ''}
@@ -467,7 +585,7 @@ function review() {
   if (!p || !m.open.some((a) => a.pid === p.id && a.time === t)) return go('table')
   lastReview = { pid: p.id, count: m.guests.length, time: t, rev: m.rev }
   draw(`${bar('table', '<b>Review table</b>', null)}
- <div class=pad><h1>${e(p.name)}</h1><p class=copy>${e(p.address || m.area)}</p>${sp}
+ <div class=pad><img class=hero-photo src=p${p.img || 13}.jpg alt=""><h1>${e(p.name)}</h1><p class=copy>${e(p.address || m.area)}</p>${sp}
  ${field('CalendarDays', 'Date', when(m.date))}${field('Clock', 'Local time', fmt(t))}${field('UsersRound', 'Party size', m.guests.length)}
  ${sp}<div class=soft>${m.demo ? 'Rehearsal only. No reservation will be sent.' : 'Recheck the table and terms, then reserve directly. Mark it booked only after receiving confirmation.'}</div>${sp}
  <p class=copy>${e(p.rule || 'Check menu prices and terms with the restaurant.')}</p>
@@ -513,40 +631,89 @@ function done() {
 
 function chat() {
   draw(`${bar('table', `<div class=mid><b>${e(m.title)}</b><div class=sm>${e(m.area)} · ${m.guests.length} going</div></div>`, 'options', 'UsersRound')}
- <div class=pad>${b('table', ic('Pin', 17) + when(m.date) + ' · ' + fmt(m.booked?.time ?? m.time), 'btn ghost')}
- ${m.messages.length ? '' : '<div class="mid sm" style="margin-top:32px">Start the conversation. Keep private replies in My reply.</div>'}
- ${m.messages.map((a) => `<div class=row style="align-items:flex-start;margin:17px 0">${ava({ name: a.from, pic: a.pic }, 37)}<div class=short><b>${e(a.from)}</b> <span class=sm>${new Date(a.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</span><div style="background:${a.uid === m.me.id ? 'var(--p)' : '#f6f4f4'};border-radius:4px 19px 19px;padding:13px 15px;width:fit-content;margin-top:6px">${e(a.text)}</div></div></div>`).join('')}
+ <div class=pad>${b('table', ic('CalendarDays', 17) + when(m.date) + ' · ' + fmt(currentTime()) + '<span class=row>Plan ' + ic('ChevronRight', 16) + '</span>', 'btn ghost')}
+ ${m.messages.length ? '' : `<div class="mid chat-start"><div class=ctr>${faces()}</div><h2>What sounds good?</h2><p class=sm>Message the group here. Keep your availability in My reply.</p></div>`}
+ ${m.messages.map((a) => `<div class="row chat-line ${a.uid === m.me.id ? 'mine' : ''}">${ava({ name: a.from, pic: a.pic }, 37)}<div class=short><b>${e(a.from)}</b> <span class=sm>${new Date(a.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</span><div class=bubble>${e(a.text)}</div></div></div>`).join('')}
  ${m.ask ? `<div class=pop><span class="row red">${ic('LockKeyhole', 15)}Private · Only you</span><h2>Does ${fmt(m.ask.time)} work?</h2>${b('ask', 'Review time', 'link')}</div>` : ''}
- </div>${foot('<form id=message class=row><input name=text maxlength=420 placeholder="Message everyone" required><button class="ball red" aria-label="Send">' + ic('Send', 20) + '</button></form>')}`)
+ </div>${foot('<form id=message class=row><input aria-label="Message everyone" name=text maxlength=420 placeholder="Message everyone" required><button class="ball red" aria-label="Send">' + ic('Send', 20) + '</button></form>')}`)
   window.scrollTo(0, document.body.scrollHeight)
 }
+
 function map() {
   const pins = [
-    [26, 62],
-    [57, 22],
-    [72, 54],
-    [12, 15],
-    [45, 39],
+    [24, 66],
+    [64, 32],
+    [80, 63],
+    [15, 30],
+    [42, 46],
   ]
-  draw(`<div style="background:${m.places.every((p) => p.lat) ? 'url(map.svg)' : '#f6f1eb'} center/cover;position:relative;height:42vh;min-height:270px">${bar('table', '<b class=tag>Dinner for ' + m.guests.length + '</b>', m.suggest || m.host ? 'add' : null, 'Plus')}
- ${m.places
-   .slice(0, 5)
-   .map(
-     (p, i) =>
-       `<button data-a="detail:${p.id}" style="position:absolute;left:${pins[i][0]}%;top:${pins[i][1]}%;transform:rotate(-45deg);background:#fff;border:4px solid ${selected === p.id ? red : 'white'};box-shadow:0 2px 13px #0003;width:58px;height:58px;border-radius:50% 50% 50% 0"><img src=p${p.img}.jpg style="width:100%;height:100%;border-radius:50%;object-fit:cover;transform:rotate(45deg)"><b class=ball style="position:absolute;top:14px;left:44px;width:23px;height:23px;color:white;background:var(--b);transform:rotate(45deg)">${i + 1}</b></button>`,
-   )
-   .join('')}
- </div><div class=pad style="background:white;border-radius:28px 28px 0 0;margin-top:-22px;position:relative"><h2>Our shortlist</h2><div class=sm>Illustration · Open a place for directions</div>${m.places.map((p, i) => b('detail:' + p.id, `<span class=ball>${i + 1}</span><div class=short><b>${e(p.name)}</b><div class=sm>${e(status(p))}</div></div>${ic('ChevronRight', 16)}`, 'between line')).join('')}${linkout('https://maps.apple.com/?q=' + encodeURIComponent(m.area + ' restaurants'), 'Open area in Maps')}</div>${foot(b('table', 'Back to table'))}`)
+  const illustrated = m.places.every((p) => p.lat)
+  draw(`<div class="town ${illustrated ? 'located' : ''}">${bar('table', `<b class=tag>${ic('UsersRound', 17)}Dinner for ${m.guests.length}</b>`, m.suggest || m.host ? 'add' : null, 'Plus')}
+  ${m.places
+    .slice(0, pins.length)
+    .map((p, i) =>
+      b(
+        'detail:' + p.id,
+        `<img src="p${p.img || 13}.jpg" alt=""><b>${i + 1}</b>`,
+        'pin ' + (selected === p.id ? 'chosen' : ''),
+        `aria-label="${e(p.name)}" style="left:${pins[i][0]}%;top:${pins[i][1]}%"`,
+      ),
+    )
+    .join('')}</div>
+  <div class="pad shortlist"><div class=between><h2>Our shortlist</h2>${faces(m.guests.slice(0, 4), 28)}</div>
+  <div class=sm>Illustration · Open a place for directions</div>
+  ${m.places.map((p, i) => b('detail:' + p.id, `<span class=ball>${i + 1}</span><div class=short><b>${e(p.name)}</b><div class=sm>${e(status(p))}</div></div>${selected === p.id ? ic('CircleCheck', 20, red) : ic('ChevronRight', 16)}`, 'between line ' + (selected === p.id ? 'chosen' : ''))).join('')}
+  ${linkout('https://maps.apple.com/?q=' + encodeURIComponent(m.area + ' restaurants'), 'Open area in Maps')}</div>
+  ${foot(b('table', 'Back to table'))}`)
 }
+
 function vote() {
   const p = m.places[viewVote]
   if (!p) return go('table')
-  draw(`${bar('table', '<b>Pick a place</b>', null)}<div class=pad><div class="between line">${when(m.date)} · ${fmt(m.time)}<span class=sm>${viewVote + 1} of ${m.places.length}</span></div>
- <div style="margin-top:12px;border-radius:26px;overflow:hidden;background:white;box-shadow:0 3px 18px #1e11111b,0 13px 0 -5px #f9f7f6,0 24px 0 -10px #e9e5df;position:relative">
- <img src=p${p.img}.jpg style="width:100%;height:min(33vh,316px);object-fit:cover"><div class=tag style="position:absolute;top:15px;left:15px;background:white">${e(p.by || m.organizer)}’s pick</div>
- <div style="padding:14px 19px 22px"><button data-a="detail:${p.id}" style="font:34px var(--s);letter-spacing:-1px">${e(p.name)} ${ic('ArrowUpRight')}</button><p class=sm>${e(p.kind)} · ${e(m.area)}</p>${sp}<hr>${sp}<div class=row>${ic('Clock3', 18, red)}${e(status(p))}</div>${sp}<div class=row>${ic('Utensils', 18, red)}${e(p.id === 'gran' ? 'Family style · $95 each' : p.address || 'Check the menu')}</div></div></div>
- <div class=ctr style="gap:32px;margin:43px 0 18px">${b('cast:-1', ic('X', 27), 'ball hair').replace('class=', 'style="width:55px;height:55px" aria-label="Pass" class=')}${b('cast:1', ic('Heart', 34), 'ball').replace('class=', 'style="width:71px;height:71px;background:var(--r);color:white" aria-label="Like" class=')}${ball('undo', 'Undo2')}</div>
+  const author = m.guests.find((g) => g.name === (p.by || m.organizer))
+  draw(`${bar('table', '<b>Pick a place</b>', null)}<div class=pad>
+ <div class="between line">${when(m.date)} · ${fmt(fit(p)?.time ?? currentTime())}<span class=sm>${viewVote + 1} of ${m.places.length}</span></div>
+ <div class=taste-card>
+ <img src=p${p.img || 13}.jpg draggable=false alt=""><div class=tag>${author ? ava(author, 24) : ''}${e(p.by || m.organizer)}’s pick</div>
+ <div class=taste-details>
+ ${b('detail:' + p.id, e(p.name) + ic('ArrowUpRight'), 's')}
+ <p class=sm>${e(p.kind)} · ${e(m.area)}</p><hr>
+ <div class=row>${ic(fit(p) ? 'Check' : 'Clock3', 18, red)}${e(status(p))}</div>
+ <div class=row>${ic('Utensils', 18, red)}${e(p.id === 'gran' ? 'Optional family style · $95 each' : p.address || 'Check the menu')}</div></div></div>
+ <div class="ctr reactions">${b('cast:-1', ic('X', 27), 'ball', 'aria-label="Pass"')}${b('cast:1', ic('Heart', 34), 'ball', 'aria-label="Like"')}${b('undo', ic('Undo2'), 'ball', viewVote ? 'aria-label="Undo last vote"' : 'aria-label="Undo last vote" disabled')}</div>
  <div class="ctr sm">${ic('LockKeyhole', 14)}Your votes stay private</div></div>`)
+  enableSwipe(app.querySelector('.taste-card'))
+}
+function enableSwipe(card) {
+  let origin,
+    delta = 0
+  const reset = () => {
+    origin = null
+    card.style.transform = ''
+    card.classList.remove('drag', 'like', 'pass')
+  }
+  card.addEventListener('pointerdown', (event) => {
+    if (loading || !event.isPrimary || event.button !== 0 || event.target.closest('button')) return
+    origin = event.clientX
+    delta = 0
+    card.setPointerCapture(event.pointerId)
+  })
+  card.addEventListener('pointermove', (event) => {
+    if (origin === null || origin === undefined || !card.hasPointerCapture(event.pointerId)) return
+    delta = event.clientX - origin
+    if (Math.abs(delta) <= 6) return
+    card.classList.add('drag')
+    card.classList.toggle('like', delta > 68)
+    card.classList.toggle('pass', delta < -68)
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+      card.style.transform = 'translateX(' + delta * 0.5 + 'px) rotate(' + delta * 0.026 + 'deg)'
+  })
+  card.addEventListener('pointercancel', reset)
+  card.addEventListener('pointerup', (event) => {
+    if (!card.hasPointerCapture(event.pointerId)) return
+    reset()
+    if (Math.abs(delta) > 68) run(() => action(delta > 0 ? 'cast:1' : 'cast:-1'))
+  })
 }
 function render() {
   switch (screen) {
@@ -584,7 +751,7 @@ function render() {
       )
     case 'pending':
       return draw(
-        `${bar('home', word, null)}<div class="pad mid"><img width=170 src=cheers.svg><h1>Waiting for the host</h1><p class=copy>We’ll open the table when they approve your request.</p></div>${foot(b('retry', 'Check again'))}`,
+        `${bar('home', word, null)}<div class="pad mid"><img width=170 src=cheers.svg alt=""><h1>Waiting for the host</h1><p class=copy>We’ll open the table when they approve your request.</p></div>${foot(b('retry', 'Check again'))}`,
       )
     case 'table':
       return table()
@@ -693,6 +860,7 @@ async function action(cmd) {
     case 'open':
       return openMeal(i)
     case 'day':
+      feedback()
       day = i
       return render()
     case 'profileSave':
@@ -872,10 +1040,12 @@ async function action(cmd) {
       return go('table')
     }
     case 'select':
+      feedback()
       selected = i
       pickedTime = null
       return go('table')
     case 'time':
+      feedback()
       selected = focused
       pickedTime = +i
       return go(m.host ? 'review' : 'table')
@@ -924,23 +1094,51 @@ async function action(cmd) {
       return go(a)
   }
 }
+
 async function run(f) {
   if (loading) return
   loading = true
+  const busy = setTimeout(() => app.setAttribute('aria-busy', 'true'), 300)
   try {
     await f()
   } catch (err) {
     if (err.name !== 'AbortError') toast(err.message)
     if (!app.textContent.trim()) home()
   } finally {
+    clearTimeout(busy)
+    app.removeAttribute('aria-busy')
     loading = false
   }
 }
+app.addEventListener('change', (event) => {
+  const input = event.target
+  if (input.name === 'jump' && input.value) {
+    day = input.value
+    feedback()
+    return render()
+  }
+  if (!input.matches('#plan [name=date], #plan [name=time]') || !input.value) return
+  if (input.name === 'date') {
+    const title = $('#plan [name=title]')
+    if (screen === 'create' && title.value === when(draft.date, { weekday: 'long' }) + ' supper') {
+      title.value = when(input.value, { weekday: 'long' }) + ' supper'
+    }
+    draft.date = input.value
+  }
+  input.parentElement.firstChild.textContent =
+    input.name === 'date'
+      ? when(input.value, { month: 'short', day: 'numeric' })
+      : fmt(mins(input.value))
+})
+app.addEventListener('input', (event) => {
+  if (event.target.name === 'title')
+    event.target.style.setProperty('--length', Math.max(event.target.value.length, 1))
+})
 app.addEventListener('click', (event) => {
-  const b = event.target.closest('[data-a]')
-  if (b) {
+  const btn = event.target.closest('[data-a]')
+  if (btn) {
     event.preventDefault()
-    run(() => action(b.dataset.a))
+    run(() => action(btn.dataset.a))
   }
 })
 app.addEventListener('submit', (event) => {

@@ -11,6 +11,7 @@ xcuserdata/
 # Private planning notes and local production artifacts
 MEALTIME-PLAN.md
 output/mockups/
+output/playwright/
 *.f32
 *.aiff
 web/show/

@@ -1,8 +1,12 @@
-import { mkdir, cp } from "node:fs/promises";
+import { mkdir, cp, readFile, writeFile } from "node:fs/promises";
 // Publish only presentation deliverables, never working notes, credentials or logs.
 await mkdir("web/show", { recursive: true });
+const viewer = await readFile("output/index.html", "utf8");
+await writeFile(
+  "web/show/index.html",
+  viewer.replaceAll("../web/fonts/", "../fonts/"),
+);
 for (const name of [
-  "index.html",
   "slides",
   "pdf/Mealtime.pdf",
   "Mealtime-demo.mp4",

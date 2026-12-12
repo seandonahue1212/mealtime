@@ -6,13 +6,15 @@ Mealtime is a mobile group dinner planner. The host picks a time, neighborhood a
 
 [Open Mealtime](https://mealtime-supper.netlify.app/) · [Try dinner for six](https://mealtime-supper.netlify.app/#demo) · [Slides and three-minute demo](https://mealtime-supper.netlify.app/show/) · [Solo presentation guide](PRESENT.md)
 
+See [ten screens from the live app](output/Mealtime-mobile.png) and the [design study](DESIGN-STUDY.md) behind the invitation, calendar and shared table. The study covers 29 iPhone apps.
+
 <img src="output/screens/invitation.png" width="28%" alt="Gingham dinner invitation"> <img src="output/screens/shift.png" width="28%" alt="Private request for 7:45"> <img src="output/screens/done.png" width="28%" alt="Dinner confirmed for six">
 
 ## What works
 
 - Start a meal with one or more restaurants. Share a gingham invitation. Add a custom venue and booking link anywhere.
 - Share by link, QR or the iOS share sheet. Enable guest invitations and restaurant suggestions independently. With invitations restricted, the host admits each new guest.
-- Reply with a private time range, budget and preferences, suggest places, vote and chat. The illustrated shortlist links out to Maps for directions. Dietary notes are private reminders. Confirm any restrictions with the venue.
+- Reply with a private time range, budget and preferences, suggest places, vote by swiping or tapping, undo votes and chat. The illustrated shortlist links out to Maps for directions. Dietary notes are private reminders. Confirm any restrictions with the venue.
 - Enter seating times checked directly with the restaurant. Mealtime matches those times against replies and known mandatory pricing. Checks last 15 minutes for the same party size and date. If one flexible guest is within 30 minutes, only that guest can accept the change. A refusal skips that time.
 - Review the terms, book on the restaurant site and mark the plan confirmed. Share the details or save an iCalendar event. The app cannot hold inventory. The rehearsal uses simulated tables and never reserves anything.
 
@@ -43,6 +45,7 @@ Only staging Checkout needs BILT_CLIENT_ID and BILT_CLIENT_SECRET in a local, un
 ### Testing and presentation
 
 - `npm test` covers permissions, private responses, consent, party changes, budget constraints, history and offer ranking.
+- With Playwright, Chromium, WebKit and axe-core installed, start the local app and run `node scripts/mobile-review.cjs`. It saves screenshots at four viewport sizes and a layout report under output/playwright. The large phone run includes automated accessibility checks. Use AUDIT_ALL=1 to include the other sizes.
 - With Playwright and Chromium installed, `node scripts/walk.cjs` exercises two isolated mobile browsers against production. Use URL to override the origin. It creates sample meals and checks a restaurant page.
 - [Offline presentation](output/index.html) uses the adjacent slides, PDF and MP4. Download the whole repository to present offline. [PDF deck](output/Mealtime-pitch.pdf) · [Sponsor brief](output/pdf/Mealtime.pdf) · [Video](output/Mealtime-demo.mp4).
 - The recording uses a scripted live browser session with timed captions, sample diners and an original instrumental score. Scripts film.cjs, score.cjs and encode.cjs capture, score and encode the demo. Set OUT to a writable recording directory, render the score there as score.f32, and make FFmpeg available on PATH.

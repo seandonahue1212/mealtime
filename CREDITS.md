@@ -4,6 +4,8 @@ The meal artwork, app, presentation and instrumental track were made for Mealtim
 
 Interface icons use [Lucide](https://lucide.dev/) under its [included license](web/LUCIDE-LICENSE.txt).
 
+The typefaces are bundled locally under the SIL Open Font License. [DM Sans](web/fonts/OFL-dmsans.txt) is used for controls, [Instrument Serif](web/fonts/OFL-instrumentserif.txt) for dinner details and [Fraunces](web/fonts/OFL-fraunces.txt) for the wordmark.
+
 ## Unsplash photographs
 
 - [Photo 0](https://images.unsplash.com/photo-1494790108377-be9c29b29330)

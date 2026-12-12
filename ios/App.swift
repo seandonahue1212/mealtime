@@ -1,57 +1,196 @@
 import UIKit
 import WebKit
 
-@main final class App: UIResponder, UIApplicationDelegate {
+@main
+final class App: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
-    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        let w = UIWindow(frame: UIScreen.main.bounds)
-        w.rootViewController = MealController()
-        window = w
-        w.makeKeyAndVisible()
+
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        window.rootViewController = MealController()
+        self.window = window
+        window.makeKeyAndVisible()
         return true
     }
 }
 
 final class MealController: UIViewController, WKNavigationDelegate, WKScriptMessageHandler {
-    let base = URL(string:"https://mealtime-supper.netlify.app/")!
-    var web: WKWebView!
+    private let base = URL(string: "https://mealtime-supper.netlify.app/")!
+    private let cherry = UIColor(red: 197/255, green: 38/255, blue: 60/255, alpha: 1)
+    private var web: WKWebView!
+    private let state = UIStackView()
+    private let status = UILabel()
+    private let spinner = UIActivityIndicatorView(style: .medium)
+    private let retry = UIButton(type: .system)
+    private let selection = UISelectionFeedbackGenerator()
+    private let confirmation = UINotificationFeedbackGenerator()
+    private var timeout: DispatchWorkItem?
+    private var lastURL: URL?
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .white
+        view.tintColor = cherry
         overrideUserInterfaceStyle = .light
+
         let config = WKWebViewConfiguration()
-        for name in ["share","calendar"] { config.userContentController.add(self,name:name) }
-        web = WKWebView(frame:.zero,configuration:config)
+        let controller = config.userContentController
+        for name in ["share", "calendar", "feedback", "ready"] {
+            controller.add(self, name: name)
+        }
+        // The first meaningful screen can arrive after WebKit finishes its navigation.
+        let observer = WKUserScript(source: """
+            (() => {
+              const root = document.getElementById('app')
+              if (!root) return
+              const check = () => {
+                if (!root.querySelector('button, input, a')) return
+                observer.disconnect()
+                window.webkit.messageHandlers.ready.postMessage('ready')
+              }
+              const observer = new MutationObserver(check)
+              observer.observe(root, {subtree:true, childList:true})
+              check()
+            })()
+            """, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+        controller.addUserScript(observer)
+        web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
-        web.translatesAutoresizingMaskIntoConstraints = false
         web.scrollView.contentInsetAdjustmentBehavior = .never
+        web.scrollView.indicatorStyle = .black
         web.allowsBackForwardNavigationGestures = false
         web.allowsLinkPreview = false
+        web.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(web)
-        NSLayoutConstraint.activate([web.topAnchor.constraint(equalTo:view.safeAreaLayoutGuide.topAnchor),web.bottomAnchor.constraint(equalTo:view.safeAreaLayoutGuide.bottomAnchor),web.leadingAnchor.constraint(equalTo:view.leadingAnchor),web.trailingAnchor.constraint(equalTo:view.trailingAnchor)])
-        web.load(URLRequest(url: base,cachePolicy:.reloadIgnoringLocalCacheData))
+
+        let brand = UILabel()
+        brand.text = "mealtime"
+        brand.textColor = cherry
+        let typeface = UIFont(name: "Georgia-BoldItalic", size: 37) ?? .italicSystemFont(ofSize: 37)
+        brand.font = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: typeface)
+        brand.adjustsFontForContentSizeCategory = true
+        brand.accessibilityTraits.insert(.header)
+        spinner.color = cherry
+        status.font = .preferredFont(forTextStyle: .body)
+        status.adjustsFontForContentSizeCategory = true
+        status.textAlignment = .center
+        status.numberOfLines = 0
+        retry.configuration = .filled()
+        retry.configuration?.cornerStyle = .capsule
+        retry.configuration?.title = "Try again"
+        retry.addAction(UIAction { [weak self] _ in self?.open() }, for: .touchUpInside)
+
+        state.translatesAutoresizingMaskIntoConstraints = false
+        state.axis = .vertical
+        state.alignment = .center
+        state.spacing = 18
+        [brand, spinner, status, retry].forEach(state.addArrangedSubview)
+        view.addSubview(state)
+        let guide = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            web.topAnchor.constraint(equalTo: guide.topAnchor),
+            web.bottomAnchor.constraint(equalTo: guide.bottomAnchor),
+            web.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
+            web.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
+            state.centerYAnchor.constraint(equalTo: guide.centerYAnchor),
+            state.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 30),
+            state.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -30),
+            retry.heightAnchor.constraint(greaterThanOrEqualToConstant: 48),
+            retry.widthAnchor.constraint(greaterThanOrEqualToConstant: 154)
+        ])
+        open()
     }
-    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        guard let url = navigationAction.request.url else {decisionHandler(.cancel);return}
-        if url.host == base.host && url.scheme == "https" {decisionHandler(.allow);return}
-        if url.scheme=="https" && navigationAction.navigationType == .linkActivated { UIApplication.shared.open(url) }
+
+    private func open() {
+        timeout?.cancel()
+        web.alpha = 0
+        web.accessibilityElementsHidden = true
+        state.isHidden = false
+        status.isHidden = true
+        retry.isHidden = true
+        spinner.startAnimating()
+        spinner.accessibilityLabel = "Opening Mealtime"
+        let expiry = DispatchWorkItem { [weak self] in self?.showRetry() }
+        timeout = expiry
+        DispatchQueue.main.asyncAfter(deadline: .now() + 25, execute: expiry)
+        web.load(URLRequest(url: lastURL ?? base, cachePolicy: .reloadIgnoringLocalCacheData))
+    }
+
+    private func showRetry() {
+        timeout?.cancel()
+        web.alpha = 0
+        web.accessibilityElementsHidden = true
+        state.isHidden = false
+        spinner.stopAnimating()
+        status.text = "We couldn’t load your meals. Check your connection and try again."
+        status.isHidden = false
+        retry.isHidden = false
+        UIAccessibility.post(notification: .screenChanged, argument: status)
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = action.request.url else { decisionHandler(.cancel); return }
+        if url.host == base.host && url.scheme == "https" && url.port == nil {
+            if action.targetFrame?.isMainFrame == true { lastURL = url }
+            decisionHandler(.allow)
+            return
+        }
+        if url.scheme == "https" && action.navigationType == .linkActivated {
+            UIApplication.shared.open(url)
+        }
         decisionHandler(.cancel)
     }
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,withError error: Error) {
-        if (error as NSError).code == NSURLErrorCancelled {return}
-        let alert=UIAlertController(title:"Can’t open Mealtime",message:"Check your connection and try again.",preferredStyle:.alert)
-        alert.addAction(UIAlertAction(title:"Retry",style:.default){_ in webView.load(URLRequest(url:self.base))})
-        present(alert,animated:true)
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+                 withError error: Error) {
+        if (error as NSError).code != NSURLErrorCancelled { showRetry() }
     }
-    func userContentController(_ userContentController: WKUserContentController,didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host==base.host, let text=message.body as? String else {return}
-        var items:[Any]=[text]
-        if message.name=="calendar" {
-            let file=FileManager.default.temporaryDirectory.appendingPathComponent("Mealtime.ics")
-            do {try text.write(to:file,atomically:true,encoding:.utf8);items=[file]}catch{return}
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if (error as NSError).code != NSURLErrorCancelled { showRetry() }
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if webView.url?.host == base.host { lastURL = webView.url }
+        open()
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == base.host,
+              let text = message.body as? String else { return }
+        switch message.name {
+        case "ready":
+            timeout?.cancel()
+            spinner.stopAnimating()
+            state.isHidden = true
+            web.accessibilityElementsHidden = false
+            UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.18) {
+                self.web.alpha = 1
+            }
+            return
+        case "feedback":
+            if text == "selection" { selection.selectionChanged() }
+            if text == "success" { confirmation.notificationOccurred(.success) }
+            return
+        case "share", "calendar":
+            break
+        default:
+            return
         }
-        let sheet=UIActivityViewController(activityItems:items,applicationActivities:nil)
-        sheet.popoverPresentationController?.sourceView=view
-        present(sheet,animated:true)
+        var items: [Any] = [text]
+        if message.name == "calendar" {
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("Mealtime.ics")
+            do {
+                try text.write(to: file, atomically: true, encoding: .utf8)
+                items = [file]
+            } catch { return }
+        }
+        let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        sheet.popoverPresentationController?.sourceView = view
+        present(sheet, animated: true)
     }
 }

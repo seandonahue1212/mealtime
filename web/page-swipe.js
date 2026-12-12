@@ -153,10 +153,15 @@ export function installPageSwipes(app, busy, restore) {
     if (settling) return
     suppressClick = false
     if (!previous() || busy() || event.button !== 0 ||
-        event.target.closest('.meal-item, .taste-card, .area-canvas, input, textarea, select')) return
-    const { left, width } = app.getBoundingClientRect()
-    if (event.clientX - left > Math.min(80, width * 0.22)) return
-    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp, width }
+        event.target.closest('.meal-item.revealed, .taste-card, .area-canvas, input, textarea, select')) return
+    const { right, width } = app.getBoundingClientRect()
+    // Near the right edge a deliberate drag has less room to travel.
+    const threshold = Math.min(width * 0.35, Math.max(38, (right - event.clientX) * 0.6))
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp, width, threshold }
+  })
+  // A native image or link drag can otherwise interrupt the page mid-slide.
+  app.addEventListener('dragstart', event => {
+    if (drag?.started) event.preventDefault()
   })
   app.addEventListener('pointermove', (event) => {
     const g = drag
@@ -185,7 +190,7 @@ export function installPageSwipes(app, busy, restore) {
     drag = null
     if (!g.started) return
     const flick = g.distance > 38 && g.distance > (event.timeStamp - g.time) * 0.55
-    const commit = event.type === 'pointerup' && !busy() && (g.distance > g.width * 0.35 || flick)
+    const commit = event.type === 'pointerup' && !busy() && (g.distance > g.threshold || flick)
     settle(g.distance, g.width, commit)
   }
   function settle(distance, width, commit) {

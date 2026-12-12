@@ -21,16 +21,17 @@ async function check(engine, reducedMotion) {
     const current = name => page.locator('#app > [data-screen="' + name + '"]').waitFor()
     const client = engine === chromium && await page.context().newCDPSession(page)
     const touch = (type, points) => client.send('Input.dispatchTouchEvent', { type, touchPoints: points })
-    async function drag(distance, y = 360) {
-      if (client) await touch('touchStart', [{ x: 15, y }])
+    async function drag(distance, y = 360, start = 195, dy = 0) {
+      if (client) await touch('touchStart', [{ x: start, y }])
       else {
-        await page.mouse.move(15, y)
+        await page.mouse.move(start, y)
         await page.mouse.down()
       }
       for (let i = 1; i <= 6; i++) {
-        const x = 15 + distance * i / 6
-        if (client) await touch('touchMove', [{ x, y }])
-        else await page.mouse.move(x, y)
+        const x = start + distance * i / 6
+        const top = y + dy * i / 6
+        if (client) await touch('touchMove', [{ x, y: top }])
+        else await page.mouse.move(x, top)
       }
     }
     async function release(cancel = false) {
@@ -73,7 +74,7 @@ async function check(engine, reducedMotion) {
     }
     await button('planPick').tap()
     await current('create')
-    await drag(230)
+    await drag(230, 130, 15)
     await release()
     await current('pick')
     assert.equal(await page.evaluate(() => scrollY), before[0])
@@ -122,7 +123,7 @@ async function check(engine, reducedMotion) {
     const position = await deep.evaluate(row => [scrollY, row.getBoundingClientRect().top])
     await deep.tap()
     await current('pick')
-    await drag(195)
+    await drag(165)
     const revealed = await page.evaluate(() => feed.children[36].getBoundingClientRect().top)
     assert.ok(Math.abs(position[1] - revealed) < 2, JSON.stringify({position, revealed}))
     await release()
@@ -131,7 +132,15 @@ async function check(engine, reducedMotion) {
     assert.deepEqual(await deep.evaluate(row => [scrollY, row.getBoundingClientRect().top]), position)
     await button('joinLink').tap()
     await current('joinLink')
-    await drag(210)
+    await drag(-150, 130)
+    await release()
+    await current('joinLink')
+    await drag(75, 380, 195, -165)
+    await release()
+    await current('joinLink')
+    await drag(90, 130, 285)
+    // Hold past the flick window so this checks the available drag distance.
+    await page.waitForTimeout(200)
     await release()
     await current('explore')
     assert.equal(await page.evaluate(() => scrollY), position[0])
@@ -156,11 +165,23 @@ async function check(engine, reducedMotion) {
     await button('open:' + meal.id).tap()
     await button('detail:pep').tap()
     await button('drop').tap()
-    for (const name of ['detail', 'table', 'home', 'explore']) {
-      await drag(205, 130)
+    for (const name of ['detail', 'table', 'home']) {
+      await drag(165, 130)
       await release()
       await current(name)
     }
+    const row = await button('open:' + meal.id).boundingBox()
+    const rowY = row.y + row.height / 2
+    await drag(-120, rowY)
+    await release()
+    await page.locator('#app .meal-item.revealed').waitFor()
+    await drag(165, rowY)
+    await release()
+    await current('home')
+    await page.locator('#app .meal-item.revealed').waitFor({ state: 'detached' })
+    await drag(165, rowY)
+    await release()
+    await current('explore')
     assert.equal(new URL(page.url()).hash, '')
     assert.deepEqual(writes, [])
     assert.deepEqual(errors, [])

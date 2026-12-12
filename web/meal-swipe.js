@@ -47,7 +47,8 @@ export function installMealSwipes(root, busy) {
     if (!g.dragging) {
       const dy = Math.abs(g.y - event.clientY)
       if (Math.max(Math.abs(dx), dy) < 6) return
-      if (dy >= Math.abs(dx)) {
+      // A closed row leaves rightward swipes to page navigation.
+      if ((!g.open && dx < 0) || dy >= Math.abs(dx)) {
         gesture = null
         suppressClick = true
         return

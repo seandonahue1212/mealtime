@@ -1,5 +1,11 @@
+body {
+  --action-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  --action-height: 55px;
+  --action-top: 16px;
+  --action-space: calc(var(--action-top) + var(--action-height) + var(--action-bottom) + 12px);
+}
 [data-screen='explore'] {
-  padding-bottom: calc(100px + var(--safe)) !important;
+  padding-bottom: var(--action-space) !important;
 }
 .masthead .row {
   gap: 5px;
@@ -35,62 +41,45 @@
 }
 .explore-dock {
   position: fixed;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  max-width: 500px;
-  width: 100%;
+  inset: auto 0 var(--action-bottom);
+  margin-inline: auto;
+  width: min(100%, 500px);
   display: grid;
   grid-template-columns: 1fr 1.1fr;
   gap: 10px;
   z-index: 4;
-  padding-block: 16px var(--safe);
-  background: white;
-  border-top: 1px solid var(--l);
+  /* Keep the feed interactive between and around the two buttons. */
+  pointer-events: none;
 }
 .explore-dock .btn {
   font-size: clamp(14px, 4vw, 17px);
   padding-inline: 6px;
-  min-height: 54px;
+  min-height: var(--action-height);
+  pointer-events: auto;
+  --edge: 0 2px 5px #221e2124, 0 6px 18px #221e2126;
 }
 .explore-dock .btn-label {
   gap: 6px;
 }
 .explore-dock .btn.ghost {
-  --face: #f5f4f4;
+  --face: white;
 }
-/* Keep phone actions at the safe edge and the Netlify badge above them. */
-@media (max-width: 840px) {
-  body {
-    --action-bottom: max(12px, env(safe-area-inset-bottom));
-    --action-height: 55px;
-    --action-top: 16px;
-  }
+/* Lift the 202px Netlify badge when it cannot fit beside the 500px feed. */
+@media (max-width: 904px) {
   body:has(#nl-badge-frame) {
     --action-top: 64px;
   }
-  body:has(main > [data-screen='explore'], main > [data-screen='pick']) #nl-badge-frame {
+  body:has(main > [data-screen='explore']) #nl-badge-frame {
+    bottom: calc(var(--action-bottom) + var(--action-height)) !important;
+  }
+}
+@media (max-width: 840px) {
+  body:has(main > [data-screen='pick']) #nl-badge-frame {
     bottom: calc(var(--action-bottom) + var(--action-height)) !important;
     right: max(0px, (100% - 500px) / 2) !important;
   }
-  [data-screen='explore'],
   [data-screen='pick'] {
-    padding-bottom: calc(var(--action-top) + var(--action-height) + var(--action-bottom) + 12px) !important;
-  }
-  /* Only the pills intercept taps. The feed scrolls through the space around them. */
-  .explore-dock {
-    bottom: var(--action-bottom);
-    padding-block: 0;
-    background: transparent;
-    border: 0;
-    pointer-events: none;
-  }
-  .explore-dock .btn {
-    pointer-events: auto;
-    --edge: 0 2px 5px #221e2124, 0 6px 18px #221e2126;
-  }
-  .explore-dock .btn.ghost {
-    --face: white;
+    padding-bottom: var(--action-space) !important;
   }
   [data-screen='pick'] .foot {
     position: fixed;
@@ -102,7 +91,6 @@
     background: white;
     border-top: 1px solid var(--l);
   }
-  .explore-dock .btn,
   [data-screen='pick'] .foot .btn {
     min-height: var(--action-height);
   }

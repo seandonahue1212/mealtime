@@ -145,6 +145,7 @@ async function run() {
     await settled()
     const prefix = page.locator('main .area-phrase h1')
     const start = await prefix.boundingBox()
+    const track = page.locator('main .wheel-track')
     if (engine === chromium) {
       const client = await page.context().newCDPSession(page)
       const touch = (type, touchPoints) => client.send('Input.dispatchTouchEvent', { type, touchPoints })
@@ -159,39 +160,50 @@ async function run() {
       }
       // Short flicks should work across the phrase, including the editable row.
       const mid = box.y + box.height / 2
+      await track.evaluate(el => {
+        window.coast = []
+        el.addEventListener('touchend', () => {
+          window.coast.push(el.scrollTop)
+          el.addEventListener('scroll', () => window.coast.push(el.scrollTop))
+        }, { once:true, passive:true })
+      })
       await swipe(box.x + 20, mid, -20)
       assert.notEqual(await input.inputValue(), 'SoHo')
+      const coast = await page.evaluate(() => window.coast)
+      assert.ok(new Set(coast).size > 3, 'Expected momentum after touch release')
+      assert.ok(coast.every((y, i) => !i || y >= coast[i-1]), 'Wheel reversed during a flick')
       await swipe(start.x + 20, mid, 20)
       assert.equal(await input.inputValue(), 'SoHo')
       await swipe(box.x + 20, mid + box.height, -box.height)
       assert.notEqual(await input.inputValue(), 'SoHo')
       await swipe(box.x + 20, mid - box.height, box.height)
       assert.equal(await input.inputValue(), 'SoHo')
-      await input.tap()
+      await page.touchscreen.tap(box.x + box.width / 2, mid)
       assert.ok(await input.evaluate(el => el === document.activeElement))
     }
-    // Cross the end of the neighborhood cycle in both directions before the
-    // previous wheel motion can settle. Every visible pair must stay separated.
-    const gaps = await page.locator('main .area-wheel').evaluate(async wheel => {
-      const step = wheel.getBoundingClientRect().height / 5
-      let smallest = Infinity
-      for (const direction of [1, -1]) {
-        for (let i = 0; i < 16; i++) {
-          wheel.dispatchEvent(new WheelEvent('wheel', {
-            bubbles:true, cancelable:true, deltaY:direction * 120,
-          }))
-          await new Promise(requestAnimationFrame)
-          const rows = [...wheel.querySelectorAll('button')]
-            .filter(el => getComputedStyle(el).visibility === 'visible')
-            .map(el => el.getBoundingClientRect().top).sort((a, b) => a - b)
-          for (let j = 1; j < rows.length; j++) smallest = Math.min(smallest, rows[j] - rows[j-1])
-        }
-      }
-      return {step, smallest}
+    // Exercise native snap points, including rebasing the repeated list.
+    const dimensions = await track.evaluate(el => {
+      const rect = el.getBoundingClientRect()
+      return { step: rect.height / 5, start: el.scrollTop, end: el.scrollHeight - rect.height }
     })
-    assert.ok(Math.abs(gaps.smallest - gaps.step) < 1, JSON.stringify(gaps))
-    await page.locator('main .area-wheel:not(.moving)').waitFor()
+    const moveTrack = async top => {
+      await track.evaluate((el, y) => { el.scrollTop = y }, top)
+      await page.waitForFunction(() => {
+        const el = document.querySelector('main .wheel-track')
+        const current = el.querySelector('.current')
+        const middle = el.getBoundingClientRect().top + el.clientHeight / 2
+        const rect = current.getBoundingClientRect()
+        return Math.abs(rect.top + rect.height / 2 - middle) < 1 &&
+          !el.closest('.moving') && el.scrollTop > 0 && el.scrollTop < el.scrollHeight - el.clientHeight
+      })
+    }
+    for (const y of [0, dimensions.end, dimensions.start]) await moveTrack(y)
     assert.equal(await input.inputValue(), 'SoHo')
+    const gaps = await track.evaluate(el => {
+      const rows = [...el.children].map(button => button.getBoundingClientRect().top)
+      return rows.slice(1).map((y,i) => y - rows[i])
+    })
+    assert.ok(gaps.every(gap => Math.abs(gap - dimensions.step) < 1))
     assert.deepEqual(await prefix.boundingBox(), start)
     await input.fill('East Village')
     assert.deepEqual(await prefix.boundingBox(), start)
@@ -274,18 +286,18 @@ async function run() {
     await tap('around')
     await shot('areas')
     assert.equal(await input.inputValue(), 'SoHo')
-    assert.equal(await page.locator('.wheel-names button:visible').count(), 4)
+    assert.equal(await page.locator('.wheel-names button:not([aria-hidden])').count(), 4)
     const box = await input.boundingBox()
     assert.ok(Math.abs(box.y + box.height / 2 - 759 / 2) < 1)
     const wheelLayout = () => page.locator('main .area-wheel').evaluate(el => {
-      const rule = getComputedStyle(el.querySelector('.wheel-names'), '::after')
+      const rule = el.querySelector('.wheel-line').getBoundingClientRect()
       const sizes = Array.from(el.querySelectorAll('input, button'), node => getComputedStyle(node).fontSize)
       const label = Array.from(el.querySelectorAll('button')).find(b => b.textContent === el.querySelector('input').value)
-      return { width:parseFloat(rule.width), height:rule.height, top:parseFloat(rule.top),
+      return { width:rule.width, height:rule.height, top:rule.top - el.getBoundingClientRect().top,
         labelWidth:label?.getBoundingClientRect().width, sizes:[...new Set(sizes)] }
     })
     const layout = await wheelLayout()
-    assert.equal(layout.height, '1px')
+    assert.equal(layout.height, 1)
     assert.ok(Math.abs(layout.top - 3 * box.height) < 1)
     assert.ok(Math.abs(layout.width - layout.labelWidth) < 1)
     assert.equal(layout.sizes.length, 1)

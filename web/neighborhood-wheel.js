@@ -30,160 +30,148 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
   measure.className = 'measure-name'
   measure.setAttribute('aria-hidden', 'true')
   names.append(measure)
-  let position = 0, target = 0, moving = false, snapping = false
-  let drag, timer, frame, lastTime, widths
-  const items = cycle.map(area => {
+  // Keep enough rows on either side for a long native fling. Only rebase
+  // near an end, after scrolling stops, onto an identical set of rows.
+  const n = cycle.length
+  const middle = 4 * n
+  const track = document.createElement('div')
+  track.className = 'wheel-track'
+  const line = document.createElement('div')
+  line.className = 'wheel-line'
+  names.append(track, line)
+  let index = middle, step, widths, columnWidth, timer, drag, touching = false
+  const items = Array.from({ length: 9 * n }, (_, i) => {
     const button = document.createElement('button')
     button.type = 'button'
-    button.textContent = area.label
-    button.onclick = () => apply(area)
-    names.append(button)
+    button.textContent = cycle[i % n].label
+    button.tabIndex = -1
+    button.setAttribute('aria-hidden', 'true')
+    button.onclick = () => {
+      if (i === index) input.focus({ preventScroll:true })
+      else apply(cycle[i % n])
+    }
+    track.append(button)
     return button
   })
   function apply(area) {
     choose(area === cycle[0] ? center : area, true)
   }
-
-  // Fit the entire cycle once per viewport, keeping the type and columns fixed
-  // while scrolling or typing. Long free-form searches scroll inside the input.
-  function fit() {
-    phrase.style.removeProperty('font-size')
-    const size = parseFloat(getComputedStyle(phrase).fontSize)
-    const longest = Math.max(...items.map(item => item.getBoundingClientRect().width))
-    const fixed = prefix.offsetWidth + parseFloat(getComputedStyle(phrase).columnGap)
-    const scale = (fixed + wheel.clientWidth - 3) / (fixed + longest)
-    phrase.style.fontSize = Math.max(18, size * Math.min(1, scale)) + 'px'
-    widths = items.map(item => item.getBoundingClientRect().width)
-    underline()
+  // The input represents the center row. Only its four visible neighbors
+  // should be additional stops for keyboard and screen-reader navigation.
+  function expose(row, visible) {
+    for (const offset of [-2, -1, 1, 2]) {
+      const button = items[row + offset]
+      button.tabIndex = visible ? 0 : -1
+      if (visible) button.removeAttribute('aria-hidden')
+      else button.setAttribute('aria-hidden', 'true')
+    }
+    items[row].classList.toggle('current', visible)
   }
-  function underline() {
-    let width
-    if (moving) {
-      // Interpolate between adjacent labels, including the cycle boundary.
-      const start = Math.floor(position)
-      const a = widths[wrap(start, widths.length)]
-      const b = widths[wrap(start + 1, widths.length)]
-      width = a + (b - a) * (position - start)
-    } else {
+  function underline(width) {
+    if (width == null) {
       measure.textContent = input.value
       width = measure.getBoundingClientRect().width
     }
-    names.style.setProperty('--underline', width + 'px')
+    line.style.transform = 'scaleX(' + Math.min(1, width / columnWidth) + ')'
   }
-  function paint() {
+  function align() {
+    track.style.setProperty('--gutter', wheel.offsetLeft + 'px')
+    columnWidth = wheel.getBoundingClientRect().width
+  }
+  function fit() {
+    phrase.style.removeProperty('font-size')
+    const size = parseFloat(getComputedStyle(phrase).fontSize)
+    const labels = items.slice(0, n)
+    const longest = Math.max(...labels.map(item => item.getBoundingClientRect().width))
+    const fixed = prefix.offsetWidth + parseFloat(getComputedStyle(phrase).columnGap)
+    const scale = (fixed + wheel.clientWidth - 3) / (fixed + longest)
+    phrase.style.fontSize = Math.max(18, size * Math.min(1, scale)) + 'px'
+    widths = labels.map(item => item.getBoundingClientRect().width)
+    align()
+    const height = items[0].getBoundingClientRect().height
+    if (height !== step) {
+      step = height
+      track.scrollTop = (index - 2) * step
+    }
     underline()
-    const n = cycle.length
-    items.forEach((item, i) => {
-      const delta = wrap(i - position + n / 2, n) - n / 2
-      const d = Math.abs(delta)
-      item.style.visibility = d >= 2.5 || (!moving && d < 0.01) ? 'hidden' : 'visible'
-      item.style.transform = 'translateY(' + delta * 100 + '%)'
-      item.style.opacity = Math.max(0, 1 - d * 0.39)
-    })
   }
-  function settle() {
+  function position() { return track.scrollTop / step + 2 }
+  function settle(row = Math.round(position())) {
     clearTimeout(timer)
-    cancelAnimationFrame(frame)
-    frame = null
-    position = target = wrap(Math.round(target), cycle.length)
-    moving = snapping = false
+    if (row < n || row >= items.length - n) row = middle + wrap(row, n)
+    if (Math.abs(position() - row) * step > 0.75) track.scrollTop = (row - 2) * step
+    expose(index, false)
+    index = row
+    expose(index, true)
     wheel.classList.remove('moving')
-    input.value = cycle[position].label
+    wheel.classList.toggle('editing', document.activeElement === input)
+    input.value = cycle[index % n].label
     if (initialPrefix.endsWith(' near')) {
-      prefix.textContent = position ? initialPrefix.replace(/ near$/, ' in') : initialPrefix
+      prefix.textContent = index % n ? initialPrefix.replace(/ near$/, ' in') : initialPrefix
+      align()
     }
     done.textContent = 'Done'
-    paint()
+    underline()
   }
-  // Animate a single wheel position. Independent row transitions would send
-  // recycled names through the visible rows when the cycle wraps quickly.
-  function tick(now) {
-    frame = null
-    const elapsed = Math.max(0, now - lastTime)
-    lastTime = now
-    position += (target - position) * (1 - Math.exp(-elapsed / 36))
-    if (Math.abs(target - position) < .005) {
-      if (snapping) return settle()
-      position = target
-    } else frame = requestAnimationFrame(tick)
-    paint()
+  function finish() {
+    if (!drag && !touching && wheel.classList.contains('moving')) settle()
   }
-  function glide() {
-    if (frame != null) return
-    lastTime = performance.now()
-    frame = requestAnimationFrame(tick)
-  }
-  function move(next, smooth = false) {
-    if (!moving) {
+  function onScroll() {
+    const pos = position()
+    if (!wheel.classList.contains('moving')) {
+      if (Math.abs(pos - index) * step < 0.75) return
       input.blur()
       clearResults()
-      moving = true
+      wheel.classList.remove('editing', 'opening')
       wheel.classList.add('moving')
     }
+    // Only the underline follows scroll events. WebKit moves and fades the
+    // entire column independently, even when the main thread is busy.
+    const start = Math.floor(pos)
+    const a = widths[wrap(start, n)], b = widths[wrap(start + 1, n)]
+    underline(a + (b - a) * (pos - start))
     clearTimeout(timer)
-    snapping = false
-    target = next
-    if (smooth && !reduced.matches) return glide()
-    cancelAnimationFrame(frame)
-    frame = null
-    position = target
-    paint()
+    timer = setTimeout(finish, 160)
   }
-  function snap() {
-    if (!moving) return
-    target = Math.round(target)
-    if (reduced.matches || position === target) return settle()
-    snapping = true
-    glide()
+  track.addEventListener('scroll', onScroll, { passive:true })
+  track.addEventListener('scrollend', finish)
+  track.addEventListener('touchstart', () => { touching = true }, { passive:true })
+  function release() {
+    touching = false
+    clearTimeout(timer)
+    timer = setTimeout(finish, 160)
   }
-  function step() { return wheel.clientHeight / 5 }
-  phrase.onpointerdown = event => {
-    if (!event.isPrimary || event.button !== 0) return
-    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, start: position, moved: false }
+  track.addEventListener('touchend', release, { passive:true })
+  track.addEventListener('touchcancel', release, { passive:true })
+
+  // A mouse can't drag a scroll view natively. Keep this path off touch.
+  track.onpointerdown = event => {
+    if (event.pointerType !== 'mouse' || event.button !== 0) return
+    drag = { id:event.pointerId, y:event.clientY, top:track.scrollTop }
   }
-  phrase.onpointermove = event => {
+  track.onpointermove = event => {
     if (drag?.id !== event.pointerId) return
     const dy = drag.y - event.clientY
     if (!drag.moved) {
-      const dx = Math.abs(event.clientX - drag.x)
-      if (Math.max(dx, Math.abs(dy)) < 6) return
-      if (dx > Math.abs(dy)) {
-        drag = null
-        return
-      }
+      if (Math.abs(dy) < 5) return
       drag.moved = true
-      phrase.setPointerCapture(event.pointerId)
+      track.setPointerCapture(event.pointerId)
+      track.classList.add('dragging')
     }
-    move(drag.start + dy / step())
+    track.scrollTop = drag.top + dy
+    onScroll()
   }
-  // WebKit can take over a pan that starts on the editable row and cancel
-  // pointer events. Leave taps alone so the same row still opens search.
-  phrase.addEventListener('touchmove', event => {
-    if (drag?.moved && event.cancelable) event.preventDefault()
-  }, { passive: false })
-  phrase.onpointerup = phrase.onpointercancel = phrase.onlostpointercapture = event => {
-    if (event.type === 'lostpointercapture' && event.target !== phrase) return
+  track.onpointerup = track.onpointercancel = track.onlostpointercapture = event => {
     if (drag?.id !== event.pointerId) return
     if (drag.moved) {
-      // Let a short swipe advance one row without making small jitters count.
-      const dy = drag.y - event.clientY
-      if (event.type === 'pointerup' && event.pointerType === 'touch' && Math.abs(dy) >= 14) {
-        const rows = dy / step()
-        target = drag.start + Math.sign(rows) * Math.max(1, Math.abs(rows))
-      }
-      snap()
+      track.classList.remove('dragging')
+      settle()
     }
     drag = null
   }
-  form.addEventListener('wheel', event => {
-    if (!event.deltaY || event.ctrlKey || event.target.closest('.area-results')) return
-    event.preventDefault()
-    const dy = event.deltaMode ? Math.sign(event.deltaY) : event.deltaY / step()
-    move(target + Math.max(-1, Math.min(1, dy)), true)
-    timer = setTimeout(snap, 110)
-  }, { passive: false })
   input.onfocus = () => {
-    if (moving) settle()
+    if (wheel.classList.contains('moving')) settle()
+    wheel.classList.add('editing')
     input.select()
   }
   input.oninput = () => {
@@ -198,16 +186,15 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
     }
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
     event.preventDefault()
-    move(Math.round(position) + (event.key === 'ArrowDown' ? 1 : -1))
-    settle()
+    settle(Math.round(position()) + (event.key === 'ArrowDown' ? 1 : -1))
     input.focus({preventScroll:true})
   })
   function currentChoice() {
-    if (moving) settle()
+    if (wheel.classList.contains('moving') || Math.round(position()) !== index) settle()
     const typed = input.value.trim().toLowerCase()
     return cycle.find(a => a.label.toLowerCase() === typed)
   }
-  close.onclick = () => apply(currentChoice() || cycle[position])
+  close.onclick = () => apply(currentChoice() || cycle[index % n])
   form.addEventListener('submit', event => {
     const match = currentChoice()
     if (!match) return
@@ -222,10 +209,9 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
   signal.addEventListener('abort', () => {
     resize.disconnect()
     clearTimeout(timer)
-    cancelAnimationFrame(frame)
   })
   fit()
-  paint()
+  expose(index, true)
 
   if (reduced.matches) return
   const layer = source.closest('.back-layer')
@@ -238,7 +224,10 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
       duration: 170, easing: 'ease-out',
     })
   }
+  wheel.classList.add('opening')
   moveHeading(from, [prefix, input], true)
+  Promise.allSettled(input.getAnimations().map(anim => anim.finished))
+    .then(() => wheel.classList.remove('opening'))
   for (const el of [names, done.parentElement, page.querySelector('.wheel-gps')]) {
     el.animate([{opacity:0}, {opacity:1}], { delay:235, duration:220, fill:'backwards' })
   }

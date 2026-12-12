@@ -150,3 +150,58 @@ export function settleSelection(element) {
     { duration: 195, easing: 'ease-out' },
   )
 }
+
+// Read the card before navigation moves the feed into its saved scroll layer.
+// Animate the real destination elements so a quick back swipe needs no cleanup.
+export function openRestaurant(app, card, open) {
+  if (reduced.matches || !card) return open()
+  const image = card.querySelector('img')
+  const name = card.querySelector('strong, .name')
+  const fromPhoto = image?.getBoundingClientRect()
+  const radius = image && getComputedStyle(image).borderRadius
+  const fromTitle = name?.getBoundingClientRect()
+  const font = name && parseFloat(getComputedStyle(name).fontSize)
+  open()
+
+  const page = app.querySelector('[data-screen=pick]')
+  if (!page) return
+  // The saved feed is inert. Fade its surroundings without duplicating the card.
+  const layer = card.closest('.back-layer')
+  if (layer) {
+    card.classList.add('opening-restaurant')
+    const exit = layer.animate({ visibility: ['visible', 'visible'] }, 150)
+    exit.onfinish = exit.oncancel = () => card.classList.remove('opening-restaurant')
+    page.animate({ backgroundColor: ['transparent', 'white'], zIndex: [1, 1] }, 150)
+  }
+  const photo = page.querySelector('.hero-photo')
+  const title = page.querySelector('h1')
+  const toPhoto = photo?.getBoundingClientRect()
+  const toTitle = title.getBoundingClientRect()
+  const move = { duration: 430, easing: 'cubic-bezier(.22,.76,.24,1)' }
+  const fade = element => element.animate([{ opacity: 0 }, { opacity: 1 }], {
+    delay: 120, duration: 310, easing: 'ease-out', fill: 'backwards',
+  })
+  const offset = (from, to) => `translate(${from.x - to.x}px, ${from.y - to.y}px)`
+  if (photo && fromPhoto?.width && image.src === photo.src) {
+    // Resize the crop, keeping object-fit: cover even for the tall opening card.
+    photo.animate([
+      { transform: offset(fromPhoto, toPhoto), width: fromPhoto.width + 'px',
+        height: fromPhoto.height + 'px', borderRadius: radius },
+      { transform: 'translate(0, 0)', width: toPhoto.width + 'px',
+        height: toPhoto.height + 'px', borderRadius: '22px' },
+    ], move)
+  } else if (photo) fade(photo)
+  if (fromTitle?.width) {
+    const scale = font / parseFloat(getComputedStyle(title).fontSize)
+    title.animate([
+      { transform: offset(fromTitle, toTitle) + ' scale(' + scale + ')' },
+      { transform: 'translate(0, 0) scale(1)' },
+    ], move)
+    // Keep the address below the title throughout its travel from a tall card.
+    const shift = Math.max(0, fromTitle.y - toTitle.y)
+    page.querySelector('.pick-details').animate([
+      { transform: 'translateY(' + shift + 'px)' }, { transform: 'translateY(0)' },
+    ], move)
+  } else fade(title)
+  for (const element of page.querySelectorAll('.top, .foot, .pick-details')) fade(element)
+}

@@ -9,6 +9,24 @@ import { venues } from '../netlify/server/meal.mjs'
 import { cell } from '../netlify/server/discover.mjs'
 import { sources } from '../scripts/venue-photos.mjs'
 import { diningProfile } from '../web/dining.js'
+import { entreeTier } from '../web/menu-guide.js'
+
+test('price tiers use the median individual entrée, including the $35 and $100 boundaries', () => {
+  const menu = (...prices) => ({sections: [
+    { title: 'Entrées', items: [
+      ...prices.map(price => ({name:'Main',price})),
+      {name: 'Roast for two', price: '$140'}, {name:'Catch',price:'$40–$90'},
+    ] },
+    { title: 'Sides', items: [{name:'Fries',price:'$8'}] },
+    { title: 'Cocktails', items: [{name:'Spritz',price:'$20'}] },
+  ]})
+  assert.equal(entreeTier(menu('$1', '$34.99')), '$')
+  assert.equal(entreeTier(menu(10, 60)), '$$')
+  assert.equal(entreeTier(menu(100)), '$$')
+  assert.equal(entreeTier(menu('$115', '$40', '$100.01')), '$$$')
+  assert.equal(entreeTier(menu(0)), '')
+  assert.equal(entreeTier({...menu(60), shared:true}), '')
+})
 
 const all = localCatalog(venues)
 const day = '2026-12-12'

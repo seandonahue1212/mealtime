@@ -1,6 +1,6 @@
 import { reservation, bookable } from './reservations.js'
 import { neighborhood } from './districts.js'
-import { menuGuide, pricedItems } from './menu-guide.js'
+import { menuGuide, pricedItems, entreeTier } from './menu-guide.js'
 import { allergens } from './allergens.js'
 import { seatingInstant, futureSeating, futureMessage, nyClock } from './meal-time.js'
 import { agendaWatch } from './agenda.js'
@@ -18,7 +18,7 @@ import { tied } from './rank.js'
 import { installPageSwipes } from './page-swipe.js'
 import { installMealSwipes, collapseMeal } from './meal-swipe.js'
 import icons from './icons.js'
-import { feedback, installFeedback, pending, settlePlate, settleSelection } from './feedback.js'
+import { feedback, installFeedback, pending, settlePlate, settleSelection, openRestaurant } from './feedback.js'
 
 const app = document.getElementById('app'),
   $ = (q) => app.querySelector(q),
@@ -262,7 +262,7 @@ function draw(html, css = '') {
     app.querySelector('button[data-a="' + CSS.escape(focus) + '"]')?.focus({ preventScroll: true })
   }
   if (previous !== pageName) {
-    if (previous && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (previous && pageName !== 'pick' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       app.firstElementChild.animate([{ opacity: 0.76 }, { opacity: 1 }], {
         duration: 115,
         easing: 'ease-out',
@@ -602,8 +602,8 @@ function menuSections(menu, opened = []) {
 }
 function menuContent(p, menu, opened) {
   return menuSections(menu, opened) +
-    '<div class=menu-access>' + linkout(findMenuUrl(p, menu), 'View menu') +
-    '<span class=sm role=status></span></div>'
+    '<div class=menu-access><span class=sm role=status></span>' +
+    linkout(findMenuUrl(p, menu), 'View menu') + '</div>'
 }
 function menuRequest(p) {
   const pid = featuredKey(p) || p.id
@@ -626,6 +626,8 @@ function loadMenu({key, params}, preview = false) {
     if (!Array.isArray(menu?.sections)) return null
     if (menu.sections.length || (!previous?.sections.length && (!previous?.source || menu.source))) {
       menus.set(key, menu)
+      const price = document.querySelector('.venue-copy [data-tier="' + CSS.escape(key) + '"]')
+      if (price) price.textContent = priceLabel(key)
     }
     if (preview && !menu.sections.length && !previous?.sections.length) previewMisses.add(key)
     else previewMisses.delete(key)
@@ -666,6 +668,10 @@ function menuPreviews(target, page = pageState) {
   page.previews = { add, pump, clear: () => queue.clear() }
   return page.previews
 }
+function priceLabel(key) {
+  const tier = entreeTier(menus.get(key), key)
+  return tier ? ' · ' + tier : ''
+}
 function watchVenues(places, list) {
   const previews = menuPreviews(list)
   const observer = new IntersectionObserver(entries => {
@@ -680,7 +686,16 @@ function watchVenues(places, list) {
   }, { rootMargin: '0px 0px 760px' })
   return {
     add: previews.add,
-    observe: row => observer.observe(row),
+    observe(row) {
+      const place = places[Number(row.dataset.a.split(':')[1])]
+      const key = menuRequest(place)?.key
+      const price = row.querySelector('.price-tier')
+      if (price && key) {
+        price.dataset.tier = key
+        price.textContent = priceLabel(key)
+      }
+      observer.observe(row)
+    },
     disconnect() {
       observer.disconnect()
       previews.clear()
@@ -774,13 +789,12 @@ function showPick(){
   const action = adding ? b('addBranch',returnTo === 'create' ? 'Add to meal' : 'Add to shortlist') : b('planPick','Plan a meal here')
   draw(`${bar(previewBack,'<strong>Restaurant</strong>',null)}<div class=pad>
   ${p.id?.startsWith('nyc-') && !hasPhoto(p) ? '' : exploreHero(p)}<h1>${e(p.name)}</h1>
-  <p class=copy>${e(p.kind)} · ${e(p.address)}</p>
+  <div class=pick-details><p class=copy>${e(p.kind)} · ${e(p.address)}</p>
   ${previewBack !== 'cityMap' && ['add','explore','browse'].includes(previewBack) && Number.isFinite(p.lat) && (p.photo || p.id) ? b('branchMap',ic('Map',17) + 'Show on map','link') : ''}
   ${benefit(p,day>=today()?day:today())}
   ${termsPanel}${menuPanel}
   ${linkout('https://maps.apple.com/?q='+encodeURIComponent(p.coordinates||p.name+' '+p.address),'Directions')}
-  ${linkout(dest(p),reservation(p) || p.book?'Restaurant booking page':'Find reservation options')}
-  </div>${foot(action)}`)
+  </div></div>${foot(action)}`)
   fillMenu(p)
   fillTerms(p)
 }
@@ -1400,7 +1414,7 @@ function detail() {
  ${m.host && !m.awaiting && connected() && biltState.tables ? b('liveTable:' + p.id, 'Check with Bilt', 'btn pill') : ''}
  ${m.host && !m.awaiting ? b('slots', 'Enter checked times', 'link') : ''}${menuPanel}
  ${linkout('https://maps.apple.com/?q=' + encodeURIComponent(p.name + ' ' + (p.address || m.area)), 'Directions')}
- ${m.host ? b('drop', 'Remove from shortlist', 'link') : ''}${linkout(dest(p), 'Restaurant booking page')}</div>${foot(v ? b('select:' + p.id, 'Choose ' + e(p.name)) : b('table', 'Back to the table', 'btn ghost'))}`)
+ ${m.host ? b('drop', 'Remove from shortlist', 'link') : ''}</div>${foot(v ? b('select:' + p.id, 'Choose ' + e(p.name)) : b('table', 'Back to the table', 'btn ghost'))}`)
   fillMenu(p)
   fillTerms(p)
 }
@@ -1434,7 +1448,7 @@ function review() {
  ${sp}<div class=soft>${route?.payment ? 'This seating may require a card or deposit. Review the cancellation terms and complete payment only with ' + e(route.platform || 'the restaurant') + '. Return after the booking is confirmed.' : redirect ? 'Bilt found this seating. Finish on ' + e(route.platform) + ' and return after confirmation.' : live ? 'Bilt found this table. Check the latest terms before confirming a real reservation.' : 'Recheck the table and terms, then reserve directly. Mark it booked only after receiving confirmation.'}</div>${sp}
  <p class=sm>Recheck by ${new Date(p.checked + (p.source === 'Bilt' ? 5 : 15) * 60000).toLocaleTimeString()}. No seat is held.</p>
  ${notePanel('manual')}${mealChecks(p)}${termsPanel}${menuPanel}
- ${handoff ? linkout(handoff, 'Open ' + e(route.platform)) : linkout(dest(p), reservation(p) ? 'Restaurant booking page' : p.book ? 'Book at restaurant' : 'Find restaurant booking page')}
+ ${handoff ? linkout(handoff, 'Open ' + e(route.platform)) : ''}
  ${p.id === 'gran' ? b('receipt', ic('ReceiptText', 17) + 'Review group menu', 'link') : ''}
  ${b('bilt', 'Bilt dining options', 'link')}</div>
  ${foot((live ? b('previewBooking', 'Review reservation with Bilt') : handoff ? linkout(handoff, 'Open ' + e(route.platform)) : redirect ? b('previewBooking','Review ' + e(route.platform) + ' link') : '') + b('confirm', 'I have a confirmed booking', live || redirect ? 'link' : 'btn'))}`)
@@ -1811,7 +1825,7 @@ async function signedIn(signup) {
   return action(afterLogin || 'home')
 }
 
-async function action(cmd) {
+async function action(cmd, source) {
   const [a, i] = cmd.split(':')
   if(screen==='explore'||screen==='home') pageBack=screen
   if (screen === 'create' && a === pageBack) sessionStorage.removeItem('pendingPlan')
@@ -1848,11 +1862,11 @@ async function action(cmd) {
     case 'branch':
       previewPlace = cityResults.get($('.city-list, #restaurant-results'))[Number(i)]
       previewBack = screen
-      return push('pick')
+      return openRestaurant(app, source, () => push('pick'))
     case 'venue':
       previewPlace=explore.at(Number(i))
       previewBack='explore'
-      return push('pick')
+      return openRestaurant(app, source, () => push('pick'))
     case 'home':
       return screen === 'explore' ? push('home') : home()
     case 'openLink': {
@@ -1935,7 +1949,7 @@ async function action(cmd) {
     case 'peek':
       previewPlace=displayedPicks[Number(i)]
       previewBack=screen
-      return push('pick')
+      return openRestaurant(app, source, () => push('pick'))
     case 'useProfileDiet': {
       const input = $('#reply [name=diet]')
       input.value = account.diet
@@ -2366,7 +2380,7 @@ app.addEventListener('click', (event) => {
         if (screen === origin) return action(btn.dataset.a)
       })
     }
-    run(() => action(btn.dataset.a), btn)
+    run(() => action(btn.dataset.a, btn), btn)
   }
 })
 app.addEventListener('submit', (event) => {

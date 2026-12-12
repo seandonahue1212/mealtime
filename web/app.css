@@ -684,13 +684,33 @@ details[open] > summary svg:last-child {
   margin: auto;
 }
 /* Restaurant, vote and check */
+.pick-photo,
 .hero-photo {
   width: 100%;
   height: clamp(155px, 24dvh, 238px);
+  margin-top: 8px;
+}
+.hero-photo {
   object-fit: cover;
   border-radius: 22px;
   display: block;
-  margin-top: 8px;
+}
+/* Reserve the final photo space while its crop moves in from the feed. */
+.pick-photo {
+  position: relative;
+}
+.pick-photo .hero-photo {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  height: 100%;
+}
+[data-screen='pick'] h1 {
+  transform-origin: top left;
+}
+.back-layer .opening-restaurant {
+  opacity: 0;
+  transition: none;
 }
 [data-screen='review'] .hero-photo {
   height: clamp(108px, 17dvh, 165px);
@@ -735,24 +755,9 @@ details[open] > summary svg:last-child {
   text-align: left;
   overflow-wrap: anywhere;
 }
-.venue-menu:has(> .menu-section, > .menu-access) {
-  margin-block: 16px;
-  border-block: 1px solid var(--l);
-}
-.menu-access {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  column-gap: 10px;
-  min-height: 48px;
-}
-.venue-menu .menu-access .link {
-  width: auto;
-  min-height: 48px;
-}
-.menu-section + .menu-access {
-  border-top: 1px solid var(--l);
+.menu-access [role=status]:not(:empty) {
+  display: block;
+  margin-top: 8px;
 }
 .venue-menu > p {
   margin-block: 12px;

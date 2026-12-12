@@ -85,16 +85,27 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
   })
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   const introDistance = 180
-  function expandPhoto() {
+  let revealed = false
+  function expandPhoto(y = window.scrollY) {
     const list = state?.list
     if (!list || !app.contains(list)) return
-    const progress = Math.min(1, Math.max(0, scrollY / introDistance))
-    const inset = reduced.matches ? Number(progress === 0) : 1 - progress
-    list.querySelector('.venue-row')?.style.setProperty('--intro', inset)
+    const first = list.querySelector('.venue-row')
+    if (!first) return
+    const progress = Math.min(1, Math.max(0, y / introDistance))
+    if (progress === 1 || (reduced.matches && progress > 0)) revealed = true
+    const inset = revealed ? 0 : 1 - progress
+    first.style.setProperty('--intro', inset)
     state.dock.style.setProperty('--intro', inset)
+    // Keep the spacer during the initial fling. Retire it on the way back to
+    // the pinned position, so the next downward scroll moves the feed at once.
+    if (revealed && state.pinned && progress < 1) {
+      state.pinned = false
+      list.closest('section').style.setProperty('--intro-distance', '0px')
+      if (!reduced.matches && scrollY > 0) window.scrollTo(0, 0)
+    }
   }
-  window.addEventListener('scroll', expandPhoto, { passive: true })
-  reduced.addEventListener('change', expandPhoto)
+  window.addEventListener('scroll', () => expandPhoto(), { passive: true })
+  reduced.addEventListener('change', () => expandPhoto())
   // A feed can sit behind a restaurant detail screen while lazy images load.
   // Keep data-a indices stable when dropping a failed card from either layer.
   document.addEventListener(
@@ -207,14 +218,9 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
   function markup(p, i, s) {
     const miles = distance(s.center, p)
     const where = p.area || p.address.split(',')[0]
-    const details = [
-      p.kind,
-      where,
-      miles == null ? '' : (miles < 0.1 ? '<0.1' : miles.toFixed(1)) + ' mi',
-    ]
-      .filter(Boolean)
-      .map(e)
-      .join(' · ')
+    const details = [p.kind, where].filter(Boolean).map(e).join(' · ') +
+      '<span class=price-tier></span>' +
+      (miles == null ? '' : ' · ' + (miles < 0.1 ? '&lt;0.1' : miles.toFixed(1)) + ' mi')
     const image =
       '<img width=864 height=560 src="' +
       photo(p) +
@@ -315,8 +321,10 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
         b('joinLink', ic('Link', 18) + 'Join a table', 'btn pill ghost') +
         b('new', ic('Plus', 19) + 'Create a table', 'btn pill') +
         '</div>',
-      '--intro-distance:' + introDistance + 'px',
+      '--intro-distance:' + (revealed ? 0 : introDistance) + 'px',
     )
+    if (revealed && s.pinned && !reduced.matches) s.scroll = Math.max(0, s.scroll - introDistance)
+    s.pinned = !revealed
     s.list = app.querySelector('.feed-list')
     s.dock = app.querySelector('.explore-dock')
     headerSize.observe(app.querySelector('.explore-head'))
@@ -340,7 +348,7 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
       preload(s)
       watchNext(s)
     }
-    expandPhoto()
+    expandPhoto(s.scroll)
     if (s.scroll)
       requestAnimationFrame(() => {
         if (s.list.isConnected) window.scrollTo(0, s.scroll)
@@ -366,7 +374,7 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
   }
 }
 export function exploreHero(p) {
-  return '<img class=hero-photo src="' + photo(p) + '" alt="">'
+  return '<div class=pick-photo><img class=hero-photo src="' + photo(p) + '" alt=""></div>'
 }
 export function publicPlace(p) {
   if (p.id?.startsWith('nyc-')) return {id:p.id, name:p.name, address:p.address, kind:p.kind}

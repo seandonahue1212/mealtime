@@ -3,17 +3,30 @@ import WebKit
 
 @main
 final class App: UIResponder, UIApplicationDelegate {
-    var window: UIWindow?
-
     func application(
         _ application: UIApplication,
-        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
-    ) -> Bool {
-        let window = UIWindow(frame: UIScreen.main.bounds)
+        configurationForConnecting session: UISceneSession,
+        options: UIScene.ConnectionOptions
+    ) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(name: "Mealtime", sessionRole: session.role)
+        configuration.delegateClass = MealScene.self
+        return configuration
+    }
+}
+
+final class MealScene: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+
+    func scene(
+        _ scene: UIScene,
+        willConnectTo session: UISceneSession,
+        options connectionOptions: UIScene.ConnectionOptions
+    ) {
+        guard let scene = scene as? UIWindowScene else { return }
+        let window = UIWindow(windowScene: scene)
         window.rootViewController = MealController()
         self.window = window
         window.makeKeyAndVisible()
-        return true
     }
 }
 
@@ -170,6 +183,11 @@ final class MealController: UIViewController, WKNavigationDelegate, WKScriptMess
             web.accessibilityElementsHidden = false
             UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.18) {
                 self.web.alpha = 1
+            } completion: { [weak self] finished in
+                guard finished, let self, self.web.window != nil else { return }
+                #if DEBUG
+                FileHandle.standardError.write(Data("Mealtime: first interactive screen visible\n".utf8))
+                #endif
             }
             return
         case "feedback":

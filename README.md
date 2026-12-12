@@ -36,6 +36,8 @@ Use Node 24. Run `npm ci`, `npm test` and `npm start`. Open [localhost:4130](htt
 
 For iPhone, open [the Xcode project](ios/Mealtime.xcodeproj), select your development team and run on a trusted device. The Swift client opens the production site in WKWebView with native sharing and calendar export. Change the production URL and bundle ID for another deployment.
 
+For iOS launch checks, keep the generated scene manifest enabled. `MealScene` creates the window for each connected scene. Launch the Debug build on a device and wait for `Mealtime: first interactive screen visible` in the console. Then relaunch without the debugger and verify that **My meals** stays open. A process launch message alone does not verify startup.
+
 ### Optional laptop companion
 
 Run `npm run host` on the host computer. Use the deployed app on that laptop, then **More → Bilt dining → Open host companion**. The companion listens only on loopback at [localhost:45454](http://localhost:45454). Connect with an eligible Bilt event account. Select a tool and review its request fields before running it. Tools depend on account access. The app matches exact merchant names in structured results. Inspect branch, eligibility and expiry before applying any offer. Make the final selection in Mealtime. The companion does not send financial records to Netlify.

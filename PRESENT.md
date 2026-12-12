@@ -1,59 +1,54 @@
-# Mealtime • Solo presentation
+# Presenting Mealtime
 
-[Present](https://mealtime-supper.netlify.app/show/) · [Play the three-minute film](https://mealtime-supper.netlify.app/show/#video) · [Start a clean rehearsal](https://mealtime-supper.netlify.app/#demo)
+[Open the slides](https://mealtime-supper.netlify.app/show/) · [Play the recording](https://mealtime-supper.netlify.app/show/#video) · [Open Mealtime](https://mealtime-supper.netlify.app/)
 
-Open the deck on the laptop. Use the arrow keys to change slides and F for full screen. For a two-device demonstration, start a fresh sample dinner on the laptop and scan the invitation QR with the phone. Keep the first browser open. For a solo phone demonstration, use **Guest view** and **Host view** instead. The demo resets on each new visit to the rehearsal link.
+Use the arrow keys to change slides and F for full screen. The last QR code opens the app. For a solo live walkthrough, use the laptop as the host and a phone as the guest.
 
 ## Three-minute talk
 
-### 0:00 mealtime
+### 0:00 Mealtime
 
-Five friends agree on Saturday at 7:30. A sixth friend wants to come. How much of that plan still works? I built Mealtime to answer that question without reopening the whole group chat.
+Have you ever volunteered to plan a meal and ended up scrolling through a group chat trying to remember who can make it? I built Mealtime to give the group one place to decide when and where to eat.
 
-### 0:14 Saturday dinner starts with five
+### 0:18 Start with an invitation
 
-Mia is organizing Saturday dinner. She has already done the work of picking a neighborhood and three places. In this example, a friend invites Sam. Watch what happens when Sam joins.
+Mia wants to catch up with friends over pasta. She picks a time and a neighborhood, adds a restaurant she likes and sends one invitation. She decides whether people can invite friends or suggest places. Guests open a link and reply without creating an account.
 
-### 0:35 A sixth diner changes the price
+### 0:40 Give everyone a say
 
-A group minimum and an optional menu have very different consequences for six friends. Tap Check with String to verify the saved rule. If the check fails, the app labels the saved policy and keeps the source link.
+Sam suggests Pepolino. Now the group can compare the restaurants and vote privately. Someone who needs to leave early can share a latest start time. Someone watching their spending can set a personal budget. Nobody needs to explain those limits in the chat.
 
-### 0:58 Only Sam gets the time request
+### 1:02 Find a time that works
 
-The table times in this rehearsal are samples. In a real meal, the host enters times checked for the exact party size. A no skips that time. A yes changes the match and leaves the booking decision with Mia.
+Mia enters the seating times she checked with the restaurants. Say there’s a table at 7:45, and Sam prefers 7:30. Sam opted into small changes, so Mealtime asks privately if that works. A no skips that option. A yes updates the shared plan. The host sees which times work without seeing everyone’s individual replies.
 
-### 1:24 Bilt can help Mia break a tie
+### 1:33 Choose between good options
 
-A host should not need to scan past statements and compare offers while friends wait. Group preferences come first. The laptop companion requests Bilt member access and discovers read-only tools. I’m showing sample data here. An authenticated member response still needs verification. I would ask Bilt for a shared restaurant ID across transactions, offers and table availability, plus an eligibility check for that exact location.
+If the group likes both options, a Bilt member can use past visits to help choose. When past visits tie, an eligible offer can break the tie. The host connects on a laptop. Guests never need Bilt. The connector and ranking logic are in place. I still need to validate a signed-in member response.
 
-### 1:53 Six family-style menus come to $570
+### 1:58 Check the menu together
 
-This is a test cart for the optional menu. No restaurant received an order or payment. Bilt’s event setup uses one staging merchant. A link between each reservation and its merchant would let friends pay their own shares.
+String checks published restaurant terms. The group can see an optional menu estimate based on the actual guest list. I tested that calculation with Bilt Checkout in staging. The cart opened. No one paid or placed an order.
 
-### 2:14 One plan reaches the whole table
+### 2:20 Keep one plan up to date
 
-In a real meal, the host verifies the restaurant confirmation first. This rehearsal never sends a reservation. I tested this with isolated host and guest browsers. The group plan survives a reload through Netlify Blobs. A short hold on inventory while Sam answers would make this safer to use on busy nights.
+Mia rechecks the restaurant, books directly and marks the meal confirmed. Netlify Server sends updates to everyone’s devices. Friends can add the meal to their calendars and open directions. If someone forgets the address, it’s right there.
 
-### 2:43 Try dinner for six
+### 2:43 Plan your next meal
 
-I built Mealtime solo so one friend can join without making five other people plan dinner again. Each scan opens a fresh demo. No sign-in, charge or reservation.
+I built Mealtime solo. Think about the next meal you’re organizing. Scan the code, pick a time and place, and send the link to your group.
 
-## Live demonstration
+## Live walkthrough
 
-1. Open the [rehearsal link](https://mealtime-supper.netlify.app/#demo). There are five people at 7:30. Show the table and the three options.
-2. Open **Guest view → Count me in → Join dinner**. Keep Sam’s sample times. Tap **Yes, 7:45 works**, then **Host view**. For a two-device demonstration, use the other screen for the host.
-3. Open **Map** for the comparison. Choose **Gran Morsi → Check with String**. Point out the published policy and source. A failed check shows the saved policy.
-4. Return to the table and choose **Review table for 6 → Bilt dining options**. The public rehearsal uses an example offer. Return to review, tap **Review group menu** and show the $570 estimate.
-5. Return to review and tap **Confirm demo reservation**. Show directions and calendar export. Nobody made a real booking.
+1. On the laptop, choose **Plan a meal**. Set a date, time, area, first name and restaurant. Enable guest suggestions and invitations. Create the invitation.
+2. Scan the invitation QR on your phone. Choose **Count me in**, add a name and time window, and join. Suggest a restaurant. Show the update on the laptop.
+3. Open **Vote** on the phone. Swipe and undo. On the laptop, select a restaurant and show **Enter checked times**. For a real meal, use only times verified with the restaurant.
+4. For a real booking, confirm the plan only after the restaurant confirms. Use the recording to show the entire flow with test times and a simulated confirmation.
 
-## Questions from judges
+## Questions
 
-**Why would a Bilt member care?** A host who pays for group dinners can compare places they return to and apply a relevant offer while everyone else just replies.
+**What would improve Bilt support?** A shared restaurant ID across transactions, offers and availability, plus an eligibility check for each location. A reservation-linked merchant cart could let people pay their own shares.
 
-**What would unlock the next version?** A shared restaurant ID across spending, offers and availability. A short table hold while a guest decides. A reservation-linked merchant cart that lets friends pay separate shares.
+**What works today?** Two independent browser sessions share updates through Netlify Server and Blobs. String has verified restaurant terms. The app labels saved information when a live check fails. Bilt Checkout returned an open staging session. Completing hosted checkout requires separate access.
 
-**What worked live?** Two isolated sessions shared a meal through Netlify Server and Blobs. String Web Access verified menu terms. Bilt Checkout returned an open staging session. The staging checkout page required separate access. Member data in this example is illustrative. Live MCP retrieval needs member validation.
-
-**What is simulated?** The diners, table times, example transactions, offer and confirmation in the rehearsal. For a real meal, the host enters checked availability and books directly with the restaurant.
-
-**What if Wi-Fi fails?** Use the downloaded PDF or open output/index.html locally. The video has on-screen explanations and instrumental music. It can play muted while you talk.
+**What if Wi-Fi fails?** Open the downloaded PDF or the local copy of output/index.html. The video has on-screen explanations and instrumental music. It can play muted while you talk.

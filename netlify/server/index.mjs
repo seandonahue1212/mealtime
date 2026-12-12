@@ -48,7 +48,7 @@ async function api(x) {
   check(/^[a-f0-9]{40}$/.test(x.mid), 'Invalid meal code.')
   const snap = await read(x.mid),
     m = snap?.data
-  check(m, 'Meal unavailable or expired.')
+  check(m && !m.demo, 'Meal unavailable or expired.')
   if (x.action === 'read') return getView(m, x.key, x.code)
   if (x.action === 'rule') {
     check(member(m, x.key) && m.places.some((v) => v.id === x.pid))

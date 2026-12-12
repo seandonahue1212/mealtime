@@ -19,7 +19,7 @@ async function auth() {
   return token
 }
 export async function checkout(count, orderId) {
-  if (!(count >= 6 && count <= 32 && Number.isInteger(count))) throw Error('Choose a party of 6 to 32.')
+  if (!(count >= 1 && count <= 32 && Number.isInteger(count))) throw Error('Choose a party of 1 to 32.')
   const r = await fetch(gateway, {
     method: 'POST',
     headers: {

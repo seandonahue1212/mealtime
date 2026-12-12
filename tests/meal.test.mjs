@@ -18,13 +18,12 @@ const setup = (opts = {}) => {
       places: [{ id: 'gran' }, { id: 'pep' }, { id: 'white' }],
       invite: true,
       suggest: true,
-      demo: true,
       ...opts,
     },
     h,
   )
   const act = (key, action, x = {}) => mutate(m, key, { ...x, action })
-  const join = (data = {}) =>
+  const join = (data = {}) => {
     act(g, 'join', {
       ...act(h, 'link'),
       name: 'Sam',
@@ -34,6 +33,16 @@ const setup = (opts = {}) => {
       diet: 'private',
       ...data,
     })
+    if (opts.times !== false && m.invite) {
+      for (const p of m.places)
+        act(h, 'slots', {
+          pid: p.id,
+          times: p.id === 'white' ? [] : [1185],
+          count: 2,
+          date: m.date,
+        })
+    }
+  }
   return { m, act, join }
 }
 test('only Sam can see and answer the time question', () => {
@@ -49,11 +58,11 @@ test('only Sam can see and answer the time question', () => {
   assert.throws(() => act(h, 'respond', reply))
   act(g, 'respond', reply)
   assert.equal(match(m).open.length, 2)
-  const conf = { count: 6, confirmed: true, time: 1185, rev: m.rev, pid: 'gran' }
+  const conf = { count: 2, confirmed: true, time: 1185, rev: m.rev, pid: 'gran' }
   assert.throws(() => act(g, 'confirm', conf))
   assert.throws(() => act(h, 'confirm', { ...conf, rev: -1 }))
   act(h, 'confirm', conf)
-  assert.equal(getView(m, g).booked.count, 6)
+  assert.equal(getView(m, g).booked.count, 2)
   assert.throws(() => act(h, 'edit'))
 })
 test('saying no closes both proposals at the same time', () => {
@@ -64,7 +73,7 @@ test('saying no closes both proposals at the same time', () => {
   assert.deepEqual(match(m).open, [])
 })
 test('closed invites need admission and suggestion permission is independent', () => {
-  const { m, act, join } = setup({ invite: false, suggest: false, demo: false })
+  const { m, act, join } = setup({ invite: false, suggest: false })
   join()
   assert.equal(getView(m, g).pending, true)
   assert.equal(getView(m, g).messages, undefined)
@@ -81,7 +90,7 @@ test('closed invites need admission and suggestion permission is independent', (
   assert.throws(() => getView(m, friend, code))
 })
 test('check times expire and are specific to party size and date', () => {
-  const { m, act, join } = setup({ demo: false })
+  const { m, act, join } = setup({ times: false })
   const save = (count) => act(h, 'slots', { date: m.date, pid: 'gran', count, times: [1170] })
   save(1)
   assert.equal(match(m).open.length, 1)
@@ -99,9 +108,10 @@ test('check times expire and are specific to party size and date', () => {
 test('a hard budget blocks a required menu but allows an optional menu', () => {
   const { m, join } = setup()
   join({ budget: 80, end: 1200 })
+  m.places[2].threshold = 2
   assert.equal(match(m).statuses.white, 'review')
   assert.equal(match(m).statuses.gran, 'fit')
-  m.places[0].threshold = 6
+  m.places[0].threshold = 2
   assert.equal(match(m).statuses.gran, 'review')
 })
 test('a large shift or an inflexible guest never triggers a request', () => {
@@ -139,7 +149,7 @@ test('Bilt connector uses S256 and excludes booking and payment actions', () => 
     assert.equal(purpose(name), undefined)
 })
 test('a declined join request closes without exposing meal details', () => {
-  const { m, act, join } = setup({ invite: false, demo: false })
+  const { m, act, join } = setup({ invite: false })
   join()
   act(h, 'permit', { uid: getView(m, h).requests[0].id, ok: false })
   assert.equal(getView(m, g).closed, true)
@@ -147,7 +157,7 @@ test('a declined join request closes without exposing meal details', () => {
   assert.throws(join)
 })
 test('only a host can remove a place and the last place must stay', () => {
-  const { m, act, join } = setup({ demo: false })
+  const { m, act, join } = setup({})
   join()
   assert.throws(() => act(g, 'remove', { pid: 'gran' }))
   act(h, 'remove', { pid: 'pep' })
@@ -156,11 +166,24 @@ test('only a host can remove a place and the last place must stay', () => {
   assert.equal(m.places.length, 1)
 })
 test('new invitations use gingham and changing guest permissions preserves existing artwork', () => {
-  const { m, act } = setup({ demo: false, style: 'photo' })
+  const { m, act } = setup({ style: 'photo' })
   assert.equal(m.style, 'card')
   act(h, 'settings', { style: 'photo', invite: false, suggest: true })
   assert.equal(m.style, 'card')
   m.style = 'photo'
   act(h, 'settings', { invite: true, suggest: false })
   assert.equal(m.style, 'photo')
+})
+
+test('no request can seed a meal with guests or sample times', () => {
+  const { m } = setup({ demo: true })
+  const v = getView(m, h)
+  assert.deepEqual(
+    v.guests.map((p) => p.name),
+    ['Mia'],
+  )
+  assert.deepEqual(v.open, [])
+  assert.ok(v.places.every((p) => p.times === null))
+  assert.equal(v.demo, undefined)
+  assert.throws(() => getView({ ...m, demo: true }, h))
 })

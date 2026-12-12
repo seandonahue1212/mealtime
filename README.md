@@ -1,14 +1,14 @@
 # Mealtime
 
-One more friend joins. Does dinner still work?
+Pick a restaurant and a time that work for your group.
 
-Mealtime is a mobile group dinner planner. The host picks a time, neighborhood and restaurants. Friends reply privately. If moving dinner by 15 minutes would make room for everyone, only the person who needs to shift gets asked.
+Mealtime is a mobile group meal planner. The host picks a time, neighborhood and restaurants. Friends reply privately. If moving dinner by 15 minutes would make room for everyone, only the person who needs to shift gets asked.
 
-[Open Mealtime](https://mealtime-supper.netlify.app/) · [Try dinner for six](https://mealtime-supper.netlify.app/#demo) · [Slides and three-minute demo](https://mealtime-supper.netlify.app/show/) · [Solo presentation guide](PRESENT.md)
+[Open Mealtime](https://mealtime-supper.netlify.app/) · [Slides and three-minute demo](https://mealtime-supper.netlify.app/show/) · [Solo presentation guide](PRESENT.md)
 
 See [ten screens from the live app](output/Mealtime-mobile.png) and the [design study](DESIGN-STUDY.md) behind the invitation, calendar and shared table. The study covers 29 iPhone apps.
 
-<img src="output/screens/invitation.png" width="28%" alt="Gingham dinner invitation"> <img src="output/screens/shift.png" width="28%" alt="Private request for 7:45"> <img src="output/screens/done.png" width="28%" alt="Dinner confirmed for six">
+<img src="output/screens/invitation.png" width="28%" alt="Gingham dinner invitation"> <img src="output/screens/shift.png" width="28%" alt="Private request for 7:45"> <img src="output/screens/done.png" width="28%" alt="Confirmed meal details">
 
 ## What works
 
@@ -16,17 +16,17 @@ See [ten screens from the live app](output/Mealtime-mobile.png) and the [design 
 - Share by link, QR or the iOS share sheet. Enable guest invitations and restaurant suggestions independently. With invitations restricted, the host admits each new guest.
 - Reply with a private time range, budget and preferences, suggest places, vote by swiping or tapping, undo votes and chat. The illustrated shortlist links out to Maps for directions. Dietary notes are private reminders. Confirm any restrictions with the venue.
 - Enter seating times checked directly with the restaurant. Mealtime matches those times against replies and known mandatory pricing. Checks last 15 minutes for the same party size and date. If one flexible guest is within 30 minutes, only that guest can accept the change. A refusal skips that time.
-- Review the terms, book on the restaurant site and mark the plan confirmed. Share the details or save an iCalendar event. The app cannot hold inventory. The rehearsal uses simulated tables and never reserves anything.
+- Review the terms, book on the restaurant site and mark the plan confirmed. Share the details or save an iCalendar event. The app cannot hold inventory. The recording uses example seating times and a simulated confirmation.
 
 ## Sponsor integrations
 
 | Track | What to try |
 | --- | --- |
 | Netlify | A deployed Node server in [netlify/server](netlify/server/index.mjs) manages HTTP, invite QR codes and WebSockets. Netlify Blobs stores meals with conditional writes. Clients receive a revision and fetch their own view. Polling catches missed events. |
-| Vert UI/UX | Invite a sixth guest. Compare the host’s table with the guest’s private time request. Open the itemized group menu. |
+| Vert UI/UX | Invite friends and collect suggestions. Compare the host’s table with the guest’s private time request. Open the itemized group menu. |
 | String | On Gran Morsi, choose **Check with String**. Keyless String Web Access renders allowlisted restaurant pages with JavaScript. Matching text verifies saved rules. Cached or unavailable results are labeled. The separate authenticated String Browser endpoint is optional and is inactive on the public deployment. |
-| Bilt | Group fit and votes come first. A host can privately compare tied places by matching restaurant charges and then a location-specific offer after checking eligibility. The public demo uses sample charges and an example offer. The laptop connector implements PKCE, MCP discovery and read-only calls. A signed-in member response has not been validated. |
-| Bilt Checkout | The laptop creates a staging cart from the headcount and $95 menu price, then reads the session back. A six-person test returned OPEN. The hosted staging form required separate access, so payment completion remains unverified. |
+| Bilt | Group fit and votes come first. A host can privately compare tied places by matching restaurant charges and then a location-specific offer after checking eligibility. The laptop connector implements PKCE, MCP discovery and read-only calls. A signed-in member response has not been validated. |
+| Bilt Checkout | The laptop creates a staging cart from the headcount and $95 menu price, then reads the session back. The staging test returned OPEN. The hosted staging form required separate access, so payment completion remains unverified. |
 
 The mobile workflow is independent of Bilt. The app has no real payment or reservation action. Restaurant policies can change. [Gran Morsi](https://www.granmorsi.com/menu) and [One White Street](https://onewhitestreetnyc.com/faqs) are the sources for the price comparison.
 
@@ -48,7 +48,7 @@ Only staging Checkout needs BILT_CLIENT_ID and BILT_CLIENT_SECRET in a local, un
 - With Playwright, Chromium, WebKit and axe-core installed, start the local app and run `node scripts/mobile-review.cjs`. It saves screenshots at four viewport sizes and a layout report under output/playwright. The large phone run includes automated accessibility checks. Use AUDIT_ALL=1 to include the other sizes.
 - With Playwright and Chromium installed, `node scripts/walk.cjs` exercises two isolated mobile browsers against production. Use URL to override the origin. It creates sample meals and checks a restaurant page.
 - [Offline presentation](output/index.html) uses the adjacent slides, PDF and MP4. Download the whole repository to present offline. [PDF deck](output/Mealtime-pitch.pdf) · [Sponsor brief](output/pdf/Mealtime.pdf) · [Video](output/Mealtime-demo.mp4).
-- The recording uses a scripted live browser session with timed captions, sample diners and an original instrumental score. Scripts film.cjs, score.cjs and encode.cjs capture, score and encode the demo. Set OUT to a writable recording directory, render the score there as score.f32, and make FFmpeg available on PATH.
+- The recording uses two independent browser sessions on a local server with timed captions, sample diners and an original instrumental score. Scripts film.cjs, score.cjs and encode.cjs capture, score and encode the demo. Set OUT to a writable recording directory, render the score there as score.f32, and make FFmpeg available on PATH.
 
 ## Privacy and scope
 

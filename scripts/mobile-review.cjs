@@ -16,14 +16,17 @@ async function run([label, engine, width, height]) {
   const b = await engine.launch(src ? { executablePath: src } : {})
   try {
     const mobile = width < 700
-    const p = await b.newPage({
+    const options = {
       viewport: { width, height },
       isMobile: mobile,
       hasTouch: mobile,
       deviceScaleFactor: 1,
       reducedMotion: 'reduce',
       locale: 'en-US',
-    })
+    }
+    const host = await b.newPage(options),
+      guest = await b.newPage(options)
+    let p = host
     const errors = []
     p.on('pageerror', (e) => errors.push(e.message))
     p.setDefaultTimeout(12000)
@@ -83,18 +86,41 @@ async function run([label, engine, width, height]) {
     await inspect('home', 'new')
     await tap('new')
     await inspect('create', 'saveplan')
-    await tap('home')
-    await p.goto(url + '/#demo')
-    await inspect('five', 'swap')
-    await tap('swap')
+    await p.fill('[name=area]', 'Tribeca')
+    await p.fill('[name=name]', 'Mia')
+    await tap('quick:gran')
+    await p.locator('[name=invite]').check()
+    await p.locator('[name=suggest]').check()
+    await tap('saveplan')
+    const qr = await p.locator('img[alt="Invitation QR code"]').getAttribute('src')
+    await tap('table')
+    await inspect('host', 'share')
+    p = guest
+    p.on('pageerror', (e) => errors.push(e.message))
+    p.setDefaultTimeout(14000)
+    await p.goto(new URL(qr, url).searchParams.get('url'))
+    if (label === 'large' || process.env.AUDIT_ALL)
+      await p.addScriptTag({ path: require.resolve('axe-core/axe.min.js') })
     await inspect('invitation', 'in')
     await tap('in')
+    await p.fill('[name=name]', 'Sam')
+    await p.fill('[name=end]', '19:30')
+    await p.locator('[name=flex]').check()
     await inspect('reply', 'reply')
     await tap('reply')
+    await tap('add')
+    await tap('addid:pep')
+    p = host
+    await get('detail:pep').waitFor()
+    await tap('detail:gran')
+    await tap('slots')
+    await p.locator('input[name=time]').first().fill('19:45')
+    await tap('times')
+    p = guest
     await inspect('shift', 'yes')
     await tap('yes')
     await inspect('guest', 'map')
-    await tap('swap')
+    p = host
     await inspect('table', 'review')
     await tap('map')
     await inspect('map', 'table')

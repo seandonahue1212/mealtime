@@ -345,27 +345,6 @@
   margin: 18px 0 8px;
 }
 /* Invitations and replies */
-.ribbon {
-  display: flex;
-  padding: 0 var(--pad);
-  align-items: center;
-  justify-content: space-between;
-  color: #7b3c45;
-  background: #fff3f4;
-  font-size: 13px;
-  min-height: 34px;
-}
-.ribbon + .top {
-  height: 56px;
-  padding-block: 6px;
-}
-.swap {
-  color: var(--r);
-  font-size: 13px;
-  gap: 6px;
-  min-height: 44px;
-  font-weight: 700;
-}
 .gingham {
   margin: clamp(18px, 3dvh, 36px) var(--pad) 8px;
   padding: 13px;
@@ -723,10 +702,6 @@ details[open] summary svg {
   }
   .mealart {
     margin: 9px auto;
-  }
-  .ribbon + .top {
-    height: 52px;
-    padding-block: 4px;
   }
   .proposed-time {
     margin-top: 15px;

@@ -6,11 +6,12 @@ const { chromium } = require('playwright'),
   )
   try {
     const p = await browser.newPage({ viewport: { width: 600, height: 780 } })
+    const count = Number(process.env.PARTY_SIZE || 2)
     const go = async (checkout) => {
       await p.goto(
         'http://localhost:45454/#plan=' +
           encodeURIComponent(
-            JSON.stringify({ checkout, count: 6, places: [{ name: 'Gran Morsi', id: 'gran' }] }),
+            JSON.stringify({ checkout, count, places: [{ name: 'Gran Morsi', id: 'gran' }] }),
           ),
       )
       await p.reload()
@@ -31,6 +32,7 @@ const { chromium } = require('playwright'),
     await p.getByText('Open hosted checkout').waitFor({ timeout: 16000 })
     console.log(await p.locator('#status').innerText())
     await p.screenshot({ path: 'output/screens/staging.png' })
+    if (!process.env.CHECK_HOSTED) return
     const next = p.context().waitForEvent('page')
     await p.getByText('Open hosted checkout').click()
     const q = await next
@@ -41,7 +43,7 @@ const { chromium } = require('playwright'),
       'Hosted staging form visible',
       /card|payment|guest/i.test(t),
       'Correct total',
-      /570/.test(t),
+      t.includes(String(95 * count)),
     )
   } finally {
     await browser.close()

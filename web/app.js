@@ -1,14 +1,25 @@
-import { tied, rank } from './rank.js'
+import { tied } from './rank.js'
 import icons from './icons.js'
 
 const $ = (q) => document.querySelector(q),
   app = $('#app'),
   storage = localStorage
 const uid = () =>
-  Array.from(crypto.getRandomValues(new Uint8Array(20)), (b) => b.toString(16).padStart(2, '0')).join('')
+  Array.from(crypto.getRandomValues(new Uint8Array(20)), (b) =>
+    b.toString(16).padStart(2, '0'),
+  ).join('')
 const get = (k, d) => JSON.parse(storage.getItem(k) || 'null') ?? d,
   set = (k, v) => storage.setItem(k, JSON.stringify(v))
 let lastReview
+// Discard only the retired sample entries. Real meal links and identities stay intact.
+const saved = get('meals', [])
+if (saved.some((meal) => meal.demo)) {
+  for (const meal of saved.filter((meal) => meal.demo)) storage.removeItem('guest-' + meal.id)
+  set(
+    'meals',
+    saved.filter((meal) => !meal.demo),
+  )
+}
 const homeKey = get('identity', uid())
 set('identity', homeKey)
 let key = homeKey,
@@ -21,7 +32,6 @@ let key = homeKey,
   selected,
   focused,
   link,
-  guestKey,
   websocket,
   rule,
   returnTo,
@@ -43,9 +53,7 @@ const ic = (i, d = 21, c = 'currentColor') =>
 const word = '<span class=word>mealtime</span>',
   sp = '<div class=sp></div>'
 const ava = (g, d = 34) =>
-  g.pic != null
-    ? `<img class=ava src="p${g.pic}.jpg" alt="" ${d ? `style="width:${d}px;height:${d}px"` : ''}>`
-    : `<div class="ava fallback" ${d ? `style="width:${d}px;height:${d}px"` : ''}>${e(g.name.slice(0, 1))}</div>`
+  `<div class="ava fallback" ${d ? `style="width:${d}px;height:${d}px"` : ''}>${e(g.name.slice(0, 1))}</div>`
 const faces = (g = m.guests, d = 33) =>
   `<div class=faces>${g
     .slice(0, 6)
@@ -89,7 +97,13 @@ const names = {
 }
 const ball = (a, i, l) =>
   b(a, ic(i), 'ball', `aria-label="${e(l || names[a] || (i === 'X' ? 'Close' : 'Back'))}"`)
-const bar = (back = 'table', title = word, action = 'share', icon = 'Share', left = 'ChevronLeft') =>
+const bar = (
+  back = 'table',
+  title = word,
+  action = 'share',
+  icon = 'Share',
+  left = 'ChevronLeft',
+) =>
   `<div class=top>${ball(back, left, left === 'X' ? 'Close' : undefined)}<div class=bar-title>${title}</div>${action ? ball(action, icon) : '<div></div>'}</div>`
 const foot = (s) => `<div class=foot>${s}</div>`
 const place = (p, a, sub = p.kind, last = ic('ChevronRight', 18, '#999')) =>
@@ -126,19 +140,19 @@ const modalPages = [
 ]
 
 function draw(html, css = '') {
-  const demo = !!m?.demo && !['home', 'create'].includes(screen)
   const pageName = m?.booked && screen === 'table' ? 'done' : screen
   const previous = app.firstElementChild?.dataset.screen
-  const roleSwitch = m?.host ? 'Guest view' : key === guestKey ? 'Host view' : ''
-  app.innerHTML = `<section data-screen="${pageName}" style="${css}">${demo ? `<div class=ribbon><span>Demo · Sample tables</span>${roleSwitch ? b('swap', roleSwitch + ic('RefreshCw', 13), 'swap') : ''}</div>` : ''}${html}</section>`
+  app.innerHTML = `<section data-screen="${pageName}" style="${css}">${html}</section>`
   if (previous !== pageName) {
-    const target = app.querySelector('h1') || app.querySelector('.bar-title') || app.firstElementChild
+    const target =
+      app.querySelector('h1') || app.querySelector('.bar-title') || app.firstElementChild
     target.tabIndex = -1
     target.focus({ preventScroll: true })
     const title =
       app.querySelector('h1')?.textContent?.trim() ||
       app.querySelector('.bar-title')?.textContent?.trim()
-    document.title = title && title.toLowerCase() !== 'mealtime' ? title + ' · Mealtime' : 'Mealtime'
+    document.title =
+      title && title.toLowerCase() !== 'mealtime' ? title + ' · Mealtime' : 'Mealtime'
   }
 }
 function feedback(type = 'selection') {
@@ -155,7 +169,6 @@ function saveMeal() {
     time: m.booked?.time ?? m.open?.[0]?.time ?? m.time,
     done: !!m.booked,
     guests: m.guests,
-    demo: m.demo,
     host: m.host,
     address: m.booked && m.places.find((p) => p.id === m.booked.pid)?.name,
     waiting: m.waiting,
@@ -181,7 +194,11 @@ async function change(a, x = {}) {
   m = next
   if (a === 'vote' || a === 'reply' || a === 'slots') selected = null
   saveMeal()
-  if (a === 'confirm' || (a === 'join' && !x.declined && !next.pending) || (a === 'respond' && x.yes))
+  if (
+    a === 'confirm' ||
+    (a === 'join' && !x.declined && !next.pending) ||
+    (a === 'respond' && x.yes)
+  )
     feedback('success')
   else if (a === 'vote' || a === 'respond') feedback()
   return next
@@ -272,11 +289,26 @@ async function openMeal(i, c = '', k = homeKey) {
   rule = null
   selected = null
   link = ''
-  m = await api('read')
+  try {
+    m = await api('read')
+  } catch (err) {
+    home()
+    throw err
+  }
   saveMeal()
   connect()
   if (m.me && key === homeKey) history.replaceState(null, '', '#meal/' + mid)
-  go(m.closed ? 'closed' : m.invited ? 'invitation' : m.pending ? 'pending' : m.ask ? 'ask' : 'table')
+  go(
+    m.closed
+      ? 'closed'
+      : m.invited
+        ? 'invitation'
+        : m.pending
+          ? 'pending'
+          : m.ask
+            ? 'ask'
+            : 'table',
+  )
 }
 
 function homePage() {
@@ -300,7 +332,7 @@ function homePage() {
         return b(
           'open:' + x.id,
           `<time><b>${h}</b><span>${ampm}</span></time>
-      <div class=short><div class=name>${e(x.title)}</div><div class=sm>${e(x.address || x.area)}${x.demo ? ' · Demo' : ''}</div>
+      <div class=short><div class=name>${e(x.title)}</div><div class=sm>${e(x.address || x.area)}</div>
       <div class=row>${faces(x.guests, 26)}<span class="${x.ask || x.done ? 'red' : ''}">${x.done ? ic('CircleCheck', 14) : ''}${status}</span></div></div>${ic('ChevronRight', 18)}`,
           'meal-row',
         )
@@ -333,7 +365,7 @@ function homePage() {
     ${
       list.length
         ? `<div class="pad agenda">${agenda}</div>`
-        : `<div class="mid pad empty"><img src="house.svg" alt="Mealtime trattoria"><h2>Who’s coming to dinner?</h2><p class=copy>Pick a time and a few places.<br>Let your friends fill the table.</p></div>`
+        : `<div class="mid pad empty"><img src="house.svg" alt="Mealtime trattoria"><h2>Who’s at the table?</h2><p class=copy>Pick a time and a few places.<br>Let your friends fill the table.</p></div>`
     }
     ${foot(b('new', ic('Plus') + 'Plan a meal', 'btn pill'))}`)
 }
@@ -342,7 +374,7 @@ function createPage(edit = false) {
   const d = draft
   const textLine = (i, label, name, value, placeholder, n) =>
     `<label class="form-line">${ic(i, 18)}<span>${label}</span><input name="${name}" required maxlength="${n}" value="${e(value)}" placeholder="${placeholder}" autocomplete="${name === 'name' ? 'given-name' : 'off'}"></label>`
-  const quick = catalog.filter((v) => !v.sample).slice(0, 3)
+  const quick = catalog.slice(0, 3)
   draw(`${bar(edit ? 'settings' : 'home', `<strong>${edit ? 'Edit meal' : 'New meal'}</strong>`, null, null, 'X')}
   <form id=plan class=pad>
   <div class=plan-hero><img src=house.svg alt=""><label class=title-field><input name=title aria-label="Meal title" required maxlength=40 value="${e(d.title)}" style="--length:${Math.max(1, d.title.length)}">${ic('PencilLine', 17)}</label></div>
@@ -385,10 +417,7 @@ function createPage(edit = false) {
 }
 function addPage() {
   draw(`${bar(returnTo, '<strong>Add a place</strong>', null)}<div class=pad><h1>Where to eat?</h1><p class=copy>${e(draft?.area || m?.area || 'New York')}</p>
- ${catalog
-   .filter((v) => !v.sample)
-   .map((p) => place(p, 'addid:' + p.id, p.address, ic('Plus', 20, red)))
-   .join('')}
+ ${catalog.map((p) => place(p, 'addid:' + p.id, p.address, ic('Plus', 20, red))).join('')}
  <h2>Somewhere else</h2><form id=custom class=stack>${input('name', 'Restaurant name', '', 'text', 'required maxlength=60')}${input('address', 'Address or area', '', 'text', 'maxlength=100')}${input('kind', 'Cuisine', '', 'text', 'placeholder="Optional"')}${input('book', 'Menu or booking link', '', 'url', 'placeholder="https://"')}</form></div>${foot(b('custom', 'Add restaurant'))}`)
 }
 const red = '#c5263c'
@@ -404,25 +433,26 @@ function rsvp() {
     t = m.time
   draw(`${bar(m.me ? 'table' : 'invitation', '<strong>Your reply</strong>', null)}<div class=pad>
  <h1>${decline ? 'Can’t make it?' : 'What works for you?'}</h1><p class=copy>${when(m.date)} · ${fmt(t)} · ${e(m.area)}</p>${sp}
- <form class=stack id=reply>${input('name', 'First name', u.name || (m.demo ? 'Sam' : get('name', '')), 'text', 'required maxlength=22')}${
+ <form class=stack id=reply>${input('name', 'First name', u.name || get('name', ''), 'text', 'required maxlength=22')}${
    !decline
      ? `
- <div class=duo>${input('start', 'Earliest start', hm(u.start ?? Math.max(0, t - 45)), 'time', 'required')}${input('end', 'Latest start', hm(u.end ?? Math.min(1439, t + (m.demo ? 0 : 30))), 'time', 'required')}</div>
- ${toggle('flex', 'Ask me about a small shift', u.flex ?? (proposal === 'flex' || m.demo))}
- <div class=soft>${ic('LockKeyhole', 17)}<span>Only you see these limits. ${m.demo ? 'In this example, 7:45 opens a table for six.' : 'We’ll ask before changing a flexible time.'}</span></div><details><summary>Dining preferences ${ic('ChevronDown', 18)}</summary><div class=stack>
+ <div class=duo>${input('start', 'Earliest start', hm(u.start ?? Math.max(0, t - 45)), 'time', 'required')}${input('end', 'Latest start', hm(u.end ?? Math.min(1439, t + 30)), 'time', 'required')}</div>
+ ${toggle('flex', 'Ask me about a small shift', u.flex ?? proposal === 'flex')}
+ <div class=soft>${ic('LockKeyhole', 17)}<span>Only you see these limits. We’ll ask before changing a flexible time.</span></div><details><summary>Dining preferences ${ic('ChevronDown', 18)}</summary><div class=stack>
  ${input('budget', 'Maximum per person before tax and tip ($)', u.budget || '', 'number', 'min=1 max=100000 placeholder="Optional"')}
  ${input('cuisine', 'Favorite cuisine', u.cuisine, 'text', 'placeholder="Optional"')}${input('diet', 'Dietary needs', u.diet, 'text', 'placeholder="Optional"')}
  <p class=sm>Menus can change. Confirm any dietary needs directly with the restaurant.</p></div></details>`
      : ''
  }</form></div>
- ${foot(b('reply', decline ? 'Send decline' : m.me ? 'Save changes' : m.invite ? 'Join dinner' : 'Request to join') + (m.me && !m.host && !decline ? b('decline', 'Decline instead', 'link') : ''))}`)
+ ${foot(b('reply', decline ? 'Send decline' : m.me ? 'Save changes' : m.invite ? 'Join meal' : 'Request to join') + (m.me && !m.host && !decline ? b('decline', 'Decline instead', 'link') : ''))}`)
 }
 
 const find = (pid) => m.places.find((v) => v.id === pid)
 const fit = (p) => m.open.find((v) => v.pid === p.id)
 const status = (p) => {
   if (m.statuses[p.id] === 'review' && p.id !== 'white') return 'Check group pricing'
-  if (p.id === 'white' && m.guests.length >= 6) return '$2,500 group minimum for 6+'
+  if (p.minimum && m.guests.length >= p.threshold)
+    return '$' + p.minimum.toLocaleString('en-US') + ' group minimum'
   if (fit(p)) return 'Fits all ' + m.guests.length + ' · ' + fmt(fit(p).time)
   return (
     {
@@ -495,7 +525,7 @@ function table() {
    )
    .join('')}
  ${m.host && m.open.length ? '<div class="sm mid">Tap a restaurant for times and menu rules.</div>' : ''}</div>
- ${m.host ? foot(m.open.length ? b('review', 'Review table for ' + count) : b('check', 'Check tables')) : ''}`)
+ ${m.host ? foot(m.open.length ? b('review', 'Review plan') : b('check', 'Check tables')) : ''}`)
 }
 function ask() {
   let a = m.ask
@@ -503,10 +533,10 @@ function ask() {
   const p = find(a.pid),
     d = a.time - a.from
   draw(`${bar('table', `<div class="row sm">${ic('LockKeyhole', 15)}Only you can see this</div>`, 'table', 'X')}<div class=pad ><h1>Can you do<br>${Math.abs(d)} minutes ${d > 0 ? 'later' : 'earlier'}?</h1>
- <p class=copy>That opens a table for all ${m.guests.length} of you.</p></div>
+ <p class=copy>That time works for everyone else.</p></div>
  <div class="red ctr proposed-time">${fmt(a.time).split(' ')[0]}<span style="font-size:20px;letter-spacing:0">${fmt(a.time).split(' ')[1]}</span></div>
  <div style="margin:0 14px;position:relative;height:81px;background:repeating-linear-gradient(90deg,#aaa 0 1px,transparent 1px calc(100% / 36)) 0 0 /100% 14px no-repeat,repeating-linear-gradient(90deg,#aaa 0 1px,transparent 1px calc(100% / 12)) 0 0 /100% 29px no-repeat"><div style="width:3px;height:44px;margin:auto;background:var(--r)"></div><div class="between sm">${[-30, -15, 0, 15, 30].map((n) => (n ? '<span>' + fmt((a.time + n + 1440) % 1440).split(' ')[0] + '</span>' : `<span class=red>${d > 0 ? '+' : ''}${d} min</span>`)).join('')}</div></div>
- <div class=pad><hr>${place(p, 'detail:' + p.id, when(m.date) + ' · ' + m.area)}<hr>${sp}<div class=between>${faces(m.guests.filter((g) => g.id !== m.me.id))}<span class=sm>${m.guests.length - 1} can do ${fmt(a.time)}</span></div></div>
+ <div class=pad><hr>${place(p, 'detail:' + p.id, when(m.date) + ' · ' + m.area)}<hr>${sp}<div class=between>${faces(m.guests.filter((g) => g.id !== m.me.id))}<span class=sm>${m.guests.length === 2 ? 'Also free at ' : m.guests.length - 1 + ' can do '}${fmt(a.time)}</span></div></div>
  ${foot(`<div class=stack>${b('yes', 'Yes, ' + fmt(a.time).split(' ')[0] + ' works', 'btn pill')}${b('no', 'Keep ' + fmt(a.from).split(' ')[0], 'btn pill ghost')}</div>`)}`)
 }
 
@@ -560,10 +590,10 @@ function detail() {
  <h2>For ${m.guests.length} diners</h2><div class=soft>${e(status(p))}</div>
  <p style="font-size:16px;line-height:1.5;margin-top:14px">${e(p.rule || 'Check pricing and dietary needs with the restaurant.')}</p>
  ${p.url ? `<div id=rule class=pop>${rule ? `<p class=sm>${rule.live ? 'Checked with ' + e(rule.engine) + ' · ' + new Date(rule.at).toLocaleTimeString() : 'Live check unavailable. Saved policy shown.'}</p>` : '<p class=sm>Saved restaurant policy</p>'}${b('verify', ic('RefreshCw', 16) + 'Check with String', 'link')}${linkout(p.url, 'Restaurant source')}</div>` : ''}
- ${p.id === 'gran' && m.guests.length >= 6 ? b('menu', 'See family-style menu · $95 each', 'link') : ''}
+ ${p.id === 'gran' ? b('menu', 'See family-style menu · $95 each', 'link') : ''}
  ${rule?.live ? '<div class=soft>' + e(rule.evidence.join(' · ')) + '</div>' : ''}${p.checked ? `<p class=sm>${e(p.source)} checked for ${p.count} at ${new Date(p.checked).toLocaleTimeString()}.</p>` : ''}
  ${p.times?.length ? `<h2>Table times</h2><div class=row style="flex-wrap:wrap">${p.times.map((t) => (m.open.some((s) => s.time === t && s.pid === p.id) ? b('time:' + t, fmt(t), 'tag') : `<span class=sm>${fmt(t)} · Conflict</span>`)).join('')}</div>` : ''}
- ${m.host && !m.demo ? b('slots', 'Enter checked times', 'link') : ''}${m.host && !m.demo && m.places.length > 1 ? b('drop', 'Remove from shortlist', 'link') : ''}${linkout(dest(p), 'Restaurant booking page')}${linkout('https://maps.apple.com/?q=' + encodeURIComponent(p.name + ' ' + (p.address || m.area)), 'Directions')}</div>${foot(v ? b('select:' + p.id, 'Choose ' + e(p.name)) : b('table', 'Back to the table', 'btn ghost'))}`)
+ ${m.host ? b('slots', 'Enter checked times', 'link') : ''}${m.host && m.places.length > 1 ? b('drop', 'Remove from shortlist', 'link') : ''}${linkout(dest(p), 'Restaurant booking page')}${linkout('https://maps.apple.com/?q=' + encodeURIComponent(p.name + ' ' + (p.address || m.area)), 'Directions')}</div>${foot(v ? b('select:' + p.id, 'Choose ' + e(p.name)) : b('table', 'Back to the table', 'btn ghost'))}`)
 }
 function dest(p) {
   return (
@@ -587,12 +617,12 @@ function review() {
   draw(`${bar('table', '<b>Review table</b>', null)}
  <div class=pad><img class=hero-photo src=p${p.img || 13}.jpg alt=""><h1>${e(p.name)}</h1><p class=copy>${e(p.address || m.area)}</p>${sp}
  ${field('CalendarDays', 'Date', when(m.date))}${field('Clock', 'Local time', fmt(t))}${field('UsersRound', 'Party size', m.guests.length)}
- ${sp}<div class=soft>${m.demo ? 'Rehearsal only. No reservation will be sent.' : 'Recheck the table and terms, then reserve directly. Mark it booked only after receiving confirmation.'}</div>${sp}
+ ${sp}<div class=soft>Recheck the table and terms, then reserve directly. Mark it booked only after receiving confirmation.</div>${sp}
  <p class=copy>${e(p.rule || 'Check menu prices and terms with the restaurant.')}</p>
- ${!m.demo ? linkout(dest(p), 'Book at restaurant') : ''}
- ${p.id === 'gran' && m.guests.length >= 6 ? b('receipt', ic('ReceiptText', 17) + 'Review group menu', 'link') : ''}
+ ${linkout(dest(p), 'Book at restaurant')}
+ ${p.id === 'gran' ? b('receipt', ic('ReceiptText', 17) + 'Review group menu', 'link') : ''}
  ${b('bilt', 'Bilt dining options', 'link')}</div>
- ${foot(b('confirm', m.demo ? 'Confirm demo reservation' : 'I have a confirmed booking'))}`)
+ ${foot(b('confirm', 'I have a confirmed booking'))}`)
 }
 function receipt() {
   const count = m.guests.length
@@ -615,25 +645,25 @@ function receipt() {
  <div class=sm>Before tax and tip · $95 per guest</div>${sp}
  <div class=between>${faces()}<b class=red style="transform:rotate(-8deg);border:4px double;padding:5px;font:800 17px var(--t)">${count} GOING</b></div>
  <div style="width:200px;margin:24px auto 6px;height:35px;background:repeating-linear-gradient(90deg,#222 0 2px,white 2px 4px,black 4px 5px,white 5px 7px,black 7px 11px,white 11px 14px,black 14px 15px,white 15px 17px)"></div><div class=mid style="letter-spacing:3px;font-size:12px">MEALTIME</div></div></div>
- <div class="pad mid"><p class=sm>${m.menuAgree} of ${count} opted in. Everyone must agree before ordering. No real payment or order.</p>${b('agree', m.me.menu ? 'Withdraw menu choice' : 'I’m in for family style', 'link')}</div>
+ <div class="pad mid"><p class=sm>${m.menuAgree} of ${count} opted in. Check menu availability with the restaurant. No payment or order.</p>${b('agree', m.me.menu ? 'Withdraw menu choice' : 'I’m in for family style', 'link')}</div>
  ${foot(m.host ? b('checkout', 'Test Bilt Checkout') : b('table', 'Back to table'))}`,
     'background:#f6f5f3',
   )
 }
 function done() {
   const p = find(m.booked.pid)
-  draw(`${bar('home', word, 'options', 'Ellipsis')}<div class="mid pad">${sp}<div class="ctr red">${ic('CircleCheck', 18)}${m.demo ? 'Demo confirmation' : 'Confirmed by host'}</div><h1>${e(p.name)}</h1>${tableArt()}
+  draw(`${bar('home', word, 'options', 'Ellipsis')}<div class="mid pad">${sp}<div class="ctr red">${ic('CircleCheck', 18)}Confirmed by host</div><h1>${e(p.name)}</h1>${tableArt()}
  <div style="font-size:17px;line-height:1.7">${when(m.date)} · ${fmt(m.booked.time)}<br>${e(p.address || m.area)}</div>
  ${linkout('https://maps.apple.com/?q=' + encodeURIComponent(p.name + ' ' + (p.address || m.area)), 'Directions')}
- ${p.id === 'gran' && m.guests.length >= 6 ? b('receipt', 'Group menu estimate', 'link') : ''}
- </div>${foot(b('shareDone', ic('Share', 19) + 'Share dinner plans', 'btn pill') + b('calendar', ic('CalendarPlus', 17) + 'Add to calendar', 'link').replace('class="link"', 'class="link" style="margin:auto"'))}`)
+ ${p.id === 'gran' ? b('receipt', 'Group menu estimate', 'link') : ''}
+ </div>${foot(b('shareDone', ic('Share', 19) + 'Share meal plans', 'btn pill') + b('calendar', ic('CalendarPlus', 17) + 'Add to calendar', 'link').replace('class="link"', 'class="link" style="margin:auto"'))}`)
 }
 
 function chat() {
   draw(`${bar('table', `<div class=mid><b>${e(m.title)}</b><div class=sm>${e(m.area)} · ${m.guests.length} going</div></div>`, 'options', 'UsersRound')}
  <div class=pad>${b('table', ic('CalendarDays', 17) + when(m.date) + ' · ' + fmt(currentTime()) + '<span class=row>Plan ' + ic('ChevronRight', 16) + '</span>', 'btn ghost')}
  ${m.messages.length ? '' : `<div class="mid chat-start"><div class=ctr>${faces()}</div><h2>What sounds good?</h2><p class=sm>Message the group here. Keep your availability in My reply.</p></div>`}
- ${m.messages.map((a) => `<div class="row chat-line ${a.uid === m.me.id ? 'mine' : ''}">${ava({ name: a.from, pic: a.pic }, 37)}<div class=short><b>${e(a.from)}</b> <span class=sm>${new Date(a.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</span><div class=bubble>${e(a.text)}</div></div></div>`).join('')}
+ ${m.messages.map((a) => `<div class="row chat-line ${a.uid === m.me.id ? 'mine' : ''}">${ava({ name: a.from }, 37)}<div class=short><b>${e(a.from)}</b> <span class=sm>${new Date(a.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</span><div class=bubble>${e(a.text)}</div></div></div>`).join('')}
  ${m.ask ? `<div class=pop><span class="row red">${ic('LockKeyhole', 15)}Private · Only you</span><h2>Does ${fmt(m.ask.time)} work?</h2>${b('ask', 'Review time', 'link')}</div>` : ''}
  </div>${foot('<form id=message class=row><input aria-label="Message everyone" name=text maxlength=420 placeholder="Message everyone" required><button class="ball red" aria-label="Send">' + ic('Send', 20) + '</button></form>')}`)
   window.scrollTo(0, document.body.scrollHeight)
@@ -648,7 +678,7 @@ function map() {
     [42, 46],
   ]
   const illustrated = m.places.every((p) => p.lat)
-  draw(`<div class="town ${illustrated ? 'located' : ''}">${bar('table', `<b class=tag>${ic('UsersRound', 17)}Dinner for ${m.guests.length}</b>`, m.suggest || m.host ? 'add' : null, 'Plus')}
+  draw(`<div class="town ${illustrated ? 'located' : ''}">${bar('table', `<b class=tag>${ic('UsersRound', 17)}${m.guests.length} going</b>`, m.suggest || m.host ? 'add' : null, 'Plus')}
   ${m.places
     .slice(0, pins.length)
     .map((p, i) =>
@@ -724,7 +754,13 @@ function render() {
         bar('home', '<b>Join a meal</b>', null) +
           '<div class=pad><h1>You’re invited</h1><p class=copy>Paste the invitation link from your host.</p>' +
           sp +
-          input('inviteURL', 'Invitation link', '', 'url', 'autocomplete="off" autocapitalize="none"') +
+          input(
+            'inviteURL',
+            'Invitation link',
+            '',
+            'url',
+            'autocomplete="off" autocapitalize="none"',
+          ) +
           '</div>' +
           foot(b('openLink', 'Open invitation')),
       )
@@ -781,7 +817,7 @@ function render() {
       return vote()
     case 'check':
       return draw(
-        `${bar('table', '<b>Check tables</b>', null)}<div class=pad><h1>Table for ${m.guests.length}</h1><p class=copy>${when(m.date)} · ${e(m.area)}</p>${sp}${m.places.map((p) => place(p, 'detail:' + p.id, status(p))).join('')}<div class=soft>${m.demo ? 'Demo inventory. Change your reply to try a different time.' : 'Choose a restaurant to enter seating times, or use the host’s Bilt connection.'}</div>${b('bilt', 'Bilt dining options', 'link')}${b('editplan', 'Change time or area', 'link')}</div>`,
+        `${bar('table', '<b>Check tables</b>', null)}<div class=pad><h1>Table for ${m.guests.length}</h1><p class=copy>${when(m.date)} · ${e(m.area)}</p>${sp}${m.places.map((p) => place(p, 'detail:' + p.id, status(p))).join('')}<div class=soft>Choose a restaurant to enter seating times you’ve checked.</div>${b('bilt', 'Bilt dining options', 'link')}${b('editplan', 'Change time or area', 'link')}</div>`,
       )
     case 'bilt':
       return bilt()
@@ -877,35 +913,6 @@ async function action(cmd) {
       }
       draft.title = when(draft.date, { weekday: 'long' }) + ' supper'
       return go('create')
-    case 'demo': {
-      const date = nextDay((6 - new Date().getDay() + 7) % 7 || 7)
-      day = date
-      key = homeKey
-      selected = null
-      guestKey = null
-      pickedTime = null
-      await change('create', {
-        title: 'Dinner in Tribeca',
-        name: 'Mia',
-        area: 'Tribeca, NYC',
-        time: 1170,
-        date,
-        invite: true,
-        suggest: true,
-        places: [{ id: 'gran' }, { id: 'pep' }, { id: 'white' }],
-        start: 1110,
-        end: 1200,
-        demo: true,
-      })
-      connect()
-      history.replaceState(null, '', '#meal/' + mid)
-      return go('table')
-    }
-    case 'swap':
-      if (key === guestKey) return openMeal(mid)
-      guestKey = get('guest-' + mid, uid())
-      set('guest-' + mid, guestKey)
-      return openMeal(mid, await invite(), guestKey)
     case 'newplace':
       keep()
       returnTo = 'create'
@@ -954,7 +961,6 @@ async function action(cmd) {
       })
       draft = null
       selected = null
-      guestKey = null
       pickedTime = null
       connect()
       history.replaceState(null, '', '#meal/' + mid)
@@ -979,7 +985,7 @@ async function action(cmd) {
       return shareText(m.title + ' · ' + when(m.date), link)
     case 'shareDone':
       return shareText(
-        `${m.demo ? 'Demo · ' : ''}${m.title}\n${find(m.booked.pid).name} · ${find(m.booked.pid).address || m.area}\n${when(m.date)} · ${fmt(m.booked.time)} · ${m.guests.length} guests`,
+        `${m.title}\n${find(m.booked.pid).name} · ${find(m.booked.pid).address || m.area}\n${when(m.date)} · ${fmt(m.booked.time)} · ${m.guests.length} guests`,
       )
     case 'calendar':
       return calendar()
@@ -1157,7 +1163,6 @@ async function boot() {
   let [kind, i, c] = location.hash.slice(1).split('/')
   if (!catalog.length) catalog = await fetch('/places').then((r) => r.json())
   if (kind === 'meal' || kind === 'join') return openMeal(i, c)
-  if (kind === 'demo') return action('demo')
   home()
 }
 window.addEventListener('hashchange', () => run(boot))
@@ -1176,12 +1181,6 @@ function bilt(checkout = false) {
       checkout,
     }),
   )
-  const history = list
-    .slice(0, 2)
-    .flatMap((p, i) => [1, 2].map((j) => ({ merchantName: p.name, id: i * 3 + j, amount: 40 })))
-  const offers = list[0] ? [{ merchantName: list[0].name }] : []
-  const order = rank(list, history, offers, [list[0]?.id])
-  const sample = m.demo && candidates.length > 1 && !checkout
   draw(
     bar(checkout ? 'receipt' : m.open.length ? 'review' : 'table', '<b>Bilt dining</b>', null) +
       '<div class=pad><h1>' +
@@ -1196,21 +1195,6 @@ function bilt(checkout = false) {
         : 'Group fit comes first. Use past dining to rank equal matches, then check eligible offers to break a tie.') +
       '</p>' +
       sp +
-      (sample
-        ? '<div class=soft>Example only · Sample spending and offer</div>' +
-          order
-            .map((p) =>
-              place(
-                find(p.id),
-                'detail:' + p.id,
-                p.visits + ' past charges' + (p.eligible ? ' · Example offer' : ''),
-              ),
-            )
-            .join('') +
-          '<p class=copy>Both places work for six. With equal history, the example offer puts ' +
-          e(order[0].name) +
-          ' first.</p>'
-        : '') +
       '<h2>Private host companion</h2><p class=copy>Open Mealtime on the host laptop with the companion running. Only the host connects. Guests never need Bilt.</p>' +
       sp +
       (desktop

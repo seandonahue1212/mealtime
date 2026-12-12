@@ -4,7 +4,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   />
-  <title>Mealtime · Dinner for six</title>
+  <title>Mealtime · Group meal planning</title>
   <style>
     @font-face {
       font-family: DM;
@@ -174,13 +174,13 @@
       <div>
         <a href="pdf/Mealtime.pdf">Sponsor brief</a
         ><a href="Mealtime-pitch.pdf">PDF slides</a
-        ><a id="live" href="https://mealtime-supper.netlify.app/#demo"
-          >Try the app</a
+        ><a id="live" href="https://mealtime-supper.netlify.app/"
+          >Plan a meal</a
         >
       </div>
     </nav>
     <header>
-      <h1>Dinner for six</h1>
+      <h1>Group meal planning</h1>
       <div>
         <button id="deck" aria-pressed="true">Slides</button
         ><button id="film" aria-pressed="false">Watch demo · 3 min</button>
@@ -208,8 +208,8 @@
       </div>
     </footer>
     <small
-      >Sample table times and member offers. The host books directly with the
-      restaurant. Bilt Checkout runs in staging.</small
+      >The walkthrough uses example seating times. The host books directly with
+      the restaurant. Bilt Checkout runs in staging.</small
     >
   </main>
   <script>
@@ -217,13 +217,13 @@
       v = document.querySelector("video"),
       names = [
         "mealtime",
-        "Saturday dinner starts with five",
-        "A sixth diner changes the price",
-        "Only Sam gets the time request",
-        "Bilt can help Mia break a tie",
-        "Six family-style menus come to $570",
-        "One plan reaches the whole table",
-        "Try dinner for six",
+        "Start with an invitation",
+        "Give everyone a say",
+        "Find a time that works",
+        "Choose between good options",
+        "Check the menu together",
+        "Keep one plan up to date",
+        "Plan your next meal",
       ];
     let page = 1;
     function draw(n) {

@@ -20,7 +20,6 @@ async function request(action, x = {}) {
 }
 const m = await request('create', {
   name: 'Host',
-  demo: true,
   area: 'Tribeca',
   date: '2026-12-19',
   time: 1170,

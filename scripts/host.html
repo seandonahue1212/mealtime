@@ -285,7 +285,7 @@
     if (data.checkout || returned) {
       $('title').textContent = 'Bilt Checkout'
       $('scope').lastChild.textContent = 'Staging'
-      const validCart = Number.isInteger(data.count) && data.count >= 6 && data.count <= 32
+      const validCart = Number.isInteger(data.count) && data.count >= 1 && data.count <= 32
       if (validCart) {
         const bill = node(panel, 'div', '')
         bill.className = 'bill'

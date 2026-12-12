@@ -39,7 +39,7 @@ async function check(engine, reducedMotion) {
   const face = (el) =>
     el.evaluate((e) => {
       const s = getComputedStyle(e, '::before')
-      return [s.boxShadow, s.transform, s.filter]
+      return [s.boxShadow, s.transform, s.filter, s.backgroundColor, s.backgroundImage]
     })
   try {
     await p.goto(base)
@@ -50,6 +50,14 @@ async function check(engine, reducedMotion) {
     const x = box.x + box.width / 2,
       y = box.y + box.height / 2
     const start = await face(plan)
+    assert.equal(start[3], 'rgb(191, 35, 59)')
+    assert.equal(start[4], 'none')
+    assert.doesNotMatch(start[0], /inset/)
+    const day = await p.locator('.day.on').evaluate(el => {
+      const s = getComputedStyle(el)
+      return [s.backgroundColor, s.backgroundImage]
+    })
+    assert.deepEqual(day, start.slice(3))
     await shot('idle')
     await p.mouse.move(x, y)
     await p.mouse.down()

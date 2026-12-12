@@ -6,7 +6,7 @@ Six references cover invitations, travel and dining. The other 23 were winners o
 
 ## Button feedback
 
-[Apple’s button guidance](https://developer.apple.com/design/human-interface-guidelines/buttons) calls for a visible press state and generally recommends a 44-point target. A thin edge and soft shadow give primary actions depth. Contact changes contrast immediately. Only the face and label compress, leaving the tap area in place. The [haptic guidelines](https://developer.apple.com/design/human-interface-guidelines/playing-haptics) informed the choice of a light impact for primary navigation, a tick for selections and distinct feedback on confirmed actions.
+[Apple’s button guidance](https://developer.apple.com/design/human-interface-guidelines/buttons) calls for a visible press state and generally recommends a 44-point target. Primary buttons use a solid cherry red (#BF233B) and a faint neutral shadow. Secondary buttons use a matte gray. Contact changes contrast immediately. Only the face and label compress, leaving the tap area in place. The [haptic guidelines](https://developer.apple.com/design/human-interface-guidelines/playing-haptics) informed the choice of a light impact for primary navigation, a tick for selections and distinct feedback on confirmed actions.
 
 The old scale animation could finish after a quick tap had already changed the screen. Following [web.dev’s responsiveness guidance](https://web.dev/articles/optimize-inp/), the new code shows contact before network work. A slow save changes the button label after 240 ms. That delay and the 55 ms press and 175 ms release are design choices for Mealtime.
 

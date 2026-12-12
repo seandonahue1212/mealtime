@@ -119,7 +119,7 @@ export function create(x, key) {
     date: clean(x.date, 10),
     invite: !!x.invite,
     suggest: !!x.suggest,
-    style: x.style === 'photo' ? 'photo' : 'card',
+    style: 'card',
     members: {},
     places: [],
     messages: [],
@@ -301,7 +301,6 @@ export function mutate(m, key, x) {
       case 'settings':
         m.invite = !!x.invite
         m.suggest = !!x.suggest
-        m.style = x.style === 'photo' ? 'photo' : 'card'
         if (!m.invite) for (const [k, v] of Object.entries(m.invites)) if (v.byGuest) delete m.invites[k]
         return
       case 'edit':

@@ -67,7 +67,7 @@ const scenes = [
   ],
   [
     'See you at 7:45.',
-    'Everyone gets the same address and time, ready to share or add to a calendar. Try a dinner for six.',
+    'Everyone gets the same address and time, ready to share or add to a calendar.',
   ],
 ]
 const html = `<!doctype html><style>body{margin:0;background:#f7f4ef;font:34px Arial;color:#221f21}aside{position:absolute;left:120px;top:104px;color:#be223a;font:bold italic 60px Georgia;letter-spacing:-3px}article{position:absolute;left:120px;top:50%;transform:translateY(-50%);width:920px}h1{font:96px/1.02 Baskerville,Georgia;letter-spacing:-4px;margin:0 0 48px}p{line-height:1.4;font-size:41px;color:#524c49;margin:0;max-width:860px}footer{position:absolute;left:125px;bottom:98px;color:#be223a;font-size:29px}iframe{position:absolute;border:0;left:1190px;top:45px;width:390px;height:844px;border-radius:36px;box-shadow:0 10px 34px #44220e16,0 0 0 1px #44220e0e;transform:scale(1.17);transform-origin:0 0;background:white}#tap{position:absolute;pointer-events:none;opacity:0;background:#c5263c33;border:4px solid #ca203c;width:60px;height:60px;margin:-34px;border-radius:100%}#progress{background:#c5263c;position:absolute;left:0;bottom:0;height:9px;transition:width .5s}</style><aside>mealtime</aside><article><h1></h1><p></p></article><footer>mealtime-supper.netlify.app</footer><iframe src="/"></iframe><div id=tap></div><div id=progress></div>`
@@ -178,8 +178,7 @@ const html = `<!doctype html><style>body{margin:0;background:#f7f4ef;font:34px A
       await f.locator('[name=' + k + ']').check()
       await wait(1350)
     }
-    await tap('home')
-    await tap('demo')
+    await page.frames().find((frame) => frame.parentFrame() === page.mainFrame()).goto(origin + '/#demo')
     await el('swap').waitFor()
     await cue(3)
     await wait(5300)

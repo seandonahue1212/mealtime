@@ -40,7 +40,7 @@ I built Mealtime solo so one friend can join without making five other people pl
 
 ## Live demonstration
 
-1. In Mealtime tap **Try a dinner for six**. There are five people at 7:30. Show the table and the three options.
+1. Open the [rehearsal link](https://mealtime-supper.netlify.app/#demo). There are five people at 7:30. Show the table and the three options.
 2. Open **Guest view → Count me in → Join dinner**. Keep Sam’s sample times. Tap **Yes, 7:45 works**, then **Host view**. For a two-device demonstration, use the other screen for the host.
 3. Open **Map** for the comparison. Choose **Gran Morsi → Check with String**. Point out the published policy and source. A failed check shows the saved policy.
 4. Return to the table and choose **Review table for 6 → Bilt dining options**. The public rehearsal uses an example offer. Return to review, tap **Review group menu** and show the $570 estimate.

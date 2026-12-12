@@ -155,3 +155,12 @@ test('only a host can remove a place and the last place must stay', () => {
   assert.throws(() => act(h, 'remove', { pid: 'gran' }))
   assert.equal(m.places.length, 1)
 })
+test('new invitations use gingham and changing guest permissions preserves existing artwork', () => {
+  const { m, act } = setup({ demo: false, style: 'photo' })
+  assert.equal(m.style, 'card')
+  act(h, 'settings', { style: 'photo', invite: false, suggest: true })
+  assert.equal(m.style, 'card')
+  m.style = 'photo'
+  act(h, 'settings', { invite: true, suggest: false })
+  assert.equal(m.style, 'photo')
+})

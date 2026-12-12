@@ -254,7 +254,20 @@ input[type='checkbox']:checked:before {
   font-size: 13px;
 }
 .place .name {
+  font-size: 19px;
   line-height: 1.22;
+}
+.invite-places {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.35px;
+  text-wrap: balance;
+  margin-bottom: 8px;
+}
+.invite-places.single {
+  font: 30px/1.1 var(--s);
+  letter-spacing: -0.8px;
 }
 .week {
   margin: 18px 0;

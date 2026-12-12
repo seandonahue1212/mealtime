@@ -10,7 +10,7 @@ Mealtime is a mobile group dinner planner. The host picks a time, neighborhood a
 
 ## What works
 
-- Start a meal with one or more restaurants. Choose gingham or postcard invitations. Add a custom venue and booking link anywhere.
+- Start a meal with one or more restaurants. Share a gingham invitation. Add a custom venue and booking link anywhere.
 - Share by link, QR or the iOS share sheet. Enable guest invitations and restaurant suggestions independently. With invitations restricted, the host admits each new guest.
 - Reply with a private time range, budget and preferences, suggest places, vote and chat. The illustrated shortlist links out to Maps for directions. Dietary notes are private reminders. Confirm any restrictions with the venue.
 - Enter seating times checked directly with the restaurant. Mealtime matches those times against replies and known mandatory pricing. Checks last 15 minutes for the same party size and date. If one flexible guest is within 30 minutes, only that guest can accept the change. A refusal skips that time.

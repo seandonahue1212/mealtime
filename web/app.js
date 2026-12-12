@@ -266,7 +266,7 @@ function homePage() {
  <div class=between style="margin-top:17px"><b class=sec>${when(day, { month: 'long', year: 'numeric' })}</b><div class=row>${ball('day:' + nextDay(-7, day), 'ChevronLeft', 'Previous week')}${ball('day:' + nextDay(7, day), 'ChevronRight', 'Next week')}</div></div>
  <div class=week>${week}</div><hr>
  ${list.length ? `<h2>${when(day, { weekday: 'long', month: 'short', day: 'numeric' })}</h2>${rows(thisDay) || '<p class=sm>No meals planned for this day.</p>'}${others.length ? '<h2>Other meals</h2>' + rows(others) : ''}` : `<div class=mid style="padding:3vh 0 20px"><img src="house.svg" width="85%" style="max-width:315px" alt="Mealtime trattoria"><h1 style="font-size:33px;letter-spacing:-1.2px">Who’s coming to dinner?</h1><p class=copy>Pick a time and a few places.<br>Let your friends fill the table.</p></div>`}</div>
- ${foot(b('new', ic('Plus') + 'Plan a meal', 'btn pill') + b('demo', 'Try a dinner for six', 'link').replace('class="link"', 'class="link" style="margin:6px auto 0"'))}`)
+ ${foot(b('new', ic('Plus') + 'Plan a meal', 'btn pill'))}`)
 }
 function createPage(edit = false) {
   const d = draft
@@ -286,8 +286,7 @@ function createPage(edit = false) {
            .join('')}</div>`
        }</div>
  ${input('name', 'Your name', d.name, 'text', 'required maxlength=22 placeholder="First name"')}</div>
- <h2 class=s style="margin:20px 0 6px;letter-spacing:0">Guests can</h2>${toggle('invite', 'Invite more friends', d.invite)}${toggle('suggest', 'Suggest restaurants', d.suggest)}
- <div class=between style="margin:13px 0"><span>Invitation style</span><select aria-label="Invitation style" name=style style="width:auto"><option value=card>Gingham</option><option value=photo ${d.style === 'photo' ? 'selected' : ''}>Postcard</option></select></div>`
+ <h2 class=s style="margin:20px 0 6px;letter-spacing:0">Guests can</h2>${toggle('invite', 'Invite more friends', d.invite)}${toggle('suggest', 'Suggest restaurants', d.suggest)}`
      : '</div><p class=sm>Changing the plan clears old table checks.</p>'
  }
  </form></div>${foot(b('saveplan', edit ? 'Update plan' : 'Create invitation'))}`)
@@ -305,7 +304,7 @@ function invitation() {
   const d = when(m.date, { month: 'long', day: 'numeric' }) + ' at ' + fmt(m.time)
   const img = m.places[0]?.img || 12
   draw(`${bar('home', word, null, '', 'X')}${m.style === 'card' ? `<div class=gingham><div class=paper><i style="font-size:21px">${e(m.organizer)} invites you to</i><h1>${e(m.title)}</h1><img width="80%" src=cheers.svg alt=""><div class=sp></div><b>${d}</b><div style="margin-top:7px">${e(m.area)}</div></div></div>` : `<div class=mid><h1>${e(m.title)}</h1><div class=sm>${e(m.organizer)} invited you</div><div style="position:relative;width:90%;margin:auto;aspect-ratio:1.08"><div class=pol><img src=p${img}.jpg alt="">Dinner</div><div class=pol><img src=p14.jpg alt="">${when(m.date, { weekday: 'long' })}!</div><span style="position:absolute;top:62%;left:42%;color:var(--r);font-size:64px;transform:rotate(-12deg)">♥</span></div><b style="font-size:19px">${d}</b><p>${e(m.area)}</p></div>`}
- <div class="pad mid"><div class=ctr style="margin:22px 0 14px">${faces()}<span>${m.guests.length} going</span></div><p class=sm>${m.places.map((v) => e(v.name)).join(' · ')}</p>${!m.invite ? '<p class=sm>Host approval required to join.</p>' : ''}</div>
+ <div class="pad mid"><div class=ctr style="margin:22px 0 14px">${faces()}<span>${m.guests.length} going</span></div><p class="invite-places${m.places.length === 1 ? ' single' : ''}">${m.places.map((v) => e(v.name)).join(' · ')}</p></div>
  ${foot(b('in', 'Count me in', 'btn pill') + `<div class=between style="padding:12px 12px 0">${b('flex', 'Suggest a time', 'link')}${b('decline', 'Can’t make it', 'link')}</div>`)}`)
 }
 function rsvp() {
@@ -412,7 +411,7 @@ function settings() {
  <div class=pad>${m.requests.map((v) => `<div class="between pop"><b>${e(v.name)}</b>${b('permit:' + v.id, 'Admit', 'link')}${b('deny:' + v.id, 'Decline', 'link')}</div>`).join('')}
  ${place(m.places[0], 'editplan', when(m.date) + ' · ' + fmt(m.time), ic('PencilLine', 18))}
  <h2>Guests can</h2><form id=options>${toggle('invite', 'Invite more friends', m.invite)}${toggle('suggest', 'Suggest restaurants', m.suggest)}
- <p class=sm>When invitations are restricted, you approve new diners. Existing guests stay.</p><h2>Invitation</h2><select name=style aria-label="Invitation style"><option value=card>Gingham</option><option value=photo ${m.style === 'photo' ? 'selected' : ''}>Postcard</option></select></form><h2>Guest list</h2>
+ <p class=sm>When invitations are restricted, you approve new diners. Existing guests stay.</p></form><h2>Guest list</h2>
  ${m.guests.map((v) => `<div class="row line">${ava(v)}${e(v.name)}</div>`).join('')}</div>${foot(b('settingsSave', 'Save settings'))}`)
 }
 function options() {
@@ -707,7 +706,6 @@ async function action(cmd) {
         date: day >= today() ? day : today(),
         time: 1170,
         places: [],
-        style: 'card',
       }
       draft.title = when(draft.date, { weekday: 'long' }) + ' supper'
       return go('create')

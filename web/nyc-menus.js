@@ -1,4 +1,4 @@
-// Price-free selections use the brand's public menu. Never infer branch pricing.
+// Never infer branch pricing from a shared menu.
 // A numerical key is a DOHMH permit, so branch-specific prices cannot migrate.
 const menus = new Map()
 const key = (name) =>
@@ -291,6 +291,151 @@ register(['Carvel', 'Carvel Ice Cream'], 'www.carvel.com/menu', {
 register(['Kung Fu Tea'], 'www.kungfutea.com/menu', {
   'Milk tea': ['Kung Fu milk tea', 'Taro milk tea', 'Oolong milk tea'],
   Slush: ['Mango', 'Matcha'],
+})
+
+// Explore selections from the linked restaurant menus, by permit.
+// Macao Trading Co.
+register(['40908961'], 'www.macaonyc.com/menus/', {
+  "Small plates": ["Mushroom & truffle croquettes", "Crispy Calamari", "Char Siu BBQ Baby Back Ribs", "Charred Octopus"],
+  "Large plates": ["Pan Seared Duck Breast", "Grilled Skirt Steak", "Porterhouse for two", "Macanese Steamed Fish"],
+})
+// Hamburger America
+register(['50143115'], 'www.hamburgeramerica.com/menus/', {
+  "Sandwiches": ["Tuna Salad", "Egg Salad", "Peanut Butter & Jelly", "Grilled Cheese"],
+  "Sides": ["Shoestring Fries", "Cole Slaw"],
+})
+// Or'esh
+register(['50179748'], 'www.oresh.com/menus/', {
+  "Starters": ["Crispy Potato Pastel & Golden Ossetra Caviar", "Golden Halloumi Kadayif", "Hudson Valley Chicken Liver Cigar", "Charcoal-Grilled Veal Sweetbread"],
+  "From the Market": ["Charred Greens", "Little gem salad", "Charcoal-Grilled Ratatouille"],
+})
+// Floradora
+register(['50190974'], 'www.floradoranyc.com/menu/', {
+  "Pasta": ["Paccheri", "Linguini Nero", "5-Cheese Tortellini", "Lobster Arrabbiata"],
+  "Mains": ["Chicken Paillard", "Veal Milanese", "Grilled Sea Bream", "Steak Frites Au Poivre"],
+})
+// American Bar
+register(['50059464'], 'www.americanbarnyc.com/menus/', {
+  "Starters": ["Hamachi Crudo", "Spinach Artichoke Dip", "Whipped Ricotta", "Coconut Shrimp"],
+  "Mains": ["Grilled Salmon", "Miso Black Cod", "Chicken Paillard", "Filet Mignon 8oz"],
+})
+// Denino's
+register(['50094566'], 'www.deninosgreenwichvillage.com/menus/', {
+  "Antipasti": ["Burrata", "Mussels", "Eggplant Tower", "Arancini"],
+  "Pasta": ["Ravioli", "Shrimp Casty", "Rigatoni Alla Norma", "Cacio E' Pepe"],
+  "Pizza (16\")": ["1951 Original", "Vodka", "Margherita", "Special"],
+})
+// Burgerhead
+register(['50149948'], 'www.burgerhead.com/menus/', {
+  "Burgers": ["Charburger", "Double Charburger", "Impossible Charburger", "Fried Chicken Sandwich"],
+  "Chardogs": ["Chardog", "Chili Cheese Chardog", "Cheese Chardog"],
+})
+// Hanoi House
+register(['50056552'], 'www.hanoihousenyc.com/menu-hanoi-house/', {
+  "Appetizers": ["Papaya & Pig Ear Salad - Goi Du Du", "Poached Shrimp Salad - Goi Tom", "Summer Rolls - Goi Cuon", "Crispy Spring Rolls - Nem Ran"],
+  "Pho": ["House Special - Dac Biet", "Chicken - Pho Ga", "Vegetarian - Pho Chay"],
+  "Entrees": ["Grilled Pork Noodles - Bun Cha Ha Noi", "Shaking Beef - Bo Luc Lac", "Braised Beef Banh Mi"],
+})
+// John's of 12th Street
+register(['50064456'], 'www.johnsof12thstreet.com/menus/', {
+  "Cold Appetizers": ["Avocado Bruschetta", "Roasted Peppers & Anchovies", "Mozzarella, Basil & Tomatoes", "Roasted Peppers & Mozzarella"],
+  "Hot Appetizers": ["Stuffed Mushrooms", "Fried Calamari", "Baked Clams Arreganata", "Grilled Portobello Mushroom"],
+})
+// Capitaine
+register(['50187570'], 'www.capitainenyc.com/menu/', {
+  "Petites": ["Sourdough Bread", "Capitaine Salad", "Crab Cake", "Uni & Celery Root"],
+  "Grandes": ["Burger & Fries", "Lobster Roll", "Steak Frites", "Tilefish"],
+})
+// Don Angie
+register(['50069883'], 'www.donangie.com/menus/', {
+  "Appetizers": ["Amberjack Crudo", "Tonnato Vitello", "Chrysanthemum Salad", "Pineapple & Coppa"],
+  "Pasta": ["Buffalo Milk Caramelle", "Stracchino Gnocchi", "Sorpresine & Smoked Mussels", "Sourdough Pasta Cacciatore"],
+  "Mains": ["Orata alla Griglia", "Chicken Scarpariello", "Veal \"da Pepi\"", "Shell Steak al Limone"],
+})
+// L'Artusi
+register(['41378319'], 'www.lartusi.com/menu/', {
+  "Antipasti": ["Roasted beets", "Stracciatella crostone", "Kale salad", "Roasted Mushrooms"],
+  "Pasta": ["Tagliatelle", "Bucatini", "Spaghetti", "Garganelli"],
+})
+// San Sabino
+register(['50146754'], 'www.sansabinonyc.com/menus/', {
+  "Apps": ["Cheesy Frittelle", "East Coast Oysters", "Crab & Mortadella Dip", "Spicy Tuna"],
+  "Pasta": ["Pasta Alle Vongole", "Lobster Triangoli", "Manicottini Della Casa", "Ricotta Gnudi"],
+  "Mains": ["Swordfish Melt", "Neapolitan Lobster Roll", "Grilled Trout Piccata", "Belmont Chicken Savoy"],
+})
+// Bar Tizio
+register(['50167169'], 'www.bartizio.com/menus/', {
+  "Food Menu": ["Heather's Baguette", "Olives", "Macadamia Nuts", "Arancini", "Meatballs", "Di Mare Fritt", "Wing-ettes"],
+})
+// Cafe Charmant
+register(['50190026'], 'www.cafecharmantnyc.com/menus/', {
+  "Starters": ["Leeks and Stracciatella", "Crispy Shrimp Polynesian", "Smoked Eggplant", "Moules gratin"],
+  "Entrées": ["Iberico milanese", "Chicken Paillard", "Whole branzino", "Crispy fish sandwich"],
+})
+// Cafe Cluny
+register(['41204508'], 'www.cafecluny.com/menus/', {
+  "Appetizers": ["French Onion Soup", "Chicken Dumplings Buffalo Style", "Salmon Tartare", "Jumbo Shrimp Cocktail"],
+  "Salads": ["Mixed Green Salad", "Country Frisée Salad", "Baby Kale Caesar Salad", "Vegetarian Niçoise Salad"],
+})
+// The Donut Pub
+register(['40365525'], 'www.donutpub.com/west-village-menus/', {
+  "Donuts": ["Vegan Donuts", "Gluten free donuts", "Donut Bites", "Donut Cake", "Letter Donuts", "Custom Donuts"],
+})
+// Bathtub Gin
+register(['41618158'], 'www.bathtubginnyc.com/menu-nyc/', {
+  "Food": ["Oysters", "Endive mushroom cups", "Bathtub burrata", "Swiss chard & feta pies", "Sausage rolls", "Chicken sliders", "Short rib burger"],
+})
+// Los Mariscos
+register(['50055122'], 'www.losmariscos1.com/menu/', {
+  "Tacos": ["Fish Taco", "Shrimp Taco", "Enchilado Taco"],
+  "Ceviche": ["Fish Ceviche", "Shrimp Ceviche", "Especial Ceviche"],
+})
+// Portale
+register(['50098972'], 'www.portalerestaurant.com/menus/', {
+  "Small bites": ["Marcona almonds", "Castelvetrano olives", "Cocktail di gamberetti", "Patate fritti", "Cacio e pepe fritti", "Croquettes", "Calamari"],
+})
+// La Devozione
+register(['50117118'], 'www.ladevozionenyc.com/menus/', {
+  "Starters": ["Insalata d’autunno", "Polpette al sugo", "Frittata napoletana", "Lollipop Di Macaroni"],
+  "Seasonal Pasta": ["Orecchiette con salsiccia e broccoli rapa", "Orzo alla milanese e osso buco", "Mezze maniche al ragù di cinghiale e crema di zucca", "Pappardelle ai funghi porcini"],
+})
+// Markette
+register(['50169946'], 'www.marketterestaurant.com/menus/', {
+  "Appetizers": ["Bibb Salad", "Salt Cod Fritters", "Tuna Crudo"],
+  "Mains": ["Fried Okra Curry", "Pan-Seared Dorade", "Peri Peri Chicken", "Lamb & Rice"],
+})
+// Delmonico's
+register(['50137565'], 'www.theoriginaldelmonicos.com/menus/', {
+  "Appetizers & salads": ["Kumamoto Oysters", "Chilled Jumbo Prawns", "Yellowtail Crudo", "Maine Crab Cake"],
+  "Entrees": ["Caviar Pasta", "Risotto", "Faroe Island Salmon", "Chicken a la Keene"],
+})
+// Mad Dog & Beans
+register(['41307738'], 'www.maddogandbeans.com/financial-district-menu/', {
+  "Aperitivos": ["Chips & Salsa", "Salsa Sampler & Chips", "Nachos", "Queso Dip & Chips"],
+  "Tacos": ["De Pollo", "De Carne", "De Camarón", "Al Pastor (Pork)"],
+})
+// The Fulton
+register(['50090712'], 'www.thefulton.nyc/menus/', {
+  "Appetizers": ["Burrata", "The Fulton Caesar Salad*", "Beet Greek Salad", "Kale Salad"],
+  "Mains": ["Celeriac Francese", "Roasted Scottish Cod", "Roasted Faroe Island Salmon", "Roasted Tuscan Branzino"],
+})
+// Temple Court
+register(['50053729'], 'www.templecourtnyc.com/menus-temple-court-mdr/', {
+  "First Course": ["Ossetra Caviar", "Market Lettuces", "Braised Leeks", "Citrus Cured Snapper Crudo"],
+  "Entrées": ["Tomato Tarte Tatin", "Black Cod", "Swordfish", "Roasted Chicken"],
+})
+// Blue Park Kitchen
+register(['50080834'], 'www.blueparkkitchen.com/menu/', {
+  "Seasonal & Signature": ["Roasted Chicken Breast & Za'atar Cauliflower (GF)", "Turkey Meatballs & Lemon Ricotta", "Organic Soft Boiled Egg & Spicy Alfy Oil (GF)", "Salmon & Charred Broccoli", "Turkey Meatballs & Apple Miso Vinaigrette", "Braised Beef and Maple Roasted Carrots", "Baked Falafel & White Bean Hummus (GF)"],
+})
+// La Marchande
+register(['50120168'], 'www.lamarchandenyc.com/menus/', {
+  "Appetizers": ["Baby Beet Salad (v)", "Yellowfin Tuna Tartare*", "Heirloom Potato & Garleek Soup", "Beef Tartare*"],
+  "Pasta": ["French Onion Dumplings (v)", "Jonah Crab Tagliatelle", "Gnocchi Parisienne (v)", "Spicy Pork Rigatoni"],
+})
+// Good Thanks
+register(['50128843'], 'www.goodthanksnyc.com/williamsburg-menus/', {
+  "Brunch": ["Banana Bread", "Eggs and Labne", "Chickpea Curry Scramble", "Two Eggs on Toast", "Whitefish Toast"],
 })
 
 export function nycMenu(place) {

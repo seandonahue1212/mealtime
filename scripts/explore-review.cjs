@@ -137,11 +137,14 @@ async function run() {
     assert.equal(await rows.count(), localCount)
     assert.ok((await districts()).every(label => label === 'Chinatown'))
     await scrollNext()
+    // The scroll appends another batch beyond the lazy-image threshold.
+    // Check the cards we scrolled to, whose indices stay stable.
+    const end = await rows.count()
     await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
     await noFooter()
-    await page.waitForFunction(() =>
-      Array.from(document.querySelectorAll('main .venue-row img')).slice(-3)
-        .every(img => img.complete && img.naturalWidth > 0),
+    await page.waitForFunction(n =>
+      Array.from(document.querySelectorAll('main .venue-row img')).slice(n - 3, n)
+        .every(img => img.complete && img.naturalWidth > 0), end,
     )
     await shot('last')
     const labels = await districts()

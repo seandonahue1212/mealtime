@@ -235,19 +235,17 @@ test('a provider outage only allows direct fetches to the configured public site
   assert.deepEqual(requests, [api, sources.get('rosemary').url, api])
 })
 
-test('speculative reads leave capacity for direct taps, including an overlapping tap', async () => {
-  let calls = 0
-  const service = menuService(async () => {
-    calls++
+test('full neighborhoods and search pages load without throttling or duplicating a tap', async () => {
+  const calls = []
+  const service = menuService(async p => {
+    calls.push(p.id)
     return { sections: savedMenu('gran').sections, updatedAt: Date.now() }
   })
-  for (let i=0; i<4; i++) await service({id:'preview'+i}, true)
-  const p = {id:'actual'}
-  const [preview, tap] = await Promise.all([service(p,true),service(p)])
-  assert.deepEqual(preview, {deferred:true})
-  assert.ok(tap.sections.length)
-  assert.deepEqual(await service(p,true), tap)
-  assert.equal(calls,5)
+  const listings = Array.from({length: 40 + 40 + 25}, (_, i) => ({id: 'nyc-' + (70000000 + i), name:'Cafe'}))
+  const results = await Promise.all([...listings.map(p => service(p)), service(listings.at(-1))])
+  assert.ok(results.every(menu => menu.sections.length))
+  assert.deepEqual(calls, listings.map(p => p.id))
+  assert.deepEqual(results.at(-1), results.at(-2))
 })
 
 test('a failed search can recover on a later visit without repeated requests on every tap', async () => {

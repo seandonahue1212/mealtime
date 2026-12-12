@@ -19,10 +19,9 @@ async function readText(response, limit = 2500000) {
 
 const hour = 3600000
 let resumeAt = 0, browserResumeAt = 0
-// Keep background menu refreshes from consuming the Browser request allowance.
-// Per-process limits supplement provider quotas and reset on a cold start.
+// Reservation policy verification has its own daily allowance.
 const usage = new Map()
-function takeRequest(browser) {
+function takePolicyRequest(browser) {
   const day = Math.floor(Date.now() / (24 * hour))
   const previous = usage.get(browser)
   const count = previous?.day === day ? previous.count : 0
@@ -53,7 +52,7 @@ async function request(endpoint, body, signal, policy = false) {
   const key = process.env.STRING_API_KEY?.trim()
   const browser = endpoint === 'content'
   if (Date.now() < (browser ? browserResumeAt : resumeAt)) throw Error('Paused')
-  if (key) takeRequest(browser)
+  if (key && policy) takePolicyRequest(browser)
   const api = browser ? 'https://browser.usestring.ai/v1/' : 'https://request.usestring.ai/v1/'
   const response = await fetch(api + endpoint, {
     method: 'POST',
@@ -322,7 +321,8 @@ async function customMenu(p, signal) {
     const menu = await page(linked, signal).catch(() => '')
     return { sections: readMenu(menu, p.id), source: linked }
   }
-  const reviewed = branchMenus.get(p.id)
+  const saved = nycMenu(p)
+  const reviewed = branchMenus.get(p.id) || (saved && !saved.shared && saved.source)
   const site = reviewed || venuePage(p.book)
   let source
   if (site) {
@@ -435,11 +435,7 @@ export const stringPausedUntil = () => resumeAt
 export const seedRefresh = seedTime + 7 * 24 * hour
 export function menuService(load = fetchMenu, now = Date.now, store) {
   const cache = new Map()
-  let remaining = 12,
-    previews = 0,
-    reset = 0
-
-  async function refresh(p, key, entry, preview) {
+  async function refresh(p, key, entry) {
     if (store && !entry.checked) {
       const saved = await store.read(key).catch(() => null)
       if (
@@ -455,18 +451,6 @@ export function menuService(load = fetchMenu, now = Date.now, store) {
     }
     const time = now()
     if (entry.until > time || (time < resumeAt && !sources.get(p.id)?.featured)) return entry.menu
-    if (time >= reset) {
-      remaining = 12
-      previews = 0
-      reset = time + 60000
-    }
-    if (!sources.has(p.id)) {
-      // The budget is shared by all visitors. Always leave room for actual taps.
-      if (preview && (previews >= 4 || remaining <= 4)) return { deferred: true }
-      if (remaining <= 0) return entry.menu
-      if (preview) previews++
-      remaining--
-    }
     const menu = completeMenu(p.id, await load(p, entry.menu).catch(() => entry.menu))
     const available = menu.sections.length || menu.source
     const changed = available && menu.updatedAt > (entry.menu.updatedAt || 0)
@@ -476,7 +460,7 @@ export function menuService(load = fetchMenu, now = Date.now, store) {
     return entry.menu
   }
 
-  return async function menuFor(p, preview = false) {
+  return async function menuFor(p) {
     const featured = featuredKey(p)
     if (featured) p = { id: featured }
     const key = cacheKey(p)
@@ -498,13 +482,10 @@ export function menuService(load = fetchMenu, now = Date.now, store) {
     }
     if (entry.until > now()) return entry.menu
     if (!entry.pending) {
-      entry.pending = refresh(p, key, entry, preview).finally(() => {
+      entry.pending = refresh(p, key, entry).finally(() => {
         delete entry.pending
       })
     }
-    const menu = await entry.pending
-    // A second diner may have tapped while a speculative cache read was pending.
-    if (!preview && menu.deferred) return menuFor(p)
-    return menu
+    return entry.pending
   }
 }

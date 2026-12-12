@@ -1,5 +1,5 @@
 // Warm the same persistent cache used by the local server. One public branch
-// at a time, honouring String's pause and the server's per-minute budget.
+// at a time, honouring String's pause.
 import rows from '../web/nyc.json' with { type: 'json' }
 import { nycPlace } from '../web/nyc.js'
 import { menuService, stringPausedUntil } from '../netlify/server/string.mjs'

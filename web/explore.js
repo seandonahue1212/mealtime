@@ -232,7 +232,14 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
       s.list.insertAdjacentHTML('beforeend', items.map((p, j) => markup(p, start + j, s)).join(''))
       for (let i = before; i < s.list.childElementCount; i++) previews.observe(s.list.children[i])
     }
+    if (start) previews.add(items)
+    else preload(s)
     watchNext(s)
+  }
+  function preload(s) {
+    // Unnamed locations render only eight cards at a time. Give them the
+    // same initial menu coverage as a full neighborhood.
+    previews.add([...s.shown, ...s.remaining.slice(0, Math.max(0, 40 - s.shown.length))])
   }
   function watchNext(s) {
     if (s.remaining.length) watch.observe(s.status)
@@ -288,7 +295,7 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
       s.status.textContent = 'Finding your neighborhood…'
       return
     }
-    previews = watchVenues(s.shown)
+    previews = watchVenues(s.shown, s.list)
 
     watch = new IntersectionObserver(
       (entries) => {
@@ -300,6 +307,7 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     else {
       s.list.innerHTML = s.shown.map((p, i) => (hasPhoto(p) ? markup(p, i, s) : '')).join('')
       for (const row of s.list.children) previews.observe(row)
+      preload(s)
       watchNext(s)
     }
     if (s.scroll)

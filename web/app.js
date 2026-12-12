@@ -210,6 +210,7 @@ const pages = installPageSwipes(app, () => loading, page => {
   activeMap = page.map
   screen = page.screen
   queueMicrotask(syncAgenda)
+  queueMicrotask(() => pageState.previews?.pump())
   if (screen === 'explore') queueMicrotask(explore.resume)
   if (screen === 'home' || screen === 'joinLink') leaveMeal()
   pageState = page.state
@@ -283,10 +284,14 @@ function saveMeal(added = false) {
   meals = list.slice(-60)
 }
 async function api(action, params = {}) {
+  const preview = action === 'venueMenu' && params.preview === true
   const r = await fetch('/api', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: account?.username, mid, code, ...params, action }),
+    body: JSON.stringify(preview
+      ? { action, pid: params.pid, preview }
+      : { username: account?.username, mid, code, ...params, action }),
+    ...(preview && { priority: 'low' }),
     signal: AbortSignal.timeout(action.startsWith('bilt') ? 65000 : 24000),
   })
   const v = await r.json()
@@ -385,6 +390,7 @@ setInterval(refresh, 14000)
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
     refresh()
+    pageState?.previews?.pump()
     if (websocket?.readyState > 1) connect()
   }
 })
@@ -543,8 +549,8 @@ function loadMenu({key, params}, preview = false) {
   if (pendingMenus.has(key)) return pendingMenus.get(key)
   const previous = menus.get(key)
   const read = api('venueMenu', {...params, preview}).then(menu => {
-    if (menu.deferred) return menu
-    if (menu.sections?.length || (!previous?.sections.length && (!previous?.source || menu.source))) {
+    if (!Array.isArray(menu?.sections)) return null
+    if (menu.sections.length || (!previous?.sections.length && (!previous?.source || menu.source))) {
       menus.set(key, menu)
       refreshAt.set(key, Date.now() + (menu.updatedAt ? 12 * 3600000 : menu.source ? 1800000 : 60000))
     }
@@ -553,51 +559,54 @@ function loadMenu({key, params}, preview = false) {
   pendingMenus.set(key, read)
   return read
 }
-// Only prefetch public listings. Never submit a partially typed query to String.
-const previewStarts = []
-function previewMenu(p) {
-  const request = p && menuRequest(p)
-  const now = Date.now()
-  if (!request || refreshAt.get(request.key) > now || pendingMenus.has(request.key)) return
-  while (previewStarts[0] <= now - 60000) previewStarts.shift()
-  if (previewStarts.length >= 6 || navigator.connection?.saveData) return
-  previewStarts.push(now)
-  return loadMenu(request, true)
-}
-function watchVenues(places) {
-  const queue = new Map()
-  let running = 0
+// Each page owns its queue. A covered page resumes on back navigation, and
+// taps share pending reads but never wait behind the background queue.
+function menuPreviews(target, page = pageState) {
+  let queue = new Map(), running = 0
   function pump() {
-    while (running < 2 && queue.size) {
-      const [row, place] = queue.entries().next().value
-      queue.delete(row)
-      if (!app.contains(row)) continue
-      const read = previewMenu(place)
-      if (!read) continue
+    if (document.hidden || !app.contains(target) || navigator.connection?.saveData) return
+    while (running < 4 && queue.size) {
+      const [key, request] = queue.entries().next().value
+      queue.delete(key)
+      if (refreshAt.get(key) > Date.now() || pendingMenus.has(key)) continue
       running++
-      read.finally(() => {
+      loadMenu(request, true).finally(() => {
         running--
         pump()
       })
     }
   }
+  function add(places, first = false) {
+    // Seed every local selection before starting any network work.
+    const next = first ? new Map() : queue
+    for (const place of places) {
+      const request = menuRequest(place)
+      if (request) next.set(request.key, request)
+    }
+    if (first) queue = new Map([...next, ...queue])
+    pump()
+  }
+  page.previews = { add, pump, clear: () => queue.clear() }
+  return page.previews
+}
+function watchVenues(places, list) {
+  const previews = menuPreviews(list)
   const observer = new IntersectionObserver(entries => {
+    const visible = []
     for (const { target: row, isIntersecting } of entries) {
-      if (!isIntersecting || !app.contains(row)) {
-        queue.delete(row)
-        continue
-      }
+      if (!isIntersecting || !app.contains(row)) continue
       const p = places[Number(row.dataset.a.split(':')[1])]
       if (p.rule && !recentPolicy(p.id)) void loadPolicy(p.id)
-      queue.set(row, p)
+      visible.push(p)
     }
-    pump()
+    if (visible.length) previews.add(visible, true)
   }, { rootMargin: '0px 0px 760px' })
   return {
+    add: previews.add,
     observe: row => observer.observe(row),
     disconnect() {
       observer.disconnect()
-      queue.clear()
+      previews.clear()
     },
   }
 }
@@ -626,9 +635,7 @@ async function fillMenu(p) {
     }, 400)
   }
   if (fresh) return
-  let menu = await loadMenu(request)
-  // A tap that joins a throttled background preview gets a foreground attempt.
-  if (menu?.deferred && app.contains(panel)) menu = await loadMenu(request)
+  const menu = await loadMenu(request)
   clearTimeout(hint)
   if (!panel.isConnected) return
   if (access) {
@@ -907,7 +914,7 @@ function areaPicker() {
 }
 let cityBack = 'explore', cityView, restaurantQuery = ''
 const cityResults = new WeakMap()
-function cityRows(target, places, selected = false) {
+function cityRows(target, places, selected = false, onBatch) {
   cityResults.set(target, places)
   let shown = 0
   target.innerHTML = ''
@@ -918,6 +925,7 @@ function cityRows(target, places, selected = false) {
       b('branch:' + (shown+i), ic('MapPin',18) + '<span class=short><strong>' + e(p.name) +
         '</strong><span class=sm>' + e(p.kind + ' · ' + p.address) + '</span></span>' +
         ic('ChevronRight',17),'branch')).join(''))
+    onBatch?.(batch, shown === 0)
     shown += batch.length
     if (shown < places.length) {
       const button = document.createElement('button')
@@ -949,10 +957,11 @@ function cityMapPage() {
 }
 function restaurantSearch(plan) {
   const input = $('#restaurant-query'), target = $('#restaurant-results')
-  let timer, preview
+  const page = pageState
+  let timer, preview, generation = 0
   async function search() {
-    restaurantQuery = input.value
-    if (!restaurantQuery.trim()) {
+    const query = input.value, id = generation
+    if (!query.trim()) {
       input.value = ''
       target.replaceChildren()
       return
@@ -960,25 +969,23 @@ function restaurantSearch(plan) {
     target.innerHTML = '<p class="sm city-status">Finding restaurants…</p>'
     try {
       const places = await directory(catalog)
-      if (!input.isConnected || !input.value.trim()) return
-      const results = searchCity(places, input.value, plan.zone).filter(p => !plan.places.some(v => v.id === p.id))
-      cityRows(target, results)
-      // Start the most likely menu once a specific search has settled.
-      const first = results[0], query = input.value.trim().toLowerCase()
-      if (first && query.length >= 4 && (results.length === 1 ||
-          (first.name.toLowerCase() === query && results[1].name.toLowerCase() !== query))) {
-        clearTimeout(preview)
-        preview = setTimeout(() => {
-          if (app.contains(input) && cityResults.get(target) === results) previewMenu(first)
-        }, 280)
-      }
+      if (!input.isConnected || generation !== id) return
+      const results = searchCity(places, query, plan.zone).filter(p => !plan.places.some(v => v.id === p.id))
+      const previews = menuPreviews(target, page)
+      cityRows(target, results, false, (batch, first) => {
+        // Search stays local. Only send public result IDs once typing settles.
+        if (first) preview = setTimeout(() => previews.add(batch), 280)
+        else previews.add(batch)
+      })
     } catch {
-      if (input.isConnected) target.textContent = 'Directory unavailable. Clear your search to add a place manually.'
+      if (input.isConnected && generation === id) target.textContent = 'Directory unavailable. Clear your search to add a place manually.'
     }
   }
   input.oninput = () => {
     clearTimeout(timer)
     clearTimeout(preview)
+    generation++
+    page.previews?.clear()
     restaurantQuery = input.value
     target.replaceChildren()
     timer = setTimeout(() => { if (input.isConnected) search() }, 130)

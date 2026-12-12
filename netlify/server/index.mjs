@@ -258,14 +258,15 @@ async function venueMenu(x, req) {
   if (known) return menuFor(known)
   if (sources.get(x.pid)?.featured) return menuFor({id: x.pid})
   const branch = directoryVenue(x.pid)
-  if (branch || x.mapRef) {
+  if (branch) return menuFor(branch)
+  if (x.mapRef) {
     const key = 'mapMenu:' + (req.headers['x-nf-client-connection-ip'] || req.socket.remoteAddress)
     const count = rate.get(key) || 0
     check(count < 20)
     rate.set(key, count + 1)
-    const place = branch || await mapVenue(x.mapRef)
+    const place = await mapVenue(x.mapRef)
     check(place)
-    return menuFor(place, x.preview === true)
+    return menuFor(place)
   }
   const auth = session(req.headers.cookie)
   check(auth && typeof x.mid === 'string' && /^[a-f0-9]{40}$/.test(x.mid))

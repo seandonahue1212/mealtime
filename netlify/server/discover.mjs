@@ -120,7 +120,7 @@ export async function discovery(req, res, url, rate) {
       return {places:[],streets:[]}
     })
     res.setHeader('Cache-Control', 'public,max-age=1800,stale-while-revalidate=3600')
-    return res.end(JSON.stringify({...result,branches}))
+    return res.end(JSON.stringify({streets: result.streets, places: [], branches}))
   } catch {
     res.writeHead(503)
     return res.end('[]')

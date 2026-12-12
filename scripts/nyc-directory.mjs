@@ -2,6 +2,9 @@
 // one record per permit. Refresh manually so builds never depend on Socrata.
 import { readFile, writeFile } from 'node:fs/promises'
 import { isDiningVenue } from '../web/venue-filter.js'
+// Preserve approved links only for unchanged branches.
+import approved from '../web/nyc.json' with { type: 'json' }
+import { retainReservations } from '../web/venue-filter.js'
 const url = new URL('https://data.cityofnewyork.us/resource/43nn-pn8j.json')
 url.searchParams.set(
   '$select',
@@ -56,7 +59,7 @@ for (const r of rows.sort((a, b) => a.camis.localeCompare(b.camis))) {
   ]
   directory.set(r.camis, entry)
 }
-const data = [...directory.values()]
+const data = retainReservations([...directory.values()], approved)
 // Match only a full address in the same borough or postal code. Never use
 // a neighborhood centroid for an individual establishment.
 const boroughs = ['', 'Manhattan', 'Bronx', 'Brooklyn', 'Queens', 'Staten Island']

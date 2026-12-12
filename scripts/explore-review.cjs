@@ -66,7 +66,9 @@ async function run() {
     await ready()
     await page.locator('.feed-location', { hasText: 'SoHo' }).waitFor()
     const mapWidth = (await at('cityMap').boundingBox()).width
-    assert.ok(await rows.count() >= 35)
+    const { exploreCatalog: activeCatalog } = await import('../web/explore.js')
+    const active = activeCatalog((await import('../netlify/server/meal.mjs')).venues)
+    assert.equal(await rows.count(), active.filter(p => p.area === 'SoHo').length)
     console.log('First picks', await page.locator('.venue-copy strong').allTextContents())
     await shot('feed')
     assert.equal(await page.locator('[data-screen=explore] .word').count(), 1)
@@ -134,7 +136,7 @@ async function run() {
     const available = exploreCatalog(venues).filter(p =>
       photo(p) !== broken && (p.area === 'Chinatown' || distance(areas[3], p) < 3.2))
     const localCount = available.filter(p => p.area === 'Chinatown').length
-    assert.ok(localCount >= 35)
+    assert.ok(localCount > 0)
     assert.equal(await rows.count(), localCount)
     assert.ok((await districts()).every(label => label === 'Chinatown'))
     await scrollNext()
@@ -172,7 +174,7 @@ async function run() {
     await page.fill('#area-search input', 'Boston')
     await page.locator('#area-search button[type=submit]').click()
     await page.locator('.area-results button').first().click()
-    await page.getByText('No photos nearby yet. Try another neighborhood.').waitFor()
+    await page.getByText('No reservable restaurants with photos nearby. Try another neighborhood.').waitFor()
     assert.equal(await page.locator('.venue-row').count(), 0)
     await page.getByRole('button', { name: 'Choose area' }).waitFor()
     await noFooter(2)

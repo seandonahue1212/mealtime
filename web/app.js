@@ -1,3 +1,4 @@
+import { reservation, matchingPlaces, filterControl, bindFilter, bookingFilter } from './reservations.js'
 import { neighborhood } from './districts.js'
 import { menuGuide, pricedItems } from './menu-guide.js'
 import { allergens } from './allergens.js'
@@ -242,6 +243,11 @@ const pages = installPageSwipes(app, () => loading, page => {
   queueMicrotask(() => pageState.previews?.pump())
   if (screen === 'explore') queueMicrotask(explore.resume)
   if (screen === 'home' || screen === 'joinLink') leaveMeal()
+  // A swipe may reveal a list rendered before a provider change.
+  queueMicrotask(() => {
+    const filter = app.querySelector('.booking-filter')
+    if (filter && filter.value !== bookingFilter()) render()
+  })
   pageState = page.state
   ;({ previewPlace, previewBack, pageBack, selected, pickedTime, focused, lastReview } = pageState)
 })
@@ -556,7 +562,7 @@ function suggestions(){
   const ranked = profile && dining.date === date && dining.cuisine === account.cuisine
     ? dining.order.map(id => catalog.find(p => p.id === id)).filter(Boolean)
     : recommend(catalog, profile, date, Date.now(), account?.cuisine)
-  displayedPicks = ranked.filter(hasPhoto)
+  displayedPicks = matchingPlaces(ranked).filter(hasPhoto)
   return displayedPicks
 }
 let previewPlace, previewBack
@@ -778,7 +784,7 @@ function showPick(){
   ${benefit(p,day>=today()?day:today())}
   ${termsPanel}${menuPanel}
   ${linkout('https://maps.apple.com/?q='+encodeURIComponent(p.coordinates||p.name+' '+p.address),'Directions')}
-  ${linkout(dest(p),p.book?'Restaurant booking page':'Find reservation options')}
+  ${linkout(dest(p),reservation(p) || p.book?'Restaurant booking page':'Find reservation options')}
   </div>${foot(action)}`)
   fillMenu(p)
   fillTerms(p)
@@ -917,7 +923,7 @@ function homePage() {
 const showCatalog = (area) => /\b(tribeca|new york|nyc|manhattan)\b/i.test(area)
 function createPage(edit = false) {
   const d = draft
-  const quick = nearby(catalog, d.zone).slice(0, 3)
+  const quick = nearby(matchingPlaces(catalog), d.zone).slice(0, 3)
   draw(`${bar(edit ? 'settings' : pageBack, `<strong>${edit ? 'Edit meal' : 'New meal'}</strong>`, null, null, 'X')}
   <form id=plan class=pad>
   <div class=plan-hero><img src=house.svg alt=""><label class=title-field><input name=title aria-label="Meal title" required maxlength=40 value="${e(d.title)}" style="--length:${Math.max(1, d.title.length)}">${ic('PencilLine', 17)}</label></div>
@@ -1008,27 +1014,35 @@ function cityRows(target, places, selected = false, onBatch) {
 function cityMapPage() {
   draw(bar(cityBack,'<strong>NYC restaurants</strong>',null) + mapCanvas +
     '<div class="city-panel pad"><div class=between><h2>In this area</h2>' +
-    '<button type=button class=link hidden>Show area</button></div><div class=city-list></div></div>')
+    filterControl() + '<button type=button class=link hidden>Show area</button></div><div class=city-list></div></div>')
+  const filter = $('.city-panel .booking-filter')
   const title = $('.city-panel h2'), reset = $('.city-panel button'), list = $('.city-list')
   let visible = []
   function update(places, selected = false) {
     if (!selected) visible = places
     title.textContent = selected ? 'At this pin' : places.length.toLocaleString() + (places.length === 1 ? ' place' : ' places') + ' in view'
     reset.hidden = !selected
+    filter.hidden = selected
     cityRows(list, places, selected)
   }
+  bindFilter(app, () => {
+    delete cityView.focus
+    cityMapPage()
+  })
   reset.onclick = () => update(visible)
   activeMap = mountCityMap(app, catalog, cityView, update)
 }
 const districts = new WeakMap()
 function browsePage() {
   draw(bar('explore','<b>Find restaurants</b>',null) + `<div class=pad>
+    <div class="booking-row">${filterControl()}</div>
     <input id=restaurant-query type=search aria-label="Restaurant or address" placeholder="Restaurant or address">
     <div class=stack>${input('kind','Cuisine','','search') + input('district','Neighborhood or borough','','search') +
       input('limit','Max listed item price ($)','','number','min=1 max=100000')}</div>
     <p class=sm>Price uses available branch menus only. An item price may not cover a full meal.</p>
     <div id=restaurant-results aria-live=polite></div></div>`)
   restaurantSearch({ places: [], zone: explore.center() })
+  bindFilter(app, () => $('#restaurant-query').oninput())
 }
 function restaurantSearch(plan) {
   const input = $('#restaurant-query'), target = $('#restaurant-results')
@@ -1038,14 +1052,14 @@ function restaurantSearch(plan) {
   async function search() {
     const query = input.value, id = generation
     const [kind, area, max] = filters.map(el => el.value.trim().toLowerCase())
-    if (!query.trim() && !kind && !area && !max) {
+    if (!query.trim() && !kind && !area && !max && !filters.length) {
       input.value = ''
       target.replaceChildren()
       return
     }
     target.innerHTML = '<p class="sm city-status">Finding restaurants…</p>'
     try {
-      const places = await directory(catalog)
+      const places = matchingPlaces(await directory(catalog))
       if (!input.isConnected || generation !== id) return
       const candidates = query.trim() ? searchCity(places, query, plan.zone) : places
       const matches = !filters.length ? candidates : candidates.filter(p => {
@@ -1065,6 +1079,12 @@ function restaurantSearch(plan) {
         if (first) preview = setTimeout(() => previews.add(batch), 280)
         else previews.add(batch)
       })
+      if (filters.length && results.length) {
+        const count = document.createElement('p')
+        count.className = 'sm'
+        count.textContent = results.length.toLocaleString() + (results.length === 1 ? ' restaurant' : ' restaurants')
+        target.prepend(count)
+      }
       if (!results.length && filters.length) target.textContent = 'No matching listings. Try fewer filters.'
       if (!results.length && matches.length) target.textContent = 'Already on the shortlist.'
     } catch {
@@ -1085,21 +1105,27 @@ function restaurantSearch(plan) {
   if (!filters.length) {
     input.value = restaurantQuery
     if (restaurantQuery) search()
-  }
+  } else search()
 }
 function addPage() {
   const plan = returnTo === 'create' ? draft : m
   if (returnTo !== 'create' && !plan.host && !plan.suggest) return go('table')
-  const choices = (plan.zone || showCatalog(plan.area) ? nearby(catalog, plan.zone) : []).filter(
+  const choices = (plan.zone || showCatalog(plan.area) ? nearby(matchingPlaces(catalog), plan.zone) : []).filter(
     (p) => !plan.places.some((v) => v.id === p.id),
   )
   draw(`${bar(returnTo, '<strong>Add a place</strong>', null)}<div class=pad><h1>Where to eat?</h1><p class=copy>${e(areaLabel(plan))}</p>
  <div class="row restaurant-search">${ic('Search',19)}
  <input id=restaurant-query aria-label="Search NYC restaurants" placeholder="Search NYC restaurants" type=search maxlength=100 autocomplete=off>
  ${b('cityMap',ic('Map',17)+'Map','link city-link','aria-label="NYC restaurant map"')}</div>
+ <div class="booking-row">${filterControl()}</div>
  <div id=restaurant-results aria-live=polite></div><div class=manual-places>
  ${choices.map((p) => place(p, 'addid:' + p.id, plan.zone ? distance(plan.zone, p).toFixed(2) + ' mi · ' + p.address : p.address, ic('Plus', 20, red))).join('')}
  <h2>${choices.length ? 'Somewhere else' : 'Add a restaurant'}</h2><form id=custom class=stack>${input('name', 'Restaurant name', '', 'text', 'required maxlength=60')}${input('address', 'Address or area', '', 'text', 'maxlength=100')}${input('kind', 'Cuisine', '', 'text', 'placeholder="Optional"')}${input('book', 'Menu or booking link', '', 'url', 'placeholder="https://"')}</form></div></div>${foot(b('custom', 'Add restaurant'))}`)
+  bindFilter(app, () => {
+    const custom = Object.fromEntries(new FormData($('#custom')))
+    addPage()
+    for (const [name, value] of Object.entries(custom)) $('#custom').elements[name].value = value
+  })
   restaurantSearch(plan)
 }
 const red = '#c5263c'
@@ -1399,7 +1425,7 @@ function detail() {
 }
 function dest(p) {
   return (
-    p.book ||
+    reservation(p) || p.book ||
     'https://www.google.com/search?q=' +
       encodeURIComponent(p.name + ' ' + (p.address || m.area) + ' reservations')
   )
@@ -1427,7 +1453,7 @@ function review() {
  ${sp}<div class=soft>${route?.payment ? 'This seating may require a card or deposit. Review the cancellation terms and complete payment only with ' + e(route.platform || 'the restaurant') + '. Return after the booking is confirmed.' : redirect ? 'Bilt found this seating. Finish on ' + e(route.platform) + ' and return after confirmation.' : live ? 'Bilt found this table. Check the latest terms before confirming a real reservation.' : 'Recheck the table and terms, then reserve directly. Mark it booked only after receiving confirmation.'}</div>${sp}
  <p class=sm>Recheck by ${new Date(p.checked + (p.source === 'Bilt' ? 5 : 15) * 60000).toLocaleTimeString()}. No seat is held.</p>
  ${notePanel('manual')}${mealChecks(p)}${termsPanel}${menuPanel}
- ${handoff ? linkout(handoff, 'Open ' + e(route.platform)) : linkout(dest(p), p.book?.startsWith('https://www.opentable.com/') ? 'Book on OpenTable' : p.book ? 'Book at restaurant' : 'Find restaurant booking page')}
+ ${handoff ? linkout(handoff, 'Open ' + e(route.platform)) : linkout(dest(p), reservation(p) ? 'Restaurant booking page' : p.book ? 'Book at restaurant' : 'Find restaurant booking page')}
  ${p.id === 'gran' ? b('receipt', ic('ReceiptText', 17) + 'Review group menu', 'link') : ''}
  ${b('bilt', 'Bilt dining options', 'link')}</div>
  ${foot((live ? b('previewBooking', 'Review reservation with Bilt') : handoff ? linkout(handoff, 'Open ' + e(route.platform)) : redirect ? b('previewBooking','Review ' + e(route.platform) + ' link') : '') + b('confirm', 'I have a confirmed booking', live || redirect ? 'link' : 'btn'))}`)

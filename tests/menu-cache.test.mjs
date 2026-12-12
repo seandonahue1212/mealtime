@@ -135,7 +135,7 @@ test('menu HTML respects item boundaries and skips unrelated scripts and package
     htmlMenu('<h3 class="menu_section_title">Breakfast</h3>' + row, 'pastis')[0].items[0].name,
     'Eggs',
   )
-  const base = sources.get('russ').url
+  const base = 'https://www.russanddaughterscafe.com/'
   assert.equal(foodPdf('<a href="/s/menu.pdf">Food Menu</a>', 'russ', base), base + 's/menu.pdf')
   assert.equal(
     foodPdf('<a href="https://other.example/s/menu.pdf">Food Menu</a>', 'russ', base),

@@ -1,3 +1,4 @@
+import { bookingLinks } from './booking-links.js'
 // Times are serving styles used for ranking, never a claim that a place is open.
 export const areas = [
   ['Tribeca', 40.717, -74.007],
@@ -19,7 +20,7 @@ const service = {
   nobu: 'ld',
   tamarind: 'ld',
 }
-export const featured = [
+const original = [
   [
     'french',
     'Frenchette',
@@ -418,13 +419,14 @@ export const featured = [
   book: 'https://' + site + '/',
   img: 13,
 }))
+export const featured = original.filter(p => bookingLinks.has(p.photo))
 // A featured venue gets a different ID when it becomes a meal suggestion.
 export function featuredKey(p) {
   return featured.find((v) => v.name === p.name && v.address === p.address)?.photo
 }
 export function localCatalog(catalog) {
   return [
-    ...catalog.map((p) => ({
+    ...catalog.filter(p => bookingLinks.has(p.id)).map((p) => ({
       ...p,
       area: p.id === 'nobu' ? 'Financial District' : 'Tribeca',
       periods: service[p.id],

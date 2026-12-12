@@ -1,3 +1,4 @@
+import { matchingPlaces } from './reservations.js'
 import { streetStyle, installSymbols } from './map-style.js'
 import { directory } from './nyc.js'
 
@@ -28,7 +29,7 @@ export function mountCityMap(root, catalog, view, list) {
   async function start() {
     const [venues] = await Promise.all([directory(catalog), import('./maplibre-gl.js')])
     if (disposed) return
-    const places = venues.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon))
+    const places = matchingPlaces(venues).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon))
     const gl = window.maplibregl
     const style = streetStyle()
     style.layers = style.layers.filter((l) => l.id !== 'restaurants')
@@ -109,6 +110,7 @@ export function mountCityMap(root, catalog, view, list) {
       attributionControl: false,
       fadeDuration: 0,
     })
+    if (view.focus && !matchingPlaces([view.focus]).length) delete view.focus
     if (view.focus) {
       const pin = new gl.Marker({ color: '#bf233b' }).setLngLat(centerOf(view.focus)).addTo(map)
       pin.getElement().setAttribute('aria-label', view.focus.name)

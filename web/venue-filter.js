@@ -42,3 +42,15 @@ export function isDiningVenue(name) {
     !/\bcafeteria\b/.test(label) || /^(?:cafeteria|la cafeteria|cafeteria maestro)$/.test(label)
   )
 }
+
+// Permit records alone cannot establish bookability. Never transfer a link
+// when the business name, street address, borough or ZIP changes.
+export function retainReservations(rows, approved) {
+  const prior = new Map(approved.map(row => [row[0], row]))
+  return rows.flatMap(row => {
+    const old = prior.get(row[0])
+    if (!old?.[8]?.startsWith('https://') || !old.slice(1, 5).every((v, i) => v === row[i + 1])) return []
+    if (/\b(?:bakery|bakeries|bake shop|patisserie|desserts|ice cream|donuts?|doughnuts?|bagels?)\b/i.test(row[1] + ' ' + row[5])) return []
+    return [[...row.slice(0, 8), old[8]]]
+  })
+}

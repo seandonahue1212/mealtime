@@ -37,3 +37,7 @@ Area maps use [MapLibre GL JS](https://maplibre.org/) under its BSD license, [Op
 - [String Web Access](https://docs.usestring.ai/fetch/response-formats) was used to locate venue photography. [Photo sources](scripts/venue-photos.mjs) lists each restaurant website and the corresponding image URL. Photos belong to their respective photographers and venues. Check reuse rights before commercial distribution.
 
 - Additional [Explore photo sources](scripts/explore-sources.json) pair each NYC permit with its restaurant website and the image used for the optimized preview. Website links were identified in part through [The Infatuation’s New York guides](https://www.theinfatuation.com/new-york). Photo rights remain with their owners.
+
+## Reservation links
+
+December 12, 2026. Branches were matched to the [MaxWorth Resy directory](https://maxworth.app/map/resy/new-york-ny/) and its other NYC location pages by address and name, to [OpenTable network listings](https://www.opentable.com/sitemap.xml) by unique name and borough or neighborhood, and to booking links in [The Infatuation’s New York guides](https://www.theinfatuation.com/new-york) by name and location. Additional links come from restaurant websites and [It's a Date, NYC Restaurant Reservation Release Dataset](https://itsadate.nyc/data/nyc-restaurant-reservation-rules), schema 1.0, December 6, 2026. Each location has one primary booking route. Some restaurants accept reservations only for certain services or group sizes.

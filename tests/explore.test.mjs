@@ -53,7 +53,7 @@ test('private visit and benefit caps also apply to the opening feed', () => {
 })
 test('photo sources cover the marked venues and shared places omit map and ranking data', () => {
   const photos = all.filter((p) => p.photo)
-  assert.deepEqual(photos.map((p) => p.photo).sort(), Object.keys(sources).sort())
+  for (const p of photos) assert.ok(sources[p.photo], p.name)
   for (const p of photos) assert.equal(photo(p), 'venue-' + p.photo + '.webp')
   const pub = publicPlace({
     name: 'Café',
@@ -94,7 +94,7 @@ test('Neighborhood boundaries distinguish Chinatown from Tribeca on a shared dis
     .map(([, name, , , , , lat, lon]) => ({ name, lat, lon }))
   assert.ok(branches.some(p => neighborhood(p) === 'Tribeca'))
   const local = branches.filter(p => neighborhood(p) === 'Chinatown')
-  assert.ok(local.length > 30)
+  assert.ok(local.some(p => /Dim Sum/i.test(p.name)))
   assert.ok(!local.some(p => /Gran Morsi|Tamarind Tribeca/i.test(p.name)))
 })
 
@@ -119,7 +119,7 @@ test('Explore never substitutes distant restaurants or generic photos for empty 
   assert.deepEqual(feedOrder([...all, missing], boston, undefined, 12, null, day, ''), [])
 })
 
-test('every picker area starts with 35+ distinct local venues before nearby results', async () => {
+test('every picker area starts with distinct reservable local venues before nearby results', async () => {
   const { exploreCatalog } = await import('../web/explore.js')
   const { directoryVenue } = await import('../netlify/server/nyc.mjs')
   const { readFile } = await import('node:fs/promises')
@@ -145,7 +145,7 @@ test('every picker area starts with 35+ distinct local venues before nearby resu
   }
   for (const area of areas) {
     const local = catalog.filter(p => p.area === area.label)
-    assert.ok(local.length >= 35, area.label)
+    assert.ok(local.length > 0 && local.every(p => p.photo && hasPhoto(p)), area.label)
     assert.equal(new Set(local.map(p => p.name.toLowerCase())).size, local.length)
     for (const hour of [8, 12, 18, 23]) {
       const feed = feedOrder(catalog, area, area.label, hour, null, day, 'Italian')

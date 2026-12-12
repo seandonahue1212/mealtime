@@ -1,11 +1,12 @@
 import { localCatalog } from './neighborhoods.js'
 import { distance } from './area.js'
 
-export function nycPlace([permit, name, street, borough, zip, kind, lat, lon]) {
+export function nycPlace([permit, name, street, borough, zip, kind, lat, lon, reservation]) {
   return {
     id: 'nyc-' + permit,
     name,
     kind,
+    reservation,
     lat,
     lon,
     img: 13,
@@ -51,6 +52,7 @@ export function cityPlaces(rows, catalog) {
   }
   const places = [...reviewed]
   for (const row of rows) {
+    if (!row[8]?.startsWith('https://')) continue
     const p = nycPlace(row)
     const key = nameKey(p)
     const branches = byName.get(key) || []
@@ -63,7 +65,7 @@ export function cityPlaces(rows, catalog) {
 }
 let pending
 export function directory(catalog) {
-  return (pending ??= fetch('/nyc.json?v=2')
+  return (pending ??= fetch('/nyc.json?v=3')
     .then(async (response) => {
       if (!response.ok) throw Error('Directory unavailable')
       return cityPlaces(await response.json(), catalog)

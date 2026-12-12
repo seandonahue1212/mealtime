@@ -16,7 +16,7 @@ body {
   }
 }
 .explore-head h1 {
-  margin: clamp(7px, 1.8dvh, 19px) 0 12px;
+  margin: clamp(7px, 1.8dvh, 19px) 0 0;
   font: 750 clamp(25px, 7.2vw, 32px)/1.1 var(--n);
   letter-spacing: -0.052em;
 }
@@ -170,3 +170,22 @@ body {
     transition: opacity 0.14s;
   }
 }
+
+.booking-row { margin-bottom: 6px }
+select.booking-filter {
+  width: auto;
+  max-width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 18px 0 0;
+  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 16 16'%3E%3Cpath d='M3 6l5 5 5-5' fill='none' stroke='%23bf233b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right center;
+  appearance: none;
+  border: none;
+  border-radius: 4px;
+  color: var(--r);
+  font: 700 15px var(--n);
+  cursor: pointer;
+  field-sizing: content;
+}
+.city-panel .booking-filter { max-width: 48%; text-align: right; text-overflow: ellipsis }
+.booking-filter:focus-visible { outline: 2px solid var(--r); outline-offset: 2px }

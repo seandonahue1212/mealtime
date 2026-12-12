@@ -1,3 +1,4 @@
+import { bookingFilter, matchingPlaces, filterControl, bindFilter } from './reservations.js'
 import listings from './explore-list.js'
 import { nycPlace } from './nyc.js'
 import { neighborhood } from './districts.js'
@@ -249,7 +250,9 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     if (s.remaining.length) watch.observe(s.status)
     else if (!s.list.querySelector('.venue-row')) {
       s.list.replaceChildren()
-      s.status.innerHTML = '<p>No photos nearby yet. Try another neighborhood.</p>' + b('around','Choose area','link')
+      s.status.innerHTML = (bookingFilter()
+        ? '<p>No matching restaurants nearby. Try another booking option or neighborhood.</p>'
+        : '<p>No reservable restaurants with photos nearby. Try another neighborhood.</p>') + b('around','Choose area','link')
     }
   }
   function show(catalog, profile, day, cuisine, area) {
@@ -261,14 +264,14 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
       a.lat === center.lat && a.lon === center.lon)?.label || neighborhood(center)
     const hour = hourAt(center, new Date())
     const slot = period(hour)
-    const key = JSON.stringify([profile?.at, day, cuisine, center.label, center.lat, center.lon, slot[0], locating])
+    const key = JSON.stringify([profile?.at, day, cuisine, center.label, center.lat, center.lon, slot[0], locating, bookingFilter()])
     if (!state || state.key !== key) {
       state = {
         key,
         center,
         district,
         profile,
-        remaining: feedOrder(exploreCatalog(catalog), center, district, hour, profile, day, cuisine),
+        remaining: feedOrder(matchingPlaces(exploreCatalog(catalog)), center, district, hour, profile, day, cuisine),
         shown: [],
         scroll: 0,
       }
@@ -278,7 +281,6 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     const heading = locating ? 'Choose area' : slot[1] + ' ' + label
     draw(
       '<header class="pad explore-head"><div class="between masthead"><span class=word>mealtime</span><div class=row>' +
-        b('browse', ic('Search', 23), 'ball', 'aria-label="Search restaurants"') +
         b('home', ic('CalendarDays', 23), 'ball', 'aria-label="My meals"') +
         accountButton() +
         '</div></div>' +
@@ -289,13 +291,16 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
           'feed-location',
           'aria-label="Change area' + (locating ? '' : ', ' + e(label)) + '"',
         ) +
-        '</h1>' + b('cityMap',ic('Map',18)+'Map','link city-link','aria-label="NYC restaurant map"') + '</div></header>' +
+        '</h1>' + b('cityMap',ic('Map',18)+'Map','link city-link','aria-label="NYC restaurant map"') + '</div>' +
+        '<div class="between booking-row">' + filterControl() +
+        b('browse', ic('Search', 18) + 'Search', 'link city-link', 'aria-label="Search restaurants"') + '</div></header>' +
         '<div class="pad feed-list"></div><div class="feed-status sm" role=status></div>' +
         '<div class="explore-dock pad">' +
         b('joinLink', ic('Link', 18) + 'Join a table', 'btn pill ghost') +
         b('new', ic('Plus', 19) + 'Create a table', 'btn pill') +
         '</div>',
     )
+    bindFilter(app, () => go('explore'))
     s.list = app.querySelector('.feed-list')
     s.status = app.querySelector('.feed-status')
     if (locating) {
@@ -354,7 +359,7 @@ export function publicPlace(p) {
     address,
     book,
     img,
-    id,
+    id: id || (p.photo ? 'featured-' + p.photo : undefined),
     ...(coordinates ? { address: address + ' (' + coordinates + ')' } : {}),
   }
 }

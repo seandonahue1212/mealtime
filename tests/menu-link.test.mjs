@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { menuService } from '../netlify/server/string.mjs'
-import { directoryVenue } from '../netlify/server/nyc.mjs'
 import { findMenuUrl } from '../web/menu-link.js'
 
-const branch = directoryVenue('nyc-50111191')
+// A saved plan can still contain a branch that left discovery.
+const branch = {id:'nyc-50111191',name:'Bluestone Lane',address:'109 West Broadway, Manhattan, NY 10013'}
 const tribeca = 'https://bluestonelane.com/cafes/tribeca-cafe-109-w-broadway/'
 const custom = { ...branch, id: 'suggestion' }
 

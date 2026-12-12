@@ -123,19 +123,9 @@ const plate = `<svg class="plate" width="44" height="44" viewBox="0 0 44 44" ari
   </g>
 </svg>`
 function accountButton() {
-  if (!account)
-    return b('profile', plate + '<span>Sign in / Sign up</span>', 'plate-button account-entry')
-  return `<button type="button" class="plate-button" popovertarget="profile-menu-${screen}" aria-label="Profile menu">
-      ${plate}${ic('ChevronDown', 16)}
-    </button>
-    <div class="profile-menu" id="profile-menu-${screen}" popover aria-label="Profile settings" role="group">
-      <strong>${e(account.name)}</strong>
-      ${b('profile', ic('PencilLine', 18) + 'Edit profile', 'row')}
-      ${b('profile:defaultArea', ic('CalendarClock', 18) + 'Hosting defaults', 'row')}
-      ${b('profile:budget', ic('Utensils', 18) + 'Dining preferences', 'row')}
-      ${biltState.member && (connected() || isHostComputer()) ? b('connection', ic('CalendarDays', 18) + (connected() ? 'Bilt connection' : 'Connect Bilt'), 'row') : ''}
-      ${b('signout', 'Sign out', 'row red')}
-    </div>`
+  if (account) return b('profile', plate, 'plate-button', 'aria-label="My profile"')
+  return b('profile', plate + '<span>Sign in<span class="signup-label"> / Sign up</span></span>',
+    'plate-button account-entry', 'aria-label="Sign in / Sign up"')
 }
 const bar = (
   back = 'table',
@@ -192,7 +182,7 @@ const watchAgenda = agendaWatch(onAgenda, async () => {
   if (data.account?.username !== account.username) return location.reload()
   if (JSON.stringify(data.meals) === JSON.stringify(before)) return
   meals = data.meals
-  if (screen === 'home' && !$('.meal-item.revealed') && !$(':popover-open')) homePage()
+  if (screen === 'home' && !$('.meal-item.revealed') && !$('.plate-button.opening')) homePage()
   else updateAlert()
 })
 function updateAlert() {
@@ -481,7 +471,7 @@ async function refreshDining() {
       if (['explore','home','allPicks','pick','connection'].includes(screen)) render()
     }, Math.max(0, state.until - Date.now()))
     // Never replace a form or interrupt a diner already scrolling through results.
-    if (['explore','home','allPicks'].includes(screen) && !scrollY && !document.querySelector(':popover-open')) render()
+    if (['explore','home','allPicks'].includes(screen) && !scrollY && !$('.plate-button.opening')) render()
   } catch {
     // Keep the regular cuisine and neighborhood recommendations available.
   }
@@ -772,7 +762,7 @@ function availabilityPage(result = lastAvailability) {
 }
 let tableQuery, lastAvailability
 function connectionPage() {
-  draw(`${bar(pageBack,'<strong>Bilt connection</strong>',null)}<div class=pad>
+  draw(`${bar(pages.previous() === 'profile' ? 'profile' : pageBack,'<strong>Bilt connection</strong>',null)}<div class=pad>
     ${memberControls()}
     ${connected() && biltState.tables ? b('availability','Find a table with Bilt','btn pill') : ''}
   </div>`)
@@ -1065,6 +1055,7 @@ function profilePage() {
         <p class=sm>Only you see these. Edit them for any meal.</p>
         <button type=submit data-a=profileSave class="btn pill"><span class=btn-label>Save profile</span></button>
       </form>
+      ${biltState.member && (connected() || isHostComputer()) ? b('connection', ic('CalendarDays', 18) + (connected() ? 'Bilt connection' : 'Connect Bilt'), 'link mid-link') : ''}
     </div>`)
 }
 
@@ -1718,9 +1709,7 @@ async function action(cmd) {
     case 'authenticate':
       return authenticate()
     case 'profile':
-      push('profile')
-      if (i) $('#profileForm').elements.namedItem(i).focus()
-      return
+      return push('profile')
     case 'profileSave': {
       const { display, budget, cuisine, diet, defaultArea } = form('#profileForm')
       account = (await api('profile', {
@@ -1728,7 +1717,7 @@ async function action(cmd) {
       })).account
       pages.clear()
       toast('Profile saved.')
-      return home()
+      return pageBack === 'explore' ? go('explore') : home()
     }
     case 'signout':
       await api('signout')
@@ -2106,8 +2095,10 @@ app.addEventListener('click', (event) => {
     event.preventDefault()
     if (btn.matches('.plate-button')) {
       return run(async () => {
+        // Location results can redraw Explore while the utensils are moving.
+        const origin = screen
         await settlePlate(btn)
-        if (btn.isConnected) return action(btn.dataset.a)
+        if (screen === origin) return action(btn.dataset.a)
       })
     }
     run(() => action(btn.dataset.a), btn)

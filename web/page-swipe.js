@@ -11,7 +11,6 @@ export function installPageSwipes(app, busy, restore) {
     layer.className = 'back-layer'
     layer.inert = true
     const y = window.scrollY
-    app.querySelector('[popover]')?.hidePopover?.()
     const focus = app.querySelector(':focus-visible')
     app.querySelector('.plate-button.opening')?.classList.remove('opening')
     document.body.append(layer)
@@ -72,7 +71,7 @@ export function installPageSwipes(app, busy, restore) {
     if (settling) return
     suppressClick = false
     if (!previous() || busy() || event.button !== 0 ||
-        event.target.closest('.meal-item, .taste-card, .area-canvas, input, textarea, select, [popover]')) return
+        event.target.closest('.meal-item, .taste-card, .area-canvas, input, textarea, select')) return
     const { left, width } = app.getBoundingClientRect()
     if (event.clientX - left > Math.min(80, width * 0.22)) return
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp, width }

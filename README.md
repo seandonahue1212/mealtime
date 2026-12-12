@@ -71,7 +71,7 @@ Successful lookups are shared for 12 hours in memory and stored under `.data/men
 
 ### Personal restaurant suggestions
 
-Choose **Connect Bilt** in the account menu on a laptop with the companion running. Tables only is the default. Offers access reads eligible offers without card history. Personalized recommendations also use recent dining activity (up to 90 days when supported). This choice lasts for the current connection. The server checks compatible tools once, then ranks the catalog and supplies cuisine and venue signals for nearby suggestions. If Bilt is unavailable, normal browsing and the saved favorite cuisine still work.
+On a laptop with the companion running, click the plate in the top right, sign in if needed, then choose **Connect Bilt** in **My profile**. Tables only is the default. Offers access reads eligible offers without card history. Personalized recommendations also use recent dining activity (up to 90 days when supported). This choice lasts for the current connection. The server checks compatible tools once, then ranks the catalog and supplies cuisine and venue signals for nearby suggestions. If Bilt is unavailable, normal browsing and the saved favorite cuisine still work.
 
 Home favors new places serving familiar cuisines. Repeat visits and expensive checks carry no extra weight. When choices allow, the first three include at most one familiar restaurant and one with a benefit. The two boosts never stack. Open a restaurant to see a private benefit only when the member is explicitly eligible and the merchant, address and dates match. Check the current terms in Bilt before paying.
 

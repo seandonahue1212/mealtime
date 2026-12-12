@@ -66,15 +66,9 @@
   --paper: var(--p);
 }
 @media (max-width: 389px) {
-  .account-entry {
-    padding-inline: 9px;
-  }
-  .account-entry .plate {
+  .account-entry .signup-label {
     display: none;
   }
-}
-.plate-button:has(+ :popover-open) > svg:last-child {
-  transform: rotate(180deg);
 }
 .plate .fork,
 .plate .knife {
@@ -87,10 +81,10 @@
   transform: translateX(18px) rotate(0deg);
 }
 /* Touch browsers can keep :hover after a tap. Start on release, once the finger is clear. */
-.plate-button:not(:focus-visible, .opening, :has(+ :popover-open)) .fork {
+.plate-button:not(:focus-visible, .opening) .fork {
   transform: var(--fork-hover, translateX(0) rotate(-43deg));
 }
-.plate-button:not(:focus-visible, .opening, :has(+ :popover-open)) .knife {
+.plate-button:not(:focus-visible, .opening) .knife {
   transform: var(--knife-hover, translateX(0) rotate(43deg));
 }
 @media (hover: hover) and (pointer: fine) {

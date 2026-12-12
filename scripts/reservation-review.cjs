@@ -26,7 +26,8 @@ async function review(engine, executablePath) {
     const total = channel => bookable(directory,channel).length.toLocaleString('en-US') + ' restaurants'
     await p.goto(url)
     await p.locator('#app .venue-row').first().waitFor()
-    for(const channel of ['Resy','Other','OpenTable','']) {
+    assert.deepEqual(await filter.locator('option').allTextContents(), ['All reservable','Resy','OpenTable'])
+    for(const channel of ['Resy','OpenTable','']) {
       await filter.selectOption(channel)
       const expected = bookable(exploreCatalog(venues), channel).filter(v => v.area==='Tribeca')
       const names = await p.locator('#app .venue-copy strong').allTextContents()

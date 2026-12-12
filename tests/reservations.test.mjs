@@ -30,7 +30,7 @@ test('reservation links cover each branch once and agree across search, feed and
 test('the provider filter partitions each catalog and rejects missing evidence', () => {
   for (const list of [directory, feed]) {
     let total = 0
-    for (const channel of ['Resy','OpenTable','Other']) {
+    for (const channel of ['Resy','OpenTable']) {
       const group = bookable(list,channel)
       assert.ok(group.length && group.every(p => provider(p) === channel))
       total += group.length
@@ -41,6 +41,14 @@ test('the provider filter partitions each catalog and rejects missing evidence',
 })
 test('inspection imports cannot add unverified venues or transfer a booking link', () => {
   const approved = rows[0]
+  for (const url of ['https://example.org/', 'https://www.sevenrooms.com/reservations/venue',
+    'https://resy.com.example.org/', 'https://opentable.com@example.org/']) {
+    const other = [...approved.slice(0,8), url]
+    assert.deepEqual(bookable([{reservation:url}]), [])
+    assert.deepEqual(retainReservations([other],[other]), [])
+    assert.deepEqual(cityPlaces([other],venues),cityPlaces([],venues))
+  }
+  assert.throws(() => venue({id:'featured-french'}), /unavailable/)
   for (const index of [0,1,2,3,4,5]) {
     const row = approved.slice(0,8)
     row[index] = index === 5 ? 'Bakery Products/Desserts' : 'Changed'

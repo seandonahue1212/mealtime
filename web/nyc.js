@@ -1,3 +1,4 @@
+import { bookingProvider } from './reservations.js'
 import { localCatalog } from './neighborhoods.js'
 import { distance } from './area.js'
 
@@ -52,7 +53,7 @@ export function cityPlaces(rows, catalog) {
   }
   const places = [...reviewed]
   for (const row of rows) {
-    if (!row[8]?.startsWith('https://')) continue
+    if (!bookingProvider(row[8])) continue
     const p = nycPlace(row)
     const key = nameKey(p)
     const branches = byName.get(key) || []
@@ -65,7 +66,7 @@ export function cityPlaces(rows, catalog) {
 }
 let pending
 export function directory(catalog) {
-  return (pending ??= fetch('/nyc.json?v=3')
+  return (pending ??= fetch('/nyc.json?v=4')
     .then(async (response) => {
       if (!response.ok) throw Error('Directory unavailable')
       return cityPlaces(await response.json(), catalog)

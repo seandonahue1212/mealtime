@@ -1,3 +1,4 @@
+import { bookingProvider } from './reservations.js'
 // Food inspection permits also cover private kitchens and concession stands.
 // Match the establishment name only, never its street or neighborhood.
 const excluded = [
@@ -49,7 +50,7 @@ export function retainReservations(rows, approved) {
   const prior = new Map(approved.map(row => [row[0], row]))
   return rows.flatMap(row => {
     const old = prior.get(row[0])
-    if (!old?.[8]?.startsWith('https://') || !old.slice(1, 5).every((v, i) => v === row[i + 1])) return []
+    if (!bookingProvider(old?.[8]) || !old.slice(1, 5).every((v, i) => v === row[i + 1])) return []
     if (/\b(?:bakery|bakeries|bake shop|patisserie|desserts|ice cream|donuts?|doughnuts?|bagels?)\b/i.test(row[1] + ' ' + row[5])) return []
     return [[...row.slice(0, 8), old[8]]]
   })

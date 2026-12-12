@@ -6,11 +6,12 @@ export function reservation(place) {
   return bookingLinks.get(key) || place.reservation
 }
 export function provider(place) {
-  const link = reservation(place)
+  return bookingProvider(reservation(place))
+}
+export function bookingProvider(link) {
   if (!link?.startsWith('https://')) return
   if (/^https:\/\/(www\.)?resy\.com\//.test(link)) return 'Resy'
   if (/^https:\/\/(www\.)?opentable\.com\//.test(link)) return 'OpenTable'
-  return 'Other'
 }
 export function bookable(places, selected = '') {
   return places.filter(place => {
@@ -25,7 +26,7 @@ export const matchingPlaces = places => bookable(places, selected)
 
 export function filterControl() {
   return '<select class="booking-filter" aria-label="Filter by booking provider">' +
-    [['', 'All reservable'], ['Resy', 'Resy'], ['OpenTable', 'OpenTable'], ['Other', 'Other providers']]
+    [['', 'All reservable'], ['Resy', 'Resy'], ['OpenTable', 'OpenTable']]
       .map(([value, label]) =>
         '<option value="' + value + '"' + (value === selected ? ' selected' : '') + '>' + label + '</option>')
       .join('') + '</select>'

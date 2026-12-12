@@ -94,7 +94,7 @@ test('Neighborhood boundaries distinguish Chinatown from Tribeca on a shared dis
     .map(([, name, , , , , lat, lon]) => ({ name, lat, lon }))
   assert.ok(branches.some(p => neighborhood(p) === 'Tribeca'))
   const local = branches.filter(p => neighborhood(p) === 'Chinatown')
-  assert.ok(local.some(p => /Dim Sum/i.test(p.name)))
+  assert.ok(local.some(p => p.name === 'Nakaji'))
   assert.ok(!local.some(p => /Gran Morsi|Tamarind Tribeca/i.test(p.name)))
 })
 

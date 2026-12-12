@@ -132,7 +132,7 @@ function streetStyle() {
   }
 }
 
-function installSymbols(map, picking) {
+function installSymbols(map) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 40
   const ctx = canvas.getContext('2d')
@@ -166,29 +166,6 @@ function installSymbols(map, picking) {
   ctx.lineTo(14, 15.5)
   ctx.stroke()
   map.addImage('station', ctx.getImageData(0, 0, 40, 40), { pixelRatio: 2 })
-  if (picking) {
-    // Reserve space in the label layout for the center dot drawn above the canvas.
-    const point = () => ({
-      type: 'Feature',
-      geometry: { type: 'Point', coordinates: map.getCenter().toArray() },
-      properties: {},
-    })
-    map.addSource('center', { type: 'geojson', data: point() })
-    map.addLayer({
-      id: 'center-space',
-      type: 'symbol',
-      source: 'center',
-      layout: { 'icon-image': 'dining', 'icon-padding': 4, 'icon-allow-overlap': true },
-      paint: { 'icon-opacity': 0 },
-    })
-    let lastCenter = map.getCenter()
-    map.on('moveend', () => {
-      if (lastCenter.distanceTo(map.getCenter()) > 0.1) {
-        lastCenter = map.getCenter()
-        map.getSource('center').setData(point())
-      }
-    })
-  }
 }
 
 export { streetStyle, installSymbols }

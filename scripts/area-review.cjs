@@ -55,6 +55,7 @@ async function review() {
     await tap(host, 'settings')
     await tap(host, 'editplan')
     assert.equal(await host.inputValue('#where'), 'Soho')
+    assert.equal(await host.locator('#plan .copy').count(), 0)
     await tap(host, 'pickarea')
     await host.waitForSelector('.area-map[data-loaded]')
     await tap(host, 'edit')
@@ -168,6 +169,42 @@ async function review() {
     await host.waitForFunction(() => window.reviewMap.loaded())
     await checkRing()
     await shot(host, 'reference')
+    // Pick a visible restaurant and check the exact same label before hover,
+    // while hovering, and when the pin is centered over its text.
+    const target = await host.evaluate(() => {
+      const m = window.reviewMap
+      const { clientWidth: w, clientHeight: h } = m.getContainer()
+      for (const f of m.queryRenderedFeatures({ layers: ['restaurants'] })) {
+        const { x, y } = m.project(f.geometry.coordinates)
+        if (x > 60 && x < w - 60 && y > 45 && y < h - 70) {
+          return { name: f.properties.name, x, y: y + 14 }
+        }
+      }
+    })
+    assert.ok(target, 'Expected a visible restaurant in the reference neighborhood')
+    const visible = async (x, y) =>
+      host.evaluate(
+        ({ x, y, name }) =>
+          window.reviewMap
+            .queryRenderedFeatures([x, y], { layers: ['restaurants'] })
+            .some((f) => f.properties.name === name),
+        { x, y, name: target.name },
+      )
+    const bounds = await map.boundingBox()
+    assert.ok(await visible(target.x, target.y))
+    await host.mouse.move(bounds.x + target.x, bounds.y + target.y)
+    await host.waitForTimeout(250)
+    assert.ok(await visible(target.x, target.y))
+    await map.tap({ position: { x: target.x, y: target.y } })
+    await host.waitForFunction(() => window.reviewMap.loaded())
+    await host.waitForTimeout(250)
+    await shot(host, 'pin-over-label')
+    assert.ok(
+      await visible(bounds.width / 2, bounds.height / 2),
+      'Restaurant disappeared under the pin',
+    )
+    console.log('Restaurant label held position on hover and remained visible under the pin')
+    await host.evaluate(() => window.reviewMap.jumpTo({ center: [-73.9936, 40.7237] }))
     await range.fill('0.60321')
     assert.equal(await host.textContent('output'), '0.60 mi')
     await shot(host, 'moved')

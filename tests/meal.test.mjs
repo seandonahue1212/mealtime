@@ -190,6 +190,15 @@ test('no request can seed a meal with guests or sample times', () => {
   assert.throws(() => getView({ ...m, demo: true }, h))
 })
 
+test('editing the plan still clears previous table checks', () => {
+  const { m, act } = setup()
+  act(h, 'slots', { date: m.date, pid: 'gran', count: 1, times: [1170] })
+  assert.equal(getView(m, h).open[0].time, 1170)
+  act(h, 'edit', { title: m.title, date: m.date, area: m.area, time: m.time + 15 })
+  assert.equal(m.places[0].checked, undefined)
+  assert.deepEqual(getView(m, h).open, [])
+})
+
 test('an area is enough to invite and collect replies, while suggestions follow host settings', () => {
   const { m, act, join } = setup({ places: undefined, suggest: false })
   join()

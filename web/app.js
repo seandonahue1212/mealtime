@@ -405,7 +405,7 @@ function createPage(edit = false) {
   ${d.zone ? `<div class="between pin-summary"><span class=sm>Edit the pin name above</span>${b('unpin', 'Remove pin', 'link')}</div>` : ''}
   ${
     edit
-      ? '<p class=copy>Changing the plan clears previous table checks.</p>'
+      ? ''
       : `<div class="form-line restaurant-line">${ic('Utensils', 18)}<span>Restaurants <small>Optional</small></span>${b('newplace', ic('Plus', 17) + 'Add place', 'link')}</div>
   <div class=quick-list ${!d.zone && !d.places.length && !showCatalog(d.area) ? 'hidden' : ''}>${
     d.places

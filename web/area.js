@@ -114,6 +114,20 @@ function setupPicker(root, map, zone, name, signal) {
   ring.setAttribute('aria-hidden', 'true')
   // Keep the fixed ring completely outside the moving, clipped WebGL canvas.
   el.after(ring)
+  // Keep the pin out of MapLibre’s collision layout. Soften only the pin
+  // when a restaurant label would otherwise be obscured by it.
+  map.on('render', () => {
+    if (!map.getLayer('restaurants')) return
+    const point = [el.clientWidth / 2, el.clientHeight / 2]
+    const features = map.queryRenderedFeatures(point, { layers: ['restaurants'] })
+    ring.classList.toggle(
+      'over-name',
+      features.some((f) => {
+        const anchor = map.project(f.geometry.coordinates)
+        return anchor.y < point[1] - 5
+      }),
+    )
+  })
   const min = Number(range.min),
     max = Number(range.max)
   let radius = zone.radius,
@@ -263,7 +277,7 @@ function mountArea(root, plan) {
     map.touchZoomRotate.disableRotation()
     map.addControl(new gl.NavigationControl({ showCompass: false }), 'bottom-left')
     map.addControl(new gl.AttributionControl({ compact: false }), 'bottom-right')
-    map.once('style.load', () => installSymbols(map, !!save))
+    map.once('style.load', () => installSymbols(map))
     map.once('load', () => {
       el.dataset.loaded = 'true'
       note.textContent = ''

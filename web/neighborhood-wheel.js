@@ -26,7 +26,11 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
   const cycle = nearbyCycle(center, input.value)
   const initialPrefix = prefix.textContent
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-  let position = 0, drag, timer, moving = false
+  const measure = document.createElement('span')
+  measure.className = 'measure-name'
+  measure.setAttribute('aria-hidden', 'true')
+  names.append(measure)
+  let position = 0, drag, timer, moving = false, widths
   const items = cycle.map(area => {
     const button = document.createElement('button')
     button.type = 'button'
@@ -48,8 +52,25 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
     const fixed = prefix.offsetWidth + parseFloat(getComputedStyle(phrase).columnGap)
     const scale = (fixed + wheel.clientWidth - 3) / (fixed + longest)
     phrase.style.fontSize = Math.max(18, size * Math.min(1, scale)) + 'px'
+    widths = items.map(item => item.getBoundingClientRect().width)
+    underline()
+  }
+  function underline() {
+    let width
+    if (moving) {
+      // Interpolate between adjacent labels, including the cycle boundary.
+      const start = Math.floor(position)
+      const a = widths[wrap(start, widths.length)]
+      const b = widths[wrap(start + 1, widths.length)]
+      width = a + (b - a) * (position - start)
+    } else {
+      measure.textContent = input.value
+      width = measure.getBoundingClientRect().width
+    }
+    names.style.setProperty('--underline', width + 'px')
   }
   function paint() {
+    underline()
     const n = cycle.length
     items.forEach((item, i) => {
       const delta = wrap(i - position + n / 2, n) - n / 2
@@ -124,6 +145,7 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
   }
   input.oninput = () => {
     done.textContent = 'Find'
+    underline()
   }
   page.addEventListener('keydown', event => {
     if (event.key === 'Escape') return apply(cycle[0])

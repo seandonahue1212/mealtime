@@ -267,12 +267,29 @@ body {
   caret-color: var(--r);
   border-radius: 0;
 }
+.measure-name {
+  position: absolute;
+  width: max-content;
+  white-space: pre;
+  visibility: hidden;
+}
 .wheel-names::after {
   content: '';
   position: absolute;
-  inset: calc(10% - .38em) -12px calc(10% - .38em) auto;
-  width: 1px;
+  top: 60%;
+  left: 0;
+  width: min(100%, var(--underline, 0px));
+  height: 1px;
   background: #bf233b70;
+}
+.area-wheel:focus-within .wheel-names::after {
+  background: var(--r);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .area-wheel:not(.moving) .wheel-names::after,
+  .area-wheel.snapping .wheel-names::after {
+    transition: width 140ms ease-out;
+  }
 }
 .area-wheel input::selection {
   background: var(--p);

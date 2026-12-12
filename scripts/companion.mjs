@@ -3,7 +3,6 @@ import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { checkout, sessionInfo, verifySession } from './checkout.mjs'
 import { connect, start } from './member.mjs'
-import { publish } from './personalize.mjs'
 const base = 'http://localhost:45454'
 let login,
   member,
@@ -112,14 +111,6 @@ createServer(async (req, res) => {
     }
     if (path === '/state')
       return send({ tools: valid() ? member.tools : null, checkout: !!cart })
-    if (path === '/personalize' && valid() && !active) {
-      active = true
-      try {
-        return send(await publish(member))
-      } finally {
-        active = false
-      }
-    }
     if (path === '/read' && valid()) {
       const session = member
       const data = await session.read(x.name, x.args)

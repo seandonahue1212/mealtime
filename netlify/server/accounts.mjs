@@ -15,11 +15,9 @@ function profile(x) {
   check(name, 'Enter your first name.')
   const budget = x.budget ?? 0
   check(Number.isInteger(budget) && budget >= 0 && budget <= 100000, 'Check your budget.')
-  const defaultTime = x.defaultTime ?? 1170
-  check(Number.isInteger(defaultTime) && defaultTime >= 0 && defaultTime < 1440, 'Check your start time.')
   return {
-    name, budget, cuisine: field(x.cuisine, 45), diet: field(x.diet, 100),
-    defaultArea: field(x.defaultArea, 60), defaultTime,
+    name, budget, cuisine: field(x.cuisine, 45), diet: field(x.diet, 500),
+    defaultArea: field(x.defaultArea, 60),
   }
 }
 
@@ -40,8 +38,8 @@ export function authenticated(data, auth) {
   return data?.sessions.some((s) => s.token === auth?.token && s.until > Date.now())
 }
 export function publicProfile(account) {
-  const { username, profile } = account
-  return { username, ...profile }
+  const { defaultTime, ...settings } = account.profile
+  return { username: account.username, ...settings }
 }
 export async function signIn(x, previous) {
   const signup = x.action === 'signup'

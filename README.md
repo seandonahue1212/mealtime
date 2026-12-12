@@ -47,7 +47,7 @@ Set `WHOP_CLIENT_ID` to the public app ID in the ignored `.env`. Set `WHOP_ENV=p
 ### Live Bilt workflow
 
 1. Run `npm start` and `npm run host` on the same laptop. Open [Connect Bilt](http://localhost:4130/#connect-bilt) in the browser signed into Mealtime. The event OAuth callback uses port 45454. Member access is kept in server memory for up to 15 minutes. A server restart requires reconnecting. For the public app, open the same Netlify meal on the laptop and phone, run the companion on the laptop and connect there. The production deployment enables cloud member login. A server restart requires reconnecting. A meal created on localhost is separate from the public app.
-2. Choose **Find a table with Bilt** to check a date, time and party size without reading transaction history. Choosing a time opens a draft. The guest count comes from actual replies. Personalization is optional. **Check offers without history** reads offers only. **Use my Bilt dining history and offers** also checks recent card activity. Open a meal as host and choose **Check tables → Check tables with Bilt**. The server matches the restaurant name, street and city, requests the date and party size, and checks seating times against private replies. Missing listings or unsupported responses stay unverified.
+2. Choose **Find a table with Bilt** to check a date, time and party size without reading transaction history. Choosing a time opens a draft. The guest count comes from actual replies. Personalization is optional. Select the data to use when connecting Bilt. Open a meal as host and choose **Check tables → Check tables with Bilt**. The server matches the restaurant name, street and city, requests the date and party size, and checks seating times against private replies. Missing listings or unsupported responses stay unverified.
 3. **Review reservation with Bilt** appears for an eligible in-app seating. A redirect-only platform opens through Bilt after a fresh check. For example, the live Gran Morsi result supported indoor, bar and high-top seats via OpenTable. One White Street required a Resy handoff. Mealtime rechecks before review and submission. It blocks ambiguous inventory, changed terms and detected payment requirements. Only the final confirmation submits a real request. If the outcome is unknown, verify with Bilt or the restaurant before recording an outcome. A server-side lock prevents automatic retries.
 4. For Gran Morsi, open the group menu and choose **Test Bilt Checkout**. The host completes the Bilt guest form with test data. If Chrome shows **Protected Page**, ask Bilt for staging web access. The server checks the saved session, order when supplied, USD subtotal and payment ID before showing success. A return URL alone cannot mark the cart paid.
 
@@ -71,13 +71,11 @@ Successful lookups are shared for 12 hours in memory and stored under `.data/men
 
 ### Personal restaurant suggestions
 
-For a transfer to another device, run `npm run host` on the Mac. Open [the dining companion](http://localhost:45454/#picks), choose **Connect Bilt**, complete member consent, then select **Prepare my picks**. In Mealtime sign in, open **Profile → Bilt dining picks** and import the 16-character code within five minutes. If a tool needs additional fields, run that read in the companion before preparing a new code.
-
-The companion discovers read-only tools for card transactions, offers and dining search. It requests up to 90 days where the tool supports a date range. It can look up three unfamiliar restaurant names through Bilt. A member sign-in and compatible structured data are required for personalized results. Without them, everyone can still browse rotating New York picks.
+Choose **Connect Bilt** in the account menu on a laptop with the companion running. Tables only is the default. Offers access reads eligible offers without card history. Personalized recommendations also use recent dining activity (up to 90 days when supported). This choice lasts for the current connection. The server checks compatible tools once, then ranks the catalog and supplies cuisine and venue signals for nearby suggestions. If Bilt is unavailable, normal browsing and the saved favorite cuisine still work.
 
 Home favors new places serving familiar cuisines. Repeat visits and expensive checks carry no extra weight. When choices allow, the first three include at most one familiar restaurant and one with a benefit. The two boosts never stack. Open a restaurant to see a private benefit only when the member is explicitly eligible and the merchant, address and dates match. Check the current terms in Bilt before paying.
 
-The companion sends an AES-GCM encrypted summary to a temporary server relay. The single-use code stays off the server. The device keeps cuisines, recognized restaurant names, additional places and benefit details locally. Only the restaurant you add goes into the meal. Picks last up to 14 days and benefits expire here within 24 hours. Import a new code to refresh. Remove the summary in your profile or sign out.
+Private matches stay in session memory for up to 15 minutes. Disconnect Bilt or sign out to clear them. Only the restaurant you choose goes into the meal. The app does not store Bilt preferences in local storage.
 
 ### Optional laptop companion
 
@@ -88,7 +86,7 @@ Only staging Checkout needs BILT_CLIENT_ID and BILT_CLIENT_SECRET in a local, un
 ### Testing and presentation
 
 - `npm test` covers permissions, private responses, consent, party changes, budget constraints, history and offer ranking.
-- With Playwright installed, run `node scripts/dining-review.cjs` on localhost to check private picks, expiry, invitations and sign-out with synthetic data.
+- With Playwright installed, run `node scripts/dining-review.cjs` on localhost to check automatic ranking, benefit expiry and disconnect with synthetic data.
 - With Playwright, Chromium, WebKit and axe-core installed, start the local app and run `node scripts/mobile-review.cjs`. It saves screenshots at four viewport sizes and a layout report under output/playwright. The large phone run includes automated accessibility checks. Use AUDIT_ALL=1 to include the other sizes.
 - With Playwright, Chromium and WebKit installed, run `node scripts/touch-review.cjs` against the local app. It tests contact, cancellation, double taps, keyboard retry, failure recovery, and reduced motion. Network writes and the feedback bridge are simulated for this check.
 - `node scripts/nyc-review.cjs` checks host and guest restaurant selection in local Chrome with Playwright. Set PORT to the running local server port (defaults to 4397).

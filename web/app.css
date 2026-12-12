@@ -229,18 +229,11 @@
 .profile-heading .link {
   flex: none;
 }
-.profile-dining > :first-child {
-  grid-column: 1 / -1;
-}
 #profileForm p {
   margin-top: 6px;
 }
 #profileForm .btn {
   margin-top: 22px;
-}
-#profileForm + .line {
-  margin-top: 16px;
-  border-top: 1px solid var(--l);
 }
 /* Private dining picks */
 .pick-shelf {
@@ -1274,3 +1267,71 @@ details[open] > summary svg:last-child {
   border-bottom: 1px solid var(--l);
 }
 .party-rule svg { flex: none; color: var(--r) }
+
+.pref-trigger {
+  display: flex;
+  width: 100%;
+  text-align: left;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 13px;
+  border-radius: 13px;
+  background: #f7f6f6;
+  font: 450 16px/1.35 var(--n);
+  overflow-wrap: anywhere;
+}
+.pref-trigger svg { flex: none; }
+.pref-trigger.empty { color: #736f71; }
+body:has(.pref-menu[open]) { overflow: hidden; }
+.pref-menu {
+  margin: 0;
+  border: none;
+  padding: 12px 16px 16px;
+  color: var(--b);
+  border-radius: 20px;
+  box-shadow: 0 12px 52px #29181925;
+  max-height: none;
+  max-width: none;
+}
+.pref-menu[open] { display: flex; flex-direction: column; gap: 8px; }
+.pref-menu::backdrop { background: #21151538; }
+.pref-menu .close-pref { display: grid; place-items: center; width: 38px; height: 38px; }
+.pref-list {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: 15px;
+  padding-block: 3px;
+}
+.pref-list button, .pref-menu .other-pref:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  border-radius: 11px;
+  padding: 9px 12px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.pref-list button[aria-pressed=true] { background: var(--p); color: var(--r); }
+.pref-list button[aria-pressed=true]::after { content: '✓'; padding-left: 8px; }
+.pref-menu form:not([hidden]) { display: flex; align-items: center; gap: 12px; }
+.pref-menu [role=alert]:empty { display: none; }
+.pref-menu .other-pref, .pref-menu [role=alert] { color: var(--r); }
+.pref-menu .done-pref {
+  padding: 11px 24px;
+  background: var(--r);
+  color: white;
+  border-radius: 24px;
+}
+@media (hover:hover) {
+  .pref-list button:hover, .pref-menu .other-pref:hover { background: #f7f6f6; }
+}
+.pref-menu.compact { gap: 4px; padding: 6px 12px; }
+.pref-menu.compact input { padding: 9px 12px; }
+.pref-menu.compact .other-pref:not([hidden]) { min-height: 38px; }
+.pref-menu.compact .close-pref { height: 32px; }
+.pref-menu.compact .done-pref { padding-block: 8px; }

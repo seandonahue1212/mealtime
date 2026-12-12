@@ -40,7 +40,7 @@ function hourAt(p, now) {
 }
 export function order(list, center, hour, profile, day, cuisine, limit = 10) {
   const slot = period(hour)[0]
-  // Personal data is only applied on the device, after resolving public venues.
+  // Combine private ranking signals with local distance without sending GPS to Bilt.
   return recommend(
     list,
     profile ? { ...profile, extra: [] } : null,
@@ -393,6 +393,12 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
   return {
     show,
     leave,
+    clearDining() {
+      if (state?.profile) {
+        leave()
+        state = null
+      }
+    },
     locationPage,
     center: () => state?.center,
     locate,

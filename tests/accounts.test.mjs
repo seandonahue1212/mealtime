@@ -25,7 +25,6 @@ test('passwords and session tokens stay out of saved plaintext and the profile',
     cuisine: '',
     diet: '',
     defaultArea: '',
-    defaultTime: 1170,
   })
   assert.ok(!JSON.stringify(account).includes(signup.password))
   assert.ok(!JSON.stringify(account).includes(token))
@@ -55,18 +54,17 @@ test('passwords and session tokens stay out of saved plaintext and the profile',
   assert.ok(!authenticated(account, auth))
 })
 
-test('hosting defaults are validated and never overwrite a specific plan', () => {
-  const account = { username: 'sam', key: id() }
+test('hosting keeps the usual area but ignores legacy start times', () => {
   const details = { name: 'Sam', defaultArea: ' Soho ', defaultTime: 0 }
+  const account = { username: 'sam', key: id(), profile: details }
+  assert.equal('defaultTime' in publicProfile(account), false)
   updateProfile(account, details)
   assert.equal(publicProfile(account).defaultArea, 'Soho')
-  assert.equal(publicProfile(account).defaultTime, 0)
+  assert.equal('defaultTime' in account.profile, false)
   const meal = create({ ...plan, ...account.profile }, account.key)
   assert.equal(meal.area, plan.area)
   assert.equal(meal.time, plan.time)
   assert.ok(!JSON.stringify(meal).includes('Soho'))
-  for (const defaultTime of [-1, 1.1, 1440, '12:00'])
-    assert.throws(() => updateProfile(account, { ...details, defaultTime }), /start time/)
   assert.throws(() => updateProfile(account, { ...details, defaultArea: 'x'.repeat(61) }), /profile/)
 })
 

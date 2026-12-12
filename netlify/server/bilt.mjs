@@ -11,7 +11,7 @@ import {
   localWindow,
 } from './tables.mjs'
 import { check, id, match, people } from './meal.mjs'
-import { collect } from '../../scripts/personalize.mjs'
+import { recommendations } from '../../scripts/personalize.mjs'
 
 const sessions = new Map(),
   logins = new Map(),
@@ -41,6 +41,7 @@ export function memberState(token) {
   return {
     ...biltConfig,
     connected: !!member,
+    personalized: !!member?.scope,
     until: member?.until,
     tables: ['search', 'availability'].every((purpose) =>
       member?.tools.some((t) => t.purpose === purpose),
@@ -48,10 +49,11 @@ export function memberState(token) {
     booking: !!member?.booking,
   }
 }
-export function authorize(token, mid) {
+export function authorize(token, mid, scope) {
   check(biltConfig.member, 'Connect on the host laptop.')
   const login = start(cloud ? 'site.' : 'local.')
-  logins.set(token, { ...login, mid: /^[a-f0-9]{40}$/.test(mid) ? mid : '', until: Date.now() + 600000 })
+  const consent = ['offers', 'historyAndOffers'].includes(scope) ? scope : null
+  logins.set(token, { ...login, scope: consent, mid: /^[a-f0-9]{40}$/.test(mid) ? mid : '', until: Date.now() + 600000 })
   return { url: login.url }
 }
 export async function finishLogin(token, params) {
@@ -62,6 +64,7 @@ export async function finishLogin(token, params) {
   try {
     const member = await connect(params.get('code'), login.verifier)
     previews.delete(token)
+    member.scope = login.scope
     sessions.set(token, member)
     return '/#bilt-connected/' + login.mid
   } catch {
@@ -73,14 +76,11 @@ export function liveMember(token) {
   check(member, 'Connect Bilt again to check live tables.')
   return member
 }
-export async function privatePicks(token, offersOnly = false) {
-  const member = liveMember(token)
-  const data = await collect(member, Date.now(), offersOnly)
-  check(
-    data.succeeded.some((p) => p === 'history' || p === 'offers'),
-    'No compatible dining data returned. Check member access.',
-  )
-  return data
+export async function privateRecommendations(token, date, cuisine) {
+  const member = get(sessions, token)
+  if (!member?.scope) return {}
+  const current = () => get(sessions, token) === member
+  return recommendations(member, current, date, cuisine)
 }
 const planFor = (m) => ({ date: m.date, count: people(m).length, time: m.time })
 export async function lookup(member, m, pid) {

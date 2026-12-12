@@ -54,7 +54,7 @@ body{margin:0;background:#f7f4ef;font:34px DM,Arial;color:#221f21}aside{position
     page = view
     await view.route(origin + '/film', (r) => r.fulfill({ contentType: 'text/html', body: html }))
     await view.route('**/api', route => {
-      if (['biltCheckout','biltReserve','biltPicks'].includes(route.request().postDataJSON()?.action))
+      if (['biltCheckout','biltReserve','biltRecommendations'].includes(route.request().postDataJSON()?.action))
         return route.abort()
       return route.continue()
     })

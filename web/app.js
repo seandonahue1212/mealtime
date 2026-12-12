@@ -7,7 +7,7 @@ import { featuredKey } from './neighborhoods.js'
 import {createExplorer,exploreHero,publicPlace,photo} from './explore.js'
 import { mountArea, areaLabel, distance, nearby, defaultRadius } from './area.js'
 import {recommend,benefitFor,validateProfile,merchant} from './dining.js'
-import {unseal} from './transfer.js'
+import {openPreference} from './preferences.js'
 import { tied } from './rank.js'
 import { installPageSwipes } from './page-swipe.js'
 import { installMealSwipes, collapseMeal } from './meal-swipe.js'
@@ -133,6 +133,7 @@ function accountButton() {
       ${b('profile', ic('PencilLine', 18) + 'Edit profile', 'row')}
       ${b('profile:defaultArea', ic('CalendarClock', 18) + 'Hosting defaults', 'row')}
       ${b('profile:budget', ic('Utensils', 18) + 'Dining preferences', 'row')}
+      ${biltState.member && (connected() || isHostComputer()) ? b('connection', ic('CalendarDays', 18) + (connected() ? 'Bilt connection' : 'Connect Bilt'), 'row') : ''}
       ${b('signout', 'Sign out', 'row red')}
     </div>`
 }
@@ -454,24 +455,50 @@ async function openMeal(i, c = '', navigate = go) {
 }
 
 
-function localDining(){
-  const profile=account && get('dining:' + account.username)
-  if(!profile)return null
-  try{return validateProfile(profile)}catch{
-    storage.removeItem('dining:' + account.username)
-    return null
+let dining, diningExpiry
+function localDining() {
+  return connected() && dining?.profile || null
+}
+function resetDining() {
+  clearTimeout(diningExpiry)
+  dining = null
+  app.querySelectorAll('[data-private-dining]').forEach(note => note.remove())
+  explore.clearDining()
+  pages.clear()
+}
+async function refreshDining() {
+  const state = biltState
+  if (!connected() || !state.personalized) return
+  try {
+    const date = today()
+    const cuisine = account.cuisine
+    const result = await api('biltRecommendations', {date})
+    if (state !== biltState || !connected() || !result.profile) return
+    dining = {profile: validateProfile(result.profile), order: result.order, date, cuisine}
+    diningExpiry = setTimeout(() => {
+      resetDining()
+      if (['explore','home','allPicks','pick','connection'].includes(screen)) render()
+    }, Math.max(0, state.until - Date.now()))
+    // Never replace a form or interrupt a diner already scrolling through results.
+    if (['explore','home','allPicks'].includes(screen) && !scrollY && !document.querySelector(':popover-open')) render()
+  } catch {
+    // Keep the regular cuisine and neighborhood recommendations available.
   }
 }
 let displayedPicks=[]
 function suggestions(){
-  displayedPicks = recommend(catalog, localDining(), day >= today() ? day : today(), Date.now(), account?.cuisine)
+  const date = day >= today() ? day : today()
+  const profile = localDining()
+  displayedPicks = profile && dining.date === date && dining.cuisine === account.cuisine
+    ? dining.order.map(id => catalog.find(p => p.id === id)).filter(Boolean)
+    : recommend(catalog, profile, date, Date.now(), account?.cuisine)
   return displayedPicks
 }
 let previewPlace, previewBack
 function benefit(p,date){
   const v=benefitFor(p,localDining(),date)
   if(!v)return ''
-  return `<aside class=dining-note><strong>${ic('TicketPercent',17)}Your Bilt benefit</strong>
+  return `<aside class=dining-note data-private-dining><strong>${ic('TicketPercent',17)}Your Bilt benefit</strong>
   <p>${e(v.text)}</p>${v.conditions?`<p class=sm>${e(v.conditions)}</p>`:''}
   <p class=sm>${v.through?'Through '+e(when(v.through,{month:'short',day:'numeric'}))+' · ':''}Check current terms in Bilt before paying.</p></aside>`
 }
@@ -701,11 +728,17 @@ function memberControls() {
     (m?.host ? b('handoff','Share my laptop link','link') : '')
   if (!connected()) return `<h2>Connect Bilt</h2><p class=copy>Run the laptop companion before signing in. Bilt requests account management access. Checking seats uses no card history and never books a table.</p>
     <details class=setup><summary>How to connect</summary><p class=copy>On this computer, run <code>npm run host</code> from Mealtime. Leave it running for the return from Bilt. Sign in here and approve Bilt access for up to 15 minutes.</p>
-    ${linkout('http://localhost:45454/', 'Check laptop companion')}</details>${sp}${b('connectBilt','Connect Bilt')}`
+    ${linkout('http://localhost:45454/', 'Check laptop companion')}</details>${sp}
+    <label>Use Bilt for<select name=biltScope>
+      <option value=tables>Tables only</option>
+      <option value=offers>Tables and eligible offers</option>
+      <option value=historyAndOffers>Tables, offers and personalized recommendations</option>
+    </select></label>
+    <p class=sm>Personalized recommendations use up to 90 days of card activity during this connection. Only you see them.</p>
+    ${sp}${b('connectBilt','Connect Bilt')}`
   return `<div class=dining-note><strong>${ic('CircleCheck',18)}Bilt connected</strong>
   <p>Until ${e(new Date(biltState.until).toLocaleTimeString())} · ${biltState.tables ? 'Live table checks enabled' : 'Table checks unavailable'}</p>
-  <p>Finding tables doesn’t use your card history. For personal suggestions, you can check offers alone or include up to 90 days of card activity. Only a dining summary stays on this device for up to 14 days.</p>
-  ${sp}${b('syncBilt','Use my Bilt dining history and offers','btn pill')}${b('offersOnly','Check offers without history','link')}${b('disconnectBilt','Disconnect and clear picks','link')}</div>`
+  ${b('disconnectBilt','Disconnect Bilt','link')}</div>`
 }
 function routeLabel(route) {
   if (route?.payment) return 'Card or deposit · ' + (route.platform || 'Restaurant')
@@ -716,7 +749,7 @@ function routeLabel(route) {
 function availabilityPage(result = lastAvailability) {
   if (result?.checked && Date.now()-result.checked>=300000) result=lastAvailability=null
   const {pid,date,time,count} = tableQuery
-  draw(`${bar('preferences','<b>Live availability</b>',null)}<div class=pad>
+  draw(`${bar('connection','<b>Live availability</b>',null)}<div class=pad>
     <h1>Find a table</h1><p class=copy>Check Bilt before you invite anyone. Times are local to the restaurant.</p>${sp}
     <form id=tableQuery class=stack><label>Restaurant<select name=pid>${catalog.map(p =>
       '<option value="' + e(p.id) + '"' + (pid === p.id ? ' selected' : '') + '>' + e(p.name) + '</option>').join('')}</select></label>
@@ -736,37 +769,11 @@ function availabilityPage(result = lastAvailability) {
   }
 }
 let tableQuery, lastAvailability
-function preferences(){
-  const profile=localDining()
-  const computer=!window.webkit?.messageHandlers?.share&&!/iPhone|iPad|Android/.test(navigator.userAgent)
-  draw(`${bar('profile','<strong>Bilt dining picks</strong>',null)}<div class=pad>
-  <h1>Your dining picks</h1>
-  <p class=copy>Find new places that serve the food you like. A restaurant you’ve visited counts once, no matter how often you went.</p>
-  ${profile?`<div class=dining-note><strong>${ic('CircleCheck',18)}Updated ${e(new Date(profile.at).toLocaleDateString())}</strong>
-  <p>These picks stay on this device for up to 14 days. Import again to update your preferences and any benefits, which expire here within a day.</p>${b('clearPicks','Remove my preferences','link')}</div>`:''}
-  ${connected() ? b('availability','Find a table with Bilt','btn pill') : ''}
-  ${memberControls()}
-  <h2>Import from the companion</h2>
-  <p class=copy>On your laptop, open the host companion, connect Bilt and select <b>Prepare my picks</b>.</p>
-  ${computer?linkout('http://localhost:45454/#picks','Open laptop companion'):'<p class="sm companion-address">localhost:45454/#picks</p>'}
-  ${sp}<form id=diningImport>${input('pair','Private code','','text','required maxlength=24 placeholder="XXXX XXXX XXXX XXXX" autocapitalize=characters autocomplete=off spellcheck=false')}</form>
-  ${sp}<p class=sm>The code works once for five minutes. It transfers an encrypted summary of your dining preferences. Transactions and Bilt credentials stay on your laptop.</p>
-  </div>${foot(b('importPicks',profile?'Refresh picks':'Import picks'))}`)
-}
-async function importPicks(){
-  const {pair}=form('#diningImport')
-  const raw=await unseal(pair,async handle=>{
-    const result=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'takePicks',handle}),signal:AbortSignal.timeout(12000)})
-    const data=await result.json()
-    if(!result.ok||!data.box)throw Error(data.error||'Check your private code.')
-    return data.box
-  })
-  const profile=validateProfile(raw)
-  set('dining:' + account.username, profile)
-  pages.clear()
-  feedback('success')
-  home()
-  toast('Your dining picks are ready.')
+function connectionPage() {
+  draw(`${bar(pageBack,'<strong>Bilt connection</strong>',null)}<div class=pad>
+    ${memberControls()}
+    ${connected() && biltState.tables ? b('availability','Find a table with Bilt','btn pill') : ''}
+  </div>`)
 }
 
 app.addEventListener('change',event=>{
@@ -1011,10 +1018,15 @@ function invitation() {
  <div class="pad mid"><div class=ctr style="margin:22px 0 14px">${faces()}<span>${m.guests.length} going</span></div><p class="invite-places${m.places.length === 1 ? ' single' : ''}">${m.places.map((v) => e(v.name)).join(' · ') || (m.suggest ? 'Suggest a place after you join.' : 'Restaurant undecided.')}</p>${m.zone && screen === 'invitation' ? b('inviteMap', ic('Map', 17) + 'View area', 'link mid-link') : ''}</div>
  ${foot(b('in', 'Count me in', 'btn pill') + `<div class=between style="padding:12px 12px 0">${b('flex', 'Suggest a time', 'link')}${b('decline', 'Can’t make it', 'link')}</div>`)}`)
 }
+function preference(name, title, value, empty) {
+  const trigger = b('preference:' + name, '<span>' + e(value || empty) + '</span>' + ic('ChevronDown', 18),
+    'pref-trigger' + (value ? '' : ' empty'), 'aria-haspopup="dialog" aria-expanded="false"')
+  return `<label>${title}<input type=hidden name="${name}" value="${e(value)}">${trigger}</label>`
+}
 function diningFields(u) {
   return input('budget', 'Max per person before tax and tip ($)', u.budget || '', 'number', 'min=1 max=100000 placeholder="No limit"') +
-    input('cuisine', 'Favorite cuisine', u.cuisine, 'text', 'maxlength=45 placeholder="Any cuisine"') +
-    input('diet', 'Dietary needs', u.diet, 'text', 'maxlength=100 placeholder="Optional"')
+    preference('cuisine', 'Favorite cuisine', u.cuisine, 'Any cuisine') +
+    preference('diet', 'Dietary needs', u.diet, 'Optional')
 }
 const firstName = (name) => input('display', 'First name', name, 'text', 'required maxlength=22 autocomplete=given-name')
 
@@ -1045,16 +1057,12 @@ function profilePage() {
         ${firstName(account.name)}
         <p class=sm>${account.username.startsWith('whop~') ? 'Review your display name after signing in with Whop. ' : ''}Friends see this name on invitations and replies.</p>
         <h2>When I host</h2>
-        <div class=duo>
-          ${input('defaultArea', 'Usual area', account.defaultArea, 'text', 'maxlength=60 placeholder="City or area"')}
-          ${input('defaultTime', 'Start time', hm(account.defaultTime ?? 1170), 'time', 'required')}
-        </div>
+        ${input('defaultArea', 'Usual area', account.defaultArea, 'text', 'maxlength=60 placeholder="City or area"')}
         <h2>Dining preferences</h2>
-        <div class="duo profile-dining">${diningFields(account)}</div>
+        <div class=stack>${diningFields(account)}</div>
         <p class=sm>Only you see these. Edit them for any meal.</p>
         <button type=submit data-a=profileSave class="btn pill"><span class=btn-label>Save profile</span></button>
       </form>
-      ${b('preferences', '<span class=row>' + ic('Utensils', 18) + 'Bilt dining picks</span>' + ic('ChevronRight', 17), 'between line')}
     </div>`)
 }
 
@@ -1465,8 +1473,8 @@ function render() {
       )
     case 'availability':
       return availabilityPage()
-    case 'preferences':
-      return preferences()
+    case 'connection':
+      return connectionPage()
     case 'allPicks':
       return allPicks()
     case 'pick':
@@ -1606,6 +1614,7 @@ function requireAccount(cmd, back = screen, page = 'signup') {
 }
 function loadAccount(data) {
   account = data.account
+  if (account) storage.removeItem('dining:' + account.username)
   meals = data.meals || []
 }
 async function authenticate() {
@@ -1618,7 +1627,6 @@ async function authenticate() {
   loadAccount(await api(signup ? 'signup' : 'signin', details))
   pages.clear()
   if (signup) {
-    if (get('dining')) set('dining:' + account.username, get('dining'))
     for (const k of ['identity', 'name', 'meals', 'dining']) storage.removeItem(k)
   }
   storage.setItem('accountChange', String(Date.now()))
@@ -1637,7 +1645,7 @@ async function action(cmd) {
   if ((a === 'signup' && screen === 'login') || (a === 'login' && screen === 'signup'))
     return showPage(a)
   if (!account && a === 'profile') return requireAccount('profile', pageBack, 'login')
-  if (!account && ['new', 'planPick', 'in', 'flex', 'decline', 'preferences'].includes(a))
+  if (!account && ['new', 'planPick', 'in', 'flex', 'decline', 'connection'].includes(a))
     return requireAccount(cmd)
   if (a === 'login' && screen !== 'signup') return requireAccount('home', 'home', 'login')
   switch (a) {
@@ -1714,9 +1722,9 @@ async function action(cmd) {
       if (i) $('#profileForm').elements.namedItem(i).focus()
       return
     case 'profileSave': {
-      const { display, budget, cuisine, diet, defaultArea, defaultTime } = form('#profileForm')
+      const { display, budget, cuisine, diet, defaultArea } = form('#profileForm')
       account = (await api('profile', {
-        name: display, budget: +budget, cuisine, diet, defaultArea, defaultTime: mins(defaultTime),
+        name: display, budget: +budget, cuisine, diet, defaultArea,
       })).account
       pages.clear()
       toast('Profile saved.')
@@ -1724,7 +1732,7 @@ async function action(cmd) {
     }
     case 'signout':
       await api('signout')
-      storage.removeItem('dining:' + account.username)
+      resetDining()
       storage.setItem('accountChange', String(Date.now()))
       location.reload()
       return
@@ -1732,21 +1740,15 @@ async function action(cmd) {
       previewPlace=displayedPicks[Number(i)]
       previewBack=screen
       return push('pick')
-    case 'importPicks':
-      return importPicks()
-    case 'clearPicks':
-      storage.removeItem('dining:' + account.username)
-      previewPlace=null
-      pages.clear()
-      toast('Dining preferences removed.')
-      return go('home')
+    case 'preference':
+      return openPreference($('[data-a="preference:' + i + '"]'), ic)
     case 'planPick':
     case 'new':
       draft = {
         title: 'Saturday supper',
         area: account.defaultArea || '',
         date: day >= today() ? day : today(),
-        time: account.defaultTime ?? 1170,
+        time: 1170,
         places: [],
       }
       if(a==='planPick'){
@@ -2024,34 +2026,14 @@ async function action(cmd) {
     case 'handoff':
       return shareText('Continue planning on your laptop',location.origin + '/#meal/' + mid)
     case 'connectBilt':
-      return location.assign((await api('biltStart')).url)
+      return location.assign((await api('biltStart', {scope: $('[name=biltScope]').value})).url)
     case 'disconnectBilt':
       biltState = await api('biltDisconnect')
-      pages.clear()
+      storage.setItem('biltDisconnected', String(Date.now()))
+      resetDining()
       lastAvailability = null
-      storage.removeItem('dining:' + account.username)
       previewPlace = null
       return render()
-    case 'offersOnly':
-    case 'syncBilt': {
-      const offersOnly = a === 'offersOnly'
-      const {profile, succeeded} = await api('biltPicks',{scope:offersOnly?'offers':'historyAndOffers'})
-      const summary = validateProfile(profile)
-      pages.clear()
-      const sources = [succeeded.includes('history') && 'history', succeeded.includes('offers') && 'offers'].filter(Boolean).join(' and ')
-      const prior = localDining()
-      if (offersOnly && prior) {
-        prior.benefits = summary.benefits
-        prior.offersAt = summary.at
-        set('dining:' + account.username, prior)
-      } else if (summary.kinds.length || summary.visited.length || summary.benefits.length) {
-        set('dining:' + account.username, summary)
-      }
-      render()
-      if (!summary.kinds.length && !summary.visited.length && !summary.benefits.length)
-        return toast('Checked Bilt ' + sources + '. No dining matches found.')
-      return toast('Updated from Bilt · ' + sources)
-    }
     case 'table':
     case 'create':
     case 'invitation':
@@ -2075,8 +2057,9 @@ async function run(f, button) {
   } catch (err) {
     if (/Connect Bilt again/i.test(err.message)) {
       biltState = {...biltState,connected:false}
+      resetDining()
       lastAvailability = null
-      go(m?.host && !m.booked && !m.reserving ? 'bilt' : 'preferences')
+      go(m?.host && !m.booked && !m.reserving ? 'bilt' : 'connection')
     }
     if (err.name === 'TimeoutError' || err.name === 'TypeError')
       toast('Connection interrupted. Check the latest plan before trying again.')
@@ -2138,7 +2121,6 @@ app.addEventListener('submit', (event) => {
     message: 'message',
     reply: 'reply',
     plan: 'saveplan',
-    diningImport: 'importPicks',
     custom: 'custom',
     slots: 'times',
     options: 'settingsSave',
@@ -2168,10 +2150,11 @@ async function boot() {
     biltState = data.bilt || {}
     whopEnabled = data.whop
     loadAccount(data)
+    if (account) void refreshDining()
   }
   if (['connect-bilt','bilt-connected','bilt-error','bilt-result'].includes(kind)) {
     history.replaceState(null, '', '/')
-    if (!account) return requireAccount('preferences', 'home', 'login')
+    if (!account) return requireAccount('connection', 'home', 'login')
     if (kind === 'bilt-error') toast('Bilt could not connect. Check member access and try again.')
     if (kind === 'bilt-result') i = sessionStorage.biltMid
     if (i) {
@@ -2185,8 +2168,9 @@ async function boot() {
       return
     }
     if (kind === 'bilt-result') return home()
+    if (kind === 'bilt-connected' && connected() && biltState.personalized) return go('explore')
     home()
-    return go('preferences')
+    return go('connection')
   }
   if (kind === 'whop' || kind === 'whop-error') {
     const pending = JSON.parse(sessionStorage.whopReturn || '{}')
@@ -2224,6 +2208,11 @@ async function boot() {
 }
 window.addEventListener('storage', event => {
   if (event.key === 'accountChange') location.reload()
+  if (event.key === 'biltDisconnected' && connected()) {
+    biltState = {...biltState, connected:false}
+    resetDining()
+    if (['explore','home','allPicks','pick','connection'].includes(screen)) render()
+  }
 })
 window.addEventListener('hashchange', () => run(boot))
 run(boot)
@@ -2237,7 +2226,7 @@ function privateTie() {
     (familiar.length === 1 && familiar[0])
   if (!pick) return ''
   const why = benefitFor(pick, profile, m.date) ? 'You have a matching benefit here.' : 'You’ve dined here before.'
-  return `<aside class=dining-note><strong>Only you · ${e(pick.name)}</strong>
+  return `<aside class=dining-note data-private-dining><strong>Only you · ${e(pick.name)}</strong>
     <p>${choices.length} places fit the group equally well. ${why}</p>
     ${b('chooseTie:' + pick.id, 'Review this table', 'link')}</aside>`
 }

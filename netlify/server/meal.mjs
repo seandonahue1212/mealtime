@@ -1,3 +1,4 @@
+import { cuisineMatches } from '../../web/dining.js'
 import { directoryVenue } from './nyc.mjs'
 import { randomBytes, createHash } from 'node:crypto'
 export const id = () => randomBytes(20).toString('hex')
@@ -110,7 +111,7 @@ function reply(x) {
     flex: !!x.flex,
     budget: num(x.budget || 0, 0, 100000),
     cuisine: clean(x.cuisine, 45),
-    diet: clean(x.diet, 100),
+    diet: clean(x.diet, 500),
     declined: !!x.declined,
   }
 }
@@ -202,7 +203,7 @@ export function match(m) {
         (s, u) =>
           s +
           (m.votes[u.id]?.[p.id] || 0) +
-          (u.cuisine && p.kind.toLowerCase().includes(u.cuisine.toLowerCase()) ? 1 : 0),
+          (cuisineMatches(p.kind, u.cuisine) ? 1 : 0),
         0,
       )
       if (!missing.length) {

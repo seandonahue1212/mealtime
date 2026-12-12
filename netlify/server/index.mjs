@@ -1,5 +1,5 @@
 import { directoryVenue } from './nyc.mjs'
-import { biltConfig, authorize, memberState, liveMember, privatePicks, finishLogin, disconnectBilt,
+import { biltConfig, authorize, memberState, liveMember, privateRecommendations, finishLogin, disconnectBilt,
   availability, lookup, applyLookup, previewBooking, reserve, cartFor } from './bilt.mjs'
 import { begin, callback, flowCookie, identify, whopConfig } from './whop.mjs'
 import { whopSignIn } from './accounts.mjs'
@@ -101,27 +101,6 @@ async function locations(input, ip) {
   return result
 }
 setInterval(() => searches.clear(), 900000).unref()
-// Single-use encrypted handoff. No keys, account identifiers or meals.
-const transfers = new Map()
-setInterval(()=>{
-  for(const [k,v] of transfers) if(v.until <= Date.now())transfers.delete(k)
-},30000).unref()
-function transfer({action,handle,box},ip){
-  check(typeof handle==='string' && /^[0-9a-f]{64}$/.test(handle))
-  const bucket='transfer:'+ip
-  const n=rate.get(bucket)||0
-  check(n<20,'Please wait a minute.')
-  rate.set(bucket,n+1)
-  if(action==='publishPicks'){
-    check(transfers.size<300 && !transfers.has(handle) && typeof box==='string' && /^[A-Za-z0-9+/=]{40,21000}$/.test(box))
-    transfers.set(handle,{box,until:Date.now()+300000})
-    return {ok:true}
-  }
-  const packet=transfers.get(handle)
-  check(packet && packet.until>Date.now(),'Code unavailable. Get a fresh code on your laptop.')
-  transfers.delete(handle)
-  return {box:packet.box}
-}
 async function queued(k, run) {
   if (!k) return run()
   const task = (queues.get(k) || Promise.resolve()).catch(() => {}).then(run)
@@ -142,6 +121,13 @@ async function api(x, req, res, ip) {
     const count = rate.get(bucket) || 0
     check(count < 15, 'Please wait a minute.')
     rate.set(bucket, count + 1)
+  }
+  // This read may wait on Bilt. Keep sign-out, disconnect and saves independent.
+  if (x.action === 'biltRecommendations') {
+    const account = store && (await read(store))?.data
+    if (!account || !authenticated(account, auth) || x.username !== account.username) return {}
+    check(typeof x.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date))
+    return privateRecommendations(auth.token, x.date, account.profile.cuisine)
   }
   return queued(store, async () => {
     const snap = store && await read(store)
@@ -167,14 +153,10 @@ async function api(x, req, res, ip) {
       return { error: 'Sign in again to continue.' }
     }
     if (x.action === 'biltState') return memberState(auth.token)
-    if (x.action === 'biltStart') return authorize(auth.token, x.mid)
+    if (x.action === 'biltStart') return authorize(auth.token, x.mid, x.scope)
     if (x.action === 'biltDisconnect') {
       disconnectBilt(auth.token)
       return memberState(auth.token)
-    }
-    if (x.action === 'biltPicks') {
-      check(x.scope === 'offers' || x.scope === 'historyAndOffers', 'Choose which data to use.')
-      return privatePicks(auth.token, x.scope === 'offers')
     }
     if (x.action === 'biltAvailability') {
       // Read-only check before creating a meal. Never accept provider IDs from the browser.
@@ -388,10 +370,6 @@ const server = createServer(async (req, res) => {
         check(false, 'Invalid request.')
       }
       check(typeof x?.action === 'string')
-      if (x.action === 'publishPicks' || x.action === 'takePicks') {
-        res.end(JSON.stringify(transfer(x,ip)))
-        return
-      }
       if (x.action === 'checkPolicy') {
         const p = venues.find(v => v.id === x.pid)
         check(p && sources.get(p.id)?.policy, 'No published group terms for this restaurant.')

@@ -42,6 +42,8 @@ function exact(a, b) {
 }
 const kindKey = (s) =>
   ({
+    asianasianfusion: 'asianfusion',
+    jewishkosher: 'jewish',
     tuscan: 'italian',
     pasta: 'italian',
     sushi: 'japanese',
@@ -49,6 +51,11 @@ const kindKey = (s) =>
     tacos: 'mexican',
     bistro: 'french',
   })[key(s)] || key(s)
+export function cuisineMatches(kind, favorite) {
+  if (!favorite || !kind) return false
+  if (key(favorite) === 'pizza') return key(kind) === 'pizza'
+  return kindKey(kind) === kindKey(favorite)
+}
 function* records(value, depth = 0) {
   if (!value || typeof value !== 'object' || depth > 9 || value.success === false) return
   if (!Array.isArray(value)) yield value
@@ -261,7 +268,6 @@ function recommend(
   context = () => 0,
   limit = Infinity,
 ) {
-  const favorite = kindKey(cuisine)
   const pool = [...catalog, ...(profile?.extra || [])]
   const rows = pool.map((p) => {
     const familiar = !!profile?.visited.includes(merchant(p.name))
@@ -269,7 +275,7 @@ function recommend(
     const kind = kindKey(p.kind)
     let seed = 2166136261
     for (const c of day + key(p.name)) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619)
-    const preference = favorite && kind === favorite ? 4 : profile?.kinds.includes(kind) ? 3 : 0
+    const preference = cuisineMatches(p.kind, cuisine) ? 4 : profile?.kinds.includes(kind) ? 3 : 0
     const score =
       context(p) +
       (familiar ? 0 : preference) +
@@ -305,11 +311,10 @@ function recommend(
   return result
 }
 
-// The companion is a separate trust boundary. Never copy arbitrary fields
-// from an imported record into a restaurant, the DOM, or an invitation.
+// Allow only display fields and ranking signals from the private response.
 function validateProfile(raw, now = Date.now()) {
   const fail = () => {
-    throw Error('Get a fresh code from the host companion.')
+    throw Error('Dining preferences are unavailable.')
   }
   if (!raw || !Number.isSafeInteger(raw.at) || raw.at > now + 300000 || raw.at <= now - 14 * dayMs)
     fail()

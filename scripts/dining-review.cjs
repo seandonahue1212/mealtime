@@ -1,13 +1,11 @@
-// Run against localhost. For production, simulate the signed-in account and only test the expiring handoff.
+// Synthetic session only. Never connect to a real member or write to the deployed app.
 const { chromium, webkit } = require('playwright')
 const assert = require('node:assert/strict')
 const url = process.env.URL || 'http://localhost:4130'
-const local = new URL(url).hostname === 'localhost'
 const engine = process.env.ENGINE === 'webkit' ? webkit : chromium
 
 async function run() {
-  const { seal } = await import('../web/transfer.js')
-  const { diningProfile } = await import('../web/dining.js')
+  const { diningProfile, recommend } = await import('../web/dining.js')
   const browser = await engine.launch({
     executablePath: engine === webkit ? process.env.WEBKIT : process.env.BROWSER,
   })
@@ -35,12 +33,6 @@ async function run() {
     page.on('request', (req) => {
       if (req.method() === 'POST') writes.push(req.postData())
     })
-    const post = async (body) =>
-      fetch(url + '/api', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      })
     const catalog = await fetch(url + '/places').then((r) => r.json())
     const pep = catalog.find((p) => p.id === 'pep')
     const until = new Date(Date.now() + 3 * 86400000).toISOString()
@@ -59,44 +51,53 @@ async function run() {
       ],
       [],
     )
-    const { box, handle, code } = await seal(profile)
-    assert.ok((await post({ action: 'publishPicks', box, handle })).ok)
-    if (!local)
-      await page.route('**/api', async (route) => {
-        const { action } = route.request().postDataJSON()
-        if (action === 'session')
-          return route.fulfill({
-            json: { account: { username: 'synthetic', name: 'Tester' }, meals: [] },
-          })
-        if (action !== 'takePicks') return route.abort()
-        return route.continue()
-      })
+    let enabled = false,
+      reads = 0
+    await page.route('**/api', async (route) => {
+      const { action, date } = route.request().postDataJSON()
+      if (action === 'session')
+        return route.fulfill({
+          json: {
+            account: { username: 'synthetic', name: 'Tester' },
+            meals: [],
+            bilt: {
+              member: true,
+              connected: enabled,
+              personalized: enabled,
+              until: Date.now() + 900000,
+            },
+          },
+        })
+      if (action === 'biltRecommendations') {
+        reads++
+        const order = recommend(catalog, profile, date).map((p) => p.id)
+        return route.fulfill({ json: { profile, order } })
+      }
+      if (action === 'biltDisconnect') {
+        enabled = false
+        return route.fulfill({ json: { member: true, connected: false } })
+      }
+      return route.fulfill({ json: {} })
+    })
+    const menu = page.getByRole('button', { name: 'Profile menu' })
     await page.goto(url)
     await tap('home')
     await page.getByText('Places to try', { exact: true }).waitFor()
-    const accounts = await page.locator('.plate-button').count()
-    if (local && accounts) {
-      const signup = require('./test-account.cjs')
-      await tap('profile')
-      await tap('signup')
-      await signup(page, 'Tester')
-      await tap('home')
-    }
-    const menu = page.getByRole('button', { name: 'Profile menu' })
-    const prefs = async () => {
-      await menu.click()
-      await tap('profile')
-      await tap('preferences')
-    }
-    await prefs()
-    await page.fill('[name=pair]', code.match(/.{4}/g).join(' '))
-    await tap('importPicks')
-    await page.getByText('Picked for you').waitFor()
+    assert.equal(reads, 0)
+    await menu.click()
+    await tap('profile')
+    assert.doesNotMatch(await page.locator('body').innerText(), /Bilt|Import picks/)
+    await page.evaluate(() => localStorage.setItem('dining:synthetic', 'old preferences'))
+    enabled = true
     await page.reload()
     await page.locator('[data-screen=explore]').waitFor()
     assert.doesNotMatch(await page.locator('body').innerText(), /Bilt|Example reward/)
     await tap('home')
     await page.getByText('Picked for you').waitFor()
+    assert.equal(reads, 1)
+    assert.ok(
+      await page.evaluate(() => !Object.keys(localStorage).some((k) => k.startsWith('dining:'))),
+    )
     await page.evaluate(() => document.fonts.ready)
     await shot('personal')
     assert.equal(await page.locator('.pick-card strong').first().innerText(), 'Pepolino')
@@ -107,46 +108,23 @@ async function run() {
     await page.getByRole('button', { name: /Pepolino/ }).click()
     await page.getByText('Example reward').waitFor()
     await shot('benefit')
-    assert.equal((await post({ action: 'takePicks', handle })).status, 400)
     await tap('planPick')
     await page.locator('#chosen-benefit .dining-note').waitFor()
     await page.fill('[name=date]', new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10))
     await page.locator('#chosen-benefit .dining-note').waitFor({ state: 'detached' })
-    if (local) {
-      if (!accounts) await page.fill('#plan [name=name]', 'Tester')
-      await tap('saveplan')
-      const src = await page.locator('img[alt="Invitation QR code"]').getAttribute('src')
-      const guest = await browser.newPage(config)
-      await guest.goto(new URL(src, url).searchParams.get('url'))
-      await guest.locator('[data-a=in]').waitFor()
-      assert.doesNotMatch(await guest.locator('body').innerText(), privateText)
-      await page.goto(url)
-      await page.reload()
-    } else await tap('home')
-    assert.ok(
-      writes.every((w) => !w.includes(code) && !/visited|benefits|Example reward|555555/.test(w)),
-    )
-    await prefs()
-    await tap('clearPicks')
+    await page.reload()
+    await menu.click()
+    await tap('connection')
+    await tap('disconnectBilt')
+    await page.locator('[data-a=disconnectBilt]').waitFor({ state: 'detached' })
+    await page.reload()
+    await tap('home')
     await page.getByText('Places to try', { exact: true }).waitFor()
-    if (local && accounts) {
-      await prefs()
-      const next = await seal(profile)
-      await post({ action: 'publishPicks', handle: next.handle, box: next.box })
-      await page.fill('[name=pair]', next.code)
-      await tap('importPicks')
-      await page.getByText('Picked for you').waitFor()
-      await menu.click()
-      await tap('signout')
-      await page.getByRole('button', { name: 'Sign in / Sign up' }).waitFor()
-      assert.ok(
-        await page.evaluate(() => !Object.keys(localStorage).some((k) => k.startsWith('dining:'))),
-      )
-    }
+    assert.ok(writes.every((w) => !/visited|benefits|Example reward|555555/.test(w)))
     assert.deepEqual(errors, [])
     console.log(
       engine.name(),
-      local ? 'local flow with guest' : 'deployed flow with isolated test session',
+      'automatic suggestions and disconnect with an isolated session',
       'passed',
     )
   } finally {

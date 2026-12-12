@@ -1,5 +1,4 @@
-import { diningProfile, unmatched } from '../web/dining.js'
-import { seal } from '../web/transfer.js'
+import { diningProfile, unmatched, merchant, recommend } from '../web/dining.js'
 import { venues as regular } from '../netlify/server/meal.mjs'
 import { featured } from '../web/neighborhoods.js'
 const venues = [...regular, ...featured]
@@ -90,19 +89,32 @@ async function collect(member, now = Date.now(), offersOnly = false) {
   const profile = diningProfile(venues, data.history, data.offers, data.search, now)
   return { profile, succeeded }
 }
-async function publish(member) {
-  const { profile, succeeded } = await collect(member)
-  if (!profile.kinds.length && !profile.visited.length && !profile.benefits.length) {
-    return { succeeded, empty: true }
+// One read per connection, including concurrent page loads. Only recognized
+// directory matches and cuisine signals are needed for nearby ranking.
+async function recommendations(member, current, date, cuisine) {
+  if (!current() || !['offers', 'historyAndOffers'].includes(member.scope)) return {}
+  if (!member.summary) {
+    const source = {
+      tools: member.tools,
+      read(name, args) {
+        if (!current()) throw Error('Connection closed.')
+        return member.read(name, args)
+      },
+    }
+    member.summary = collect(source, Date.now(), member.scope === 'offers').then(({profile}) => {
+      const known = new Set(venues.map(p => merchant(p.name)))
+      return {
+        at: profile.at,
+        kinds: profile.kinds,
+        visited: profile.visited.filter(name => known.has(name)),
+        benefits: profile.benefits.filter(p => known.has(merchant(p.name))),
+        extra: [],
+      }
+    })
   }
-  const { code, handle, box } = await seal(profile)
-  const response = await fetch('https://mealtime-supper.netlify.app/api', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'publishPicks', handle, box }),
-    signal: AbortSignal.timeout(12000),
-  })
-  if (!response.ok || !(await response.json()).ok) throw Error()
-  return { code, succeeded, history: !!(profile.visited.length || profile.kinds.length) }
+  const profile = await member.summary
+  if (!current() || !(profile.kinds.length || profile.visited.length || profile.benefits.length)) return {}
+  const order = recommend(regular, profile, date, Date.now(), cuisine).map(p => p.id)
+  return {order, profile}
 }
-export { argsFor, collect, publish }
+export { argsFor, collect, recommendations }

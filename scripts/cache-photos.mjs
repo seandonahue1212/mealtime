@@ -2,8 +2,9 @@ import { stat, writeFile, rename } from 'node:fs/promises'
 import sharp from 'sharp'
 import { sources } from './venue-photos.mjs'
 const refresh = process.argv.includes('--refresh')
-const queue = Object.entries(sources)
-let paused = false
+const selected = process.argv.slice(2).filter((arg) => !arg.startsWith('--'))
+const queue = Object.entries(sources).filter(([key]) => !selected.length || selected.includes(key))
+let paused = process.argv.includes('--reviewed')
 async function discover(site, known) {
   if (paused) return known
   const headers = { 'Content-Type': 'application/json' }
@@ -50,11 +51,15 @@ async function save(url, file) {
   const img = sharp(Buffer.concat(bytes), { limitInputPixels: 48000000 })
   const { width, height } = await img.metadata()
   if (width < 400 || height < 230) throw Error('Too small')
-  const output = await img
-    .rotate()
-    .resize(864, 560, { fit: 'cover', position: 'attention' })
-    .webp({ quality: 77 })
-    .toBuffer()
+  // Two pixels per display pixel on a 432px phone. All venues share
+  // the same crop and quality ceiling, including very large originals.
+  const crop = img.rotate().resize(864, 560, { fit: 'cover', position: 'attention' })
+  let output
+  for (const quality of [77, 72, 67]) {
+    output = await crop.clone().webp({ quality }).toBuffer()
+    if (output.length <= 150 * 1024) break
+  }
+  if (output.length > 150 * 1024) throw Error('Preview too large')
   const { channels } = await sharp(output).stats()
   if (channels.every((channel) => channel.stdev < 8)) throw Error('Blank image')
   await writeFile(file + '.new', output)

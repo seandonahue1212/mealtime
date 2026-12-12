@@ -42,9 +42,67 @@
   filter: brightness(0.91);
   box-shadow: none;
 }
-.top > button.ball[data-contact],
-.masthead button[data-a='profile'][data-contact] {
+.top > button.ball[data-contact] {
   background: #eeebec;
+}
+.plate-button {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 44px;
+  border-radius: 10px;
+}
+.account-entry {
+  padding-right: 12px;
+  border-radius: 24px;
+  background: var(--p);
+  color: var(--r);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.account-entry .plate {
+  color: var(--b);
+  --paper: var(--p);
+}
+@media (max-width: 389px) {
+  .account-entry {
+    padding-inline: 9px;
+  }
+  .account-entry .plate {
+    display: none;
+  }
+}
+.plate-button:has(+ :popover-open) > svg:last-child {
+  transform: rotate(180deg);
+}
+.plate .fork,
+.plate .knife {
+  transform-origin: 22px 22px;
+}
+.plate .fork {
+  transform: translateX(-18px) rotate(0deg);
+}
+.plate .knife {
+  transform: translateX(18px) rotate(0deg);
+}
+/* Touch browsers can keep :hover after a tap. Start on release, once the finger is clear. */
+.plate-button:not(:focus-visible, .opening, :has(+ :popover-open)) .fork {
+  transform: var(--fork-hover, translateX(0) rotate(-43deg));
+}
+.plate-button:not(:focus-visible, .opening, :has(+ :popover-open)) .knife {
+  transform: var(--knife-hover, translateX(0) rotate(43deg));
+}
+@media (hover: hover) and (pointer: fine) {
+  .plate-button:hover {
+    --fork-hover: translateX(-18px) rotate(0deg);
+    --knife-hover: translateX(18px) rotate(0deg);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .plate-button :is(.fork, .knife) {
+    transition: transform 280ms var(--settle);
+  }
 }
 :where(.day.on, .area-marker, .tag, .picked-place, .quick-place, .invite-seat)[data-contact] {
   filter: brightness(0.9);
@@ -52,8 +110,7 @@
 .day:not(.on)[data-contact],
 .tools button[data-contact],
 .choice button.ball[data-contact],
-.calendar-head button[data-contact],
-.masthead button:first-child[data-contact] {
+.calendar-head button[data-contact] {
   color: var(--r);
   background-color: var(--p);
 }

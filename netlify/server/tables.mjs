@@ -1,0 +1,458 @@
+// Only bind provider identifiers from an unambiguous restaurant search result.
+// Never treat text in a menu, a suggested search time or a waitlist as inventory.
+const key = (s) =>
+  String(s ?? '')
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '')
+const street = (s) =>
+  key(
+    String(s || '')
+      .split(',')[0]
+      .toLowerCase()
+      .replace(/\bstreet\b/g, 'st')
+      .replace(/\bavenue\b/g, 'ave')
+      .replace(/\bwest\b/g, 'w')
+      .replace(/\beast\b/g, 'e'),
+  )
+const valid = (v) => v && typeof v === 'object' && v.success !== false && !v.error && !v.error_code
+function* objects(v, depth = 0) {
+  if (depth > 8 || !valid(v)) return
+  if (!Array.isArray(v)) yield v
+  for (const x of Object.values(v)) yield* objects(x, depth + 1)
+}
+function field(row, ...names) {
+  for (const name of names) {
+    const k = Object.keys(row || {}).find((k) => key(k) === key(name))
+    if (k != null && row[k] != null) return row[k]
+  }
+}
+export function restaurant(data, p) {
+  const found = new Map()
+  for (const row of objects(data)) {
+    const label = typeof row.markdown_link === 'string' && row.markdown_link.match(/\[([^\]]+)\]\(/)?.[1]
+    if (
+      key(field(row, 'merchantName', 'restaurantName', 'venueName', 'name', 'displayName') || label) !==
+      key(p.name)
+    )
+      continue
+    const address =
+      field(row, 'address', 'formattedAddress', 'streetAddress', 'addressLine1') || row.location?.address
+    const line =
+      typeof address === 'string'
+        ? address
+        : field(address, 'streetAddress', 'line1', 'street', 'addressLine1', 'formattedAddress')
+    const city =
+      field(address, 'city') ||
+      row.city ||
+      row.location?.city ||
+      (typeof line === 'string' && line.split(',')[1])
+    const expected = p.address?.split(',')[1]
+    const normalizeCity = (v) => key(v).replace(/^(nyc|manhattan|newyorkcity|newyorkny.*)$/, 'newyork')
+    if (
+      !/^\d/.test(p.address) ||
+      street(line) !== street(p.address) ||
+      !city ||
+      !expected ||
+      normalizeCity(city) !== normalizeCity(expected)
+    )
+      continue
+    const id = field(
+      row,
+      'merchantCatalogId',
+      'restaurantId',
+      'venueId',
+      'locationId',
+      'id',
+      'restaurantUuid',
+    )
+    if (!(typeof id === 'string' && id.trim()) && !Number.isSafeInteger(id)) continue
+    found.set(String(id), { id, row })
+  }
+  if (found.size === 1) return [...found.values()][0]
+}
+const clock = (time) =>
+  String(Math.floor(time / 60)).padStart(2, '0') + ':' + String(time % 60).padStart(2, '0')
+// Bilt takes local wall times, without a timezone offset. Built-in venues are in NYC.
+export function localWindow(plan, place, now = new Date()) {
+  let start = Math.max(0, plan.time - 120)
+  const end = Math.min(1439, plan.time + 120)
+  if (/, ?(new york|nyc|manhattan|brooklyn|queens)\b/i.test(place.address)) {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/New_York',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+      })
+        .formatToParts(now)
+        .map((p) => [p.type, p.value]),
+    )
+    const today = [parts.year, parts.month, parts.day].join('-')
+    if (plan.date < today) return
+    if (plan.date === today) start = Math.max(start, Number(parts.hour) * 60 + Number(parts.minute) + 1)
+  }
+  return start < end ? { start, end } : undefined
+}
+export function argumentsFor(tool, plan, place, match, slot) {
+  const spec = tool?.inputSchema
+  if (!spec?.properties) return
+  const args = {},
+    bound = new Set()
+  const bind = (label, value) => {
+    if (!(typeof value === 'string' && value.trim()) && !Number.isFinite(value)) return
+    bound.add(label)
+    return value
+  }
+  const values = {
+    query: place.name,
+    searchquery: place.name,
+    searchterm: place.name,
+    name: place.name,
+    restaurantname: place.name,
+    locationname: place.address?.split(',')[1]?.trim(),
+    resultlimit: 5,
+    merchantname: place.name,
+    search: place.name,
+    keyword: place.name,
+    term: place.name,
+    city: place.address?.split(',')[1]?.trim(),
+    location: place.address,
+    address: place.address,
+    latitude: place.lat,
+    longitude: place.lon,
+    lat: place.lat,
+    lng: place.lon,
+    lon: place.lon,
+  }
+  for (const [name, schema] of Object.entries(spec.properties)) {
+    const k = key(name)
+    let value
+    if (
+      [
+        'merchantcatalogid',
+        'restaurantid',
+        'restaurantuuid',
+        'venueid',
+        'locationid',
+        'diningrestaurantid',
+        'providerrestaurantid',
+      ].includes(k)
+    )
+      value = bind('venue', field(match?.row, name) ?? match?.id)
+    else if (['starttime', 'endtime'].includes(k) && tool.name === 'get_reservation_availability') {
+      const window = localWindow(plan, place)
+      if (!window) return
+      const time = k === 'starttime' ? window.start : window.end
+      value = bind('date', plan.date + 'T' + clock(time) + ':00')
+    } else if (['date', 'localdate', 'reservationdate', 'diningdate', 'startdate', 'day'].includes(k))
+      value = bind('date', plan.date)
+    else if (
+      [
+        'partysize',
+        'covers',
+        'guests',
+        'guestcount',
+        'numberofguests',
+        'diners',
+        'numguests',
+        'numberofpeople',
+        'partycount',
+        'size',
+      ].includes(k)
+    )
+      value = bind('count', plan.count)
+    else if (
+      ['time', 'starttime', 'localtime', 'reservationtime', 'preferredtime', 'requestedtime'].includes(k)
+    )
+      value = bind('time', slot?.row.raw_time ?? clock(slot?.minutes ?? plan.time))
+    else if (['datetime', 'reservationdatetime', 'startdatetime'].includes(k))
+      value = bind('time', bind('date', plan.date + 'T' + clock(slot?.minutes ?? plan.time) + ':00'))
+    else if (tool.purpose === 'search' && Object.hasOwn(values, k)) value = values[k]
+    else if (k === 'merchantid') value = field(slot?.row, name) ?? field(match?.row, name)
+    else if (
+      slot &&
+      ['reservationid', 'typeid', 'reservationattribute', 'duration', 'table'].includes(k)
+    )
+      value = field(slot.row, name)
+    else if (
+      [
+        'platform',
+        'provider',
+        'reservationprovider',
+        'bookingprovider',
+        'source',
+        'providerid',
+      ].includes(k)
+    )
+      value =
+        field(slot?.row, name, 'provider') ?? field(match?.row, name, 'provider', 'reservationProvider')
+    else if (
+      slot &&
+      [
+        'slotid',
+        'availabilityid',
+        'reservationtoken',
+        'bookingtoken',
+        'resytoken',
+        'configid',
+        'slottoken',
+        'token',
+        'reservationkey',
+        'availabilitytoken',
+      ].includes(k)
+    )
+      value = bind('slot', field(slot.row, name, ...(k === 'slotid' ? ['id'] : [])))
+    else if (slot && ['seatingtype', 'tabletype', 'seatingarea', 'experienceid'].includes(k))
+      value = field(slot.row, name)
+    else if (!slot && schema.default !== undefined) value = schema.default
+    if (value == null || typeof value === 'object') continue
+    if (schema.type === 'string') value = String(value)
+    if (['number', 'integer'].includes(schema.type)) {
+      value = Number(value)
+      if (
+        !Number.isFinite(value) ||
+        (schema.type === 'integer' && !Number.isSafeInteger(value)) ||
+        value < schema.minimum ||
+        value > schema.maximum
+      )
+        return
+    }
+    if (schema.enum && !schema.enum.includes(value)) return
+    args[name] = value
+  }
+  if ((spec.required || []).some((k) => args[k] == null)) return
+  if (tool.purpose === 'search') return Object.keys(args).length ? args : undefined
+  if (slot && bound.has('slot')) return args
+  if (bound.has('venue') && bound.has('date') && bound.has('count') && (!slot || bound.has('time')))
+    return args
+}
+function minutes(value, date) {
+  if (typeof value !== 'string') return
+  const m = value
+    .trim()
+    .match(/^(?:(\d{4}-\d\d-\d\d)[ T])?(\d{1,2}):(\d\d)(?::00(?:\.0+)?)?\s*(AM|PM|[+-]\d\d:\d\d)?$/i)
+  if (!m || (m[1] && m[1] !== date) || +m[3] > 59 || +m[2] > 23) return
+  let h = +m[2]
+  if (/^[ap]m$/i.test(m[4])) {
+    if (!h || h > 12) return
+    h = (h % 12) + (/^p/i.test(m[4]) ? 12 : 0)
+  }
+  return h * 60 + Number(m[3])
+}
+export function inventory(data, plan, match) {
+  const times = new Map()
+  let recognized = false
+  function visit(v, inside = false, depth = 0, parents = []) {
+    if (depth > 8) return
+    if (Array.isArray(v)) {
+      if (inside && !v.length) recognized = true
+      for (const child of v) visit(child, inside, depth + 1, parents)
+      return
+    }
+    if (typeof v === 'string' && inside) v = { time: v }
+    if (
+      !valid(v) ||
+      [v.available, v.isAvailable, v.is_available, v.bookable, v.isBookable, v.is_bookable].some(
+        (flag) => flag != null && flag !== true,
+      ) ||
+      /unavailable|sold|wait.?list|closed|cancel|request.only|pending|failed|error/i.test(
+        [v.status, v.type, v.slotType, v.availabilityType].join(' '),
+      ) ||
+      v.waitlist ||
+      v.isWaitlist ||
+      v.is_waitlist
+    )
+      return
+    const venue = field(v, 'merchantCatalogId', 'restaurantId', 'venueId'),
+      date = field(v, 'date', 'reservationDate', 'rawDate'),
+      count = field(v, 'partySize', 'covers', 'guestCount')
+    if (
+      (venue != null && String(venue) !== String(match.id)) ||
+      (date && date !== plan.date) ||
+      (count != null && Number(count) !== plan.count)
+    )
+      return
+    if (inside || v.available === true || v.isAvailable === true) {
+      const time = minutes(
+        field(
+          v,
+          'localTime',
+          'time',
+          'startTime',
+          'dateTime',
+          'reservationTime',
+          'startDateTime',
+          'startsAt',
+        ),
+        plan.date,
+      )
+      if (time != null) {
+        if (v.raw_time != null && minutes(v.raw_time, plan.date) !== time) return
+        if (v.raw_date != null && v.raw_date !== plan.date) return
+        const context = parents.findLast(
+          (parent) => parent.platform_info || parent.available_reservations,
+        )
+        if (context && (!v.platform || !v.raw_time || !v.raw_date || context.has_availability === false))
+          return
+        recognized = true
+        const previous = times.get(time)
+        const method = context?.platform_info?.[v.platform]?.booking_method
+        if (!previous) times.set(time, { minutes: time, row: v, parents, method, context })
+        else {
+          previous.ambiguous = true
+          if (method !== previous.method || v.platform !== previous.row.platform)
+            previous.method = 'mixed'
+        }
+      }
+    }
+    for (const [name, value] of Object.entries(v)) {
+      const list =
+        /^(availablereservations|availability|availabilities|slots|times|availabletimes|availabletimeslots|reservationslots|timeslots|availableslots|seatings|availabilityslots)$/.test(
+          key(name),
+        )
+      if (
+        list ||
+        [
+          'data',
+          'results',
+          'restaurants',
+          'options',
+          'groups',
+          'services',
+          'experiences',
+          'providers',
+          'shifts',
+        ].includes(name)
+      )
+        visit(value, list, depth + 1, [...parents, v])
+    }
+  }
+  visit(data)
+  return recognized ? times : null
+}
+export function slotTerms(slot) {
+  return [...(slot.parents || []), slot.context?.platform_info?.[slot.row.platform], slot.row].filter(Boolean)
+}
+// Some platforms specify a guarantee for the whole service, others per seat.
+// An external payment must stay with the restaurant's booking provider.
+function needsPayment(slot) {
+  return slotTerms(slot).some(obj => Object.entries(obj).some(([name, value]) => {
+    if (!value || value === 'false') return false
+    if (/deposit|prepay|payment|creditcard|cardrequired|requirescard|fee|price|guarantee/.test(key(name))) return true
+    return /terms|polic|cancellation|redirectreason/.test(key(name)) &&
+      /deposit|prepay|payment|card|fee|guarantee|charge|\$/i.test(JSON.stringify(value))
+  }))
+}
+export function bookingRoute(slot) {
+  const { row, context, method } = slot
+  const platform = { open_table: 'OpenTable', resy: 'Resy', sevenrooms: 'SevenRooms' }[row.platform]
+  if (needsPayment(slot)) {
+    const handoff = platform && context && !slot.ambiguous && trustedLink(slot)
+    return { method: handoff ? 'redirect' : 'direct', platform, payment: true }
+  }
+  if (!context) return { method: slot.ambiguous ? 'direct' : 'api' }
+  if (platform && method === 'redirect') return { method: 'redirect', platform }
+  if (
+    !platform ||
+    method !== 'api' ||
+    slot.ambiguous ||
+    row.requires_credit_card ||
+    context.redirect_reason ||
+    (row.platform === 'open_table' && !row.type_id)
+  )
+    return { method: 'direct', platform }
+  return { method: 'api', platform }
+}
+export function providerLink(slot) {
+  if (bookingRoute(slot).method !== 'redirect') return
+  return trustedLink(slot)
+}
+function trustedLink(slot) {
+  // Multiple seat types may share a clock time. Let the provider show the choices.
+  const links = [!slot.ambiguous && slot.row.booking_url,
+    slot.context?.platform_info?.[slot.row.platform]?.booking_url, slot.context?.booking_url]
+  const domain = { open_table: 'opentable.com', resy: 'resy.com', sevenrooms: 'sevenrooms.com' }[slot.row.platform]
+  for (const link of links) {
+    if (typeof link !== 'string') continue
+    try {
+      const url = new URL(link)
+      if (
+        url.protocol === 'https:' &&
+        !url.username &&
+        !url.password &&
+        !url.port &&
+        ['dinewithbilt.com', 'bilt.com', domain].some(host =>
+          host && (url.hostname === host || url.hostname.endsWith('.' + host)))
+      )
+        return url.href
+    } catch {}
+  }
+}
+export async function findTables(member, plan, place, expected) {
+  const tools = (kind) => member.tools.filter((t) => t.purpose === kind)
+  for (const search of tools('search').slice(0, 2)) {
+    const q = argumentsFor(search, plan, place)
+    if (!q) continue
+    // The catalog ID is taken only from the previously matched meal record.
+    const match =
+      expected && search.name === 'get_restaurant_by_name'
+        ? { id: expected, row: { merchant_catalog_id: expected } }
+        : restaurant(await member.read(search.name, q), place)
+    if (!match || (expected != null && match.id !== expected)) continue
+    for (const tool of tools('availability').slice(0, 2)) {
+      const args = argumentsFor(tool, plan, place, match)
+      if (!args) continue
+      const availability = await member.read(tool.name, args)
+      const slots = inventory(availability, plan, match)
+      if (!slots) continue
+      if (tool.name === 'get_reservation_availability') {
+        for (const t of slots.keys()) {
+          const stamp = plan.date + 'T' + clock(t) + ':00'
+          if (stamp < args.start_time || stamp > args.end_time) slots.delete(t)
+        }
+      }
+      return { match, slots, at: Date.now() }
+    }
+  }
+}
+export function bookingResult(data, plan, venueId) {
+  if (Array.isArray(data) && data.length !== 1) return 'unknown'
+  const result = Array.isArray(data) ? data[0] : data
+  if (!result || typeof result !== 'object') return 'unknown'
+  const r = result.reservation || result.data?.reservation || result.data || result
+  const confirmation = field(r, 'reservationId', 'confirmationNumber', 'confirmationCode', 'bookingId')
+  if (result.success === false && !confirmation) return 'rejected'
+  if (
+    result.success !== true ||
+    !((typeof confirmation === 'string' && confirmation.trim()) || Number.isSafeInteger(confirmation))
+  )
+    return 'unknown'
+  for (const part of [result, result.data, r].filter(Boolean)) {
+    if (!valid(part) || (part.status && !/^(confirmed|booked|success)$/i.test(part.status)))
+      return 'unknown'
+    const venue = field(part, 'merchantCatalogId', 'restaurantId', 'venueId') ?? part.restaurant?.id
+    const date = field(part, 'date', 'reservationDate')
+    const count = field(part, 'partySize', 'covers', 'guestCount')
+    const time = field(
+      part,
+      'time',
+      'localTime',
+      'reservationTime',
+      'dateTime',
+      'startTime',
+      'startDateTime',
+    )
+    if (
+      (venue != null && String(venue) !== String(venueId)) ||
+      (date != null && date !== plan.date) ||
+      (count != null && Number(count) !== plan.count) ||
+      (time != null && minutes(time, plan.date) !== plan.time)
+    )
+      return 'unknown'
+  }
+  return 'confirmed'
+}

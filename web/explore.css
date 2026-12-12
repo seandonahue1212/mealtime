@@ -4,28 +4,6 @@
 .masthead .row {
   gap: 5px;
 }
-.explore-head .plate-button {
-  display: grid;
-  place-content: center;
-  width: 44px;
-  height: 44px;
-}
-.explore-head .plate .knife,
-.explore-head .plate .fork {
-  transform-origin: 22px 22px;
-}
-.explore-head .plate .knife {
-  transform: rotate(43deg);
-}
-.explore-head .plate .fork {
-  transform: rotate(-43deg);
-}
-.explore-head .plate-button:is(:hover, :focus-visible, [data-contact], .opening) .knife {
-  transform: translateX(18px);
-}
-.explore-head .plate-button:is(:hover, :focus-visible, [data-contact], .opening) .fork {
-  transform: translateX(-18px);
-}
 @media (max-width: 360px) {
   .datebook .agenda-heading h1 {
     font-size: 32px;
@@ -80,6 +58,54 @@
 }
 .explore-dock .btn.ghost {
   --face: #f5f4f4;
+}
+/* Keep phone actions at the safe edge and the Netlify badge above them. */
+@media (max-width: 840px) {
+  body {
+    --action-bottom: max(12px, env(safe-area-inset-bottom));
+    --action-height: 55px;
+    --action-top: 16px;
+  }
+  body:has(#nl-badge-frame) {
+    --action-top: 64px;
+  }
+  body:has(main > [data-screen='explore'], main > [data-screen='pick']) #nl-badge-frame {
+    bottom: calc(var(--action-bottom) + var(--action-height)) !important;
+    right: max(0px, (100% - 500px) / 2) !important;
+  }
+  [data-screen='explore'],
+  [data-screen='pick'] {
+    padding-bottom: calc(var(--action-top) + var(--action-height) + var(--action-bottom) + 12px) !important;
+  }
+  /* Only the pills intercept taps. The feed scrolls through the space around them. */
+  .explore-dock {
+    bottom: var(--action-bottom);
+    padding-block: 0;
+    background: transparent;
+    border: 0;
+    pointer-events: none;
+  }
+  .explore-dock .btn {
+    pointer-events: auto;
+    --edge: 0 2px 5px #221e2124, 0 6px 18px #221e2126;
+  }
+  .explore-dock .btn.ghost {
+    --face: white;
+  }
+  [data-screen='pick'] .foot {
+    position: fixed;
+    inset: auto 0 0;
+    margin-inline: auto;
+    transform: none;
+    width: min(100%, 500px);
+    padding-block: var(--action-top) var(--action-bottom);
+    background: white;
+    border-top: 1px solid var(--l);
+  }
+  .explore-dock .btn,
+  [data-screen='pick'] .foot .btn {
+    min-height: var(--action-height);
+  }
 }
 .venue-row {
   display: grid;
@@ -194,8 +220,5 @@
 @media (prefers-reduced-motion: no-preference) {
   .venue-row {
     transition: opacity 0.14s;
-  }
-  .explore-head .plate g {
-    transition: transform 210ms var(--settle);
   }
 }

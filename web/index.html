@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
     <title>Meal planner</title>
     <meta name="theme-color" content="#ffffff" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -18,8 +21,8 @@
       crossorigin
     />
     <script>
-      // Reuse one public catalog request even in WebKit with no-store responses.
-      window.openingPlaces = fetch('/places')
+      // Load public menu selections in the same request as the opening catalog.
+      window.openingPlaces = fetch('/places?menus=1&v=2')
         .then((r) => r.json())
         .catch(() => null)
       if (!location.hash && !localStorage.exploreArea && !localStorage.nearMe) {

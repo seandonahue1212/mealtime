@@ -88,13 +88,13 @@ const messages = {
   custom: 'Adding place…',
   addid: 'Adding place…',
   removePlace: 'Removing place…',
+  removeMeal: 'Deleting…',
   message: 'Sending message…',
   share: 'Preparing invitation…',
   openLink: 'Opening invitation…',
   open: 'Opening meal…',
   cast: 'Saving vote…',
   undo: 'Undoing vote…',
-  verify: 'Checking menu…',
   agree: 'Updating menu…',
 }
 
@@ -122,6 +122,21 @@ export function pending(button) {
       else button.setAttribute('aria-label', previousName)
     }
   }
+}
+
+export async function settlePlate(button) {
+  button.classList.add('opening')
+  if (reduced.matches) return
+
+  // Let a quick tap start its transitions before collecting the two animations.
+  await new Promise(requestAnimationFrame)
+  const movements = Array.from(button.querySelectorAll('.fork, .knife'))
+    .flatMap(utensil => utensil.getAnimations())
+  await Promise.allSettled(movements.map(animation => animation.finished))
+
+  // The finished promises resolve before paint. Show the final pose briefly.
+  await new Promise(requestAnimationFrame)
+  await new Promise(resolve => setTimeout(resolve, 100))
 }
 
 export function settleSelection(element) {

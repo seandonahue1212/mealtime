@@ -1,5 +1,8 @@
+import { isDiningVenue } from '../../web/venue-filter.js'
+import { cityTile } from './nyc.mjs'
 import { VectorTile } from '@mapbox/vector-tile'
 import Pbf from 'pbf'
+import { streetPlan } from '../../web/neighborhoods.js'
 
 // Only accept integer cells of OpenFreeMap's z14 grid. Precise GPS and
 // personal ranking signals never enter the server's discovery cache.
@@ -61,7 +64,7 @@ async function load(x, y) {
       p = f.properties
     const group = allowed.has(p.subclass) ? p.subclass : p.class
     const name = (p.name || p.name_en || '').toString().trim()
-    if (!allowed.has(group) || !name || name.length > 60 || f.type !== 1) continue
+    if (!allowed.has(group) || f.type !== 1 || name.length > 60 || !isDiningVenue(name)) continue
     const [lon, lat] = f.toGeoJSON(x, y, 14).geometry.coordinates
     if (!Number.isFinite(lon) || !Number.isFinite(lat)) continue
     const kind = group === 'restaurant' ? 'Restaurant' : /coffee|cafe/.test(group) ? 'Café' : 'Bar'
@@ -82,6 +85,20 @@ export async function cell(x, y) {
   cache.set(key, { until: Date.now() + 3600000, value })
   return value
 }
+// Resolve only a public POI from a discovery tile. Never use the device's
+// location, its search label, or client-supplied URLs as a menu query.
+export async function mapVenue({ x, y, index, name }, loadCell = cell) {
+  if (!Number.isInteger(index) || index < 0 || typeof name !== 'string') return
+  const { places, streets } = await loadCell(x, y)
+  const row = places[index]
+  if (!row || row[0] !== name) return
+  const [, , lat, lon] = row
+  const road = streetPlan({ lat, lon }, { x, y, streets }).name
+  const city = lat > 40.49 && lat < 40.92 && lon > -74.04 && lon < -73.7 ? 'New York' : ''
+  const address = [road, city].filter(Boolean).join(', ')
+  return { id: 'map:' + [lat, lon, name].join(':'), name, address }
+}
+
 export async function discovery(req, res, url, rate) {
   const key = 'tiles:' + (req.headers['x-nf-client-connection-ip'] || req.socket.remoteAddress)
   const n = rate.get(key) || 0
@@ -96,9 +113,14 @@ export async function discovery(req, res, url, rate) {
     return res.end('[]')
   }
   try {
-    const result = await cell(...raw.map(Number))
+    const [x,y] = raw.map(Number)
+    const branches = cityTile(x,y)
+    const result = await cell(x,y).catch(err => {
+      if (!branches.length) throw err
+      return {places:[],streets:[]}
+    })
     res.setHeader('Cache-Control', 'public,max-age=1800,stale-while-revalidate=3600')
-    return res.end(JSON.stringify(result))
+    return res.end(JSON.stringify({...result,branches}))
   } catch {
     res.writeHead(503)
     return res.end('[]')

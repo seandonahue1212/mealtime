@@ -9,3 +9,14 @@
    Referrer-Policy="no-referrer"
    X-Content-Type-Options="nosniff"
    X-Frame-Options="SAMEORIGIN"
+
+# Public sign-in identifier. No Whop secret or commerce permissions.
+[context.production.environment]
+ WHOP_CLIENT_ID="app_F9fPtGWSonK1xL"
+ WHOP_ENV="production"
+ BILT_MCP_ENABLED="true"
+
+[[headers]]
+ for="/venue-*.webp"
+ [headers.values]
+   Cache-Control="public, max-age=604800, stale-while-revalidate=86400"

@@ -185,6 +185,227 @@ export const featured = [
     'bld',
     'www.rosemarysnyc.com',
   ],
+  ['1803', '1803', 'Creole', '82 Reade St', 'Tribeca', 40.71543, -74.00724, 'ldn', '1803nyc.com'],
+  [
+    'matto',
+    'Matto Espresso',
+    'Café',
+    '299 Broadway',
+    'Tribeca',
+    40.71516,
+    -74.00569,
+    'bl',
+    'www.matto.com',
+  ],
+  [
+    'duane',
+    'Duane Park Patisserie',
+    'Bakery',
+    '179 Duane St',
+    'Tribeca',
+    40.7175,
+    -74.01005,
+    'bl',
+    'duaneparkpatisserie.com',
+  ],
+  [
+    'monk',
+    'Monk McGinns',
+    'Irish pub',
+    '57 Murray St',
+    'Tribeca',
+    40.71433,
+    -74.00971,
+    'ldn',
+    'monkmcginnsnyc.com',
+  ],
+  [
+    'm15',
+    'M1-5 Bar and Lounge',
+    'Bar',
+    '52 Walker St',
+    'Tribeca',
+    40.71912,
+    -74.00328,
+    'dn',
+    'm1-5.com',
+  ],
+  [
+    'spaniard',
+    'The Spaniard',
+    'Pub',
+    '190 W 4th St',
+    'West Village',
+    40.73276,
+    -74.00217,
+    'ldn',
+    'www.thespaniardnyc.com',
+  ],
+  [
+    'bobo',
+    'Bobo',
+    'French',
+    '181 W 10th St',
+    'West Village',
+    40.73441,
+    -74.0026,
+    'ld',
+    'www.bobonyc.com',
+  ],
+  [
+    'jeffreys',
+    "Jeffrey's Grocery",
+    'Seafood',
+    '172 Waverly Pl',
+    'West Village',
+    40.73391,
+    -74.00134,
+    'bld',
+    'www.jeffreysgrocery.com',
+  ],
+  [
+    'joseph',
+    'Joseph Leonard',
+    'American',
+    '170 Waverly Pl',
+    'West Village',
+    40.73359,
+    -74.00165,
+    'bld',
+    'www.josephleonard.com',
+  ],
+  [
+    'tinys',
+    'Tiny’s and The Bar Upstairs',
+    'American',
+    '135 W Broadway',
+    'Tribeca',
+    40.71682,
+    -74.00801,
+    'ld',
+    'www.tinysnyc.com',
+  ],
+  [
+    'anejo',
+    'Añejo Tribeca',
+    'Mexican',
+    '301 Church St',
+    'Tribeca',
+    40.71931,
+    -74.00425,
+    'ldn',
+    'anejotribeca.com',
+  ],
+  [
+    'grey',
+    'The Grey Dog',
+    'Café',
+    '49 Carmine St',
+    'West Village',
+    40.73,
+    -74.00392,
+    'bld',
+    'www.thegreydog.com',
+  ],
+  [
+    'emmett',
+    "Emmett's",
+    'Pizza',
+    '50 MacDougal St',
+    'SoHo',
+    40.72737,
+    -74.00254,
+    'ld',
+    'www.emmettsnyc.com',
+  ],
+  [
+    'minetta',
+    'Minetta Tavern Restaurant',
+    'French',
+    '113 MacDougal St',
+    'Greenwich Village',
+    40.72997,
+    -74.00063,
+    'ld',
+    'www.minettatavernny.com',
+  ],
+  [
+    'warren',
+    'The Warren',
+    'American',
+    '131 Christopher St',
+    'West Village',
+    40.73309,
+    -74.00671,
+    'dn',
+    'thewarrennyc.com',
+  ],
+  [
+    'olio',
+    'Olio e Più',
+    'Italian',
+    '3 Greenwich Ave',
+    'Greenwich Village',
+    40.7338,
+    -73.99978,
+    'ld',
+    'www.olioepiu.com',
+  ],
+  [
+    'oyster',
+    'Mermaid Oyster Bar',
+    'Seafood',
+    '89 MacDougal St',
+    'Greenwich Village',
+    40.72915,
+    -74.00137,
+    'ld',
+    'www.themermaidnyc.com',
+  ],
+  [
+    'boucherie',
+    'Boucherie',
+    'French',
+    '99 7th Ave S',
+    'West Village',
+    40.73306,
+    -74.0029,
+    'bld',
+    'www.boucherieus.com',
+  ],
+  [
+    'coucou',
+    'Le Coucou',
+    'French',
+    '138 Lafayette St',
+    'SoHo',
+    40.71908,
+    -74.00014,
+    'ld',
+    'lecoucou.com',
+  ],
+  [
+    'gratin',
+    'Le Gratin',
+    'French',
+    '5 Beekman St',
+    'Financial District',
+    40.71126,
+    -74.00666,
+    'ld',
+    'legratinnyc.com',
+  ],
+  [
+    'johns',
+    "John's of Bleecker Street",
+    'Pizza',
+    '278 Bleecker St',
+    'Greenwich Village',
+    40.73161,
+    -74.00334,
+    'ld',
+    'johnsofbleecker.com',
+  ],
 ].map(([photo, name, kind, street, area, lat, lon, periods, site]) => ({
   photo,
   name,
@@ -197,13 +418,17 @@ export const featured = [
   book: 'https://' + site + '/',
   img: 13,
 }))
+// A featured venue gets a different ID when it becomes a meal suggestion.
+export function featuredKey(p) {
+  return featured.find((v) => v.name === p.name && v.address === p.address)?.photo
+}
 export function localCatalog(catalog) {
   return [
     ...catalog.map((p) => ({
       ...p,
       area: p.id === 'nobu' ? 'Financial District' : 'Tribeca',
       periods: service[p.id],
-      photo: ['pep', 'gran', 'white', 'odeon', 'bubby'].includes(p.id) ? p.id : null,
+      photo: p.id,
     })),
     ...featured,
   ]
@@ -249,4 +474,37 @@ export function* cells({ lat, lon }) {
       }
     yield* ring.sort((a, b) => a.d - b.d)
   }
+}
+export function streetPlan(p, { x, y, streets }) {
+  const u = (((180 + p.lon) / 360) * 16384 - x) * 4096
+  const v = ((1 - Math.asinh(Math.tan((p.lat * Math.PI) / 180)) / Math.PI) * 8192 - y) * 4096
+  let d = '',
+    nearest = Infinity,
+    name = ''
+  for (const pts of streets) {
+    const road = pts[0]
+    for (let j = 1; j + 3 < pts.length; j += 2) {
+      const ax = pts[j] - u,
+        ay = pts[j + 1] - v,
+        bx = pts[j + 2] - u,
+        by = pts[j + 3] - v
+      if (
+        Math.min(ax, bx) > 310 ||
+        Math.max(ax, bx) < -310 ||
+        Math.min(ay, by) > 310 ||
+        Math.max(ay, by) < -310
+      )
+        continue
+      const dx = bx - ax,
+        dy = by - ay
+      const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)))
+      const r = Math.hypot(ax + t * dx, ay + t * dy)
+      if (r < nearest) {
+        nearest = r
+        name = road
+      }
+      d += 'M' + Math.round(ax) + ' ' + Math.round(ay) + 'L' + Math.round(bx) + ' ' + Math.round(by)
+    }
+  }
+  return { path: d, name }
 }

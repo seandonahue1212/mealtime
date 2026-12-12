@@ -1,15 +1,16 @@
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
-import { checkout, status } from './checkout.mjs'
+import { checkout, sessionInfo, verifySession } from './checkout.mjs'
 import { connect, start } from './member.mjs'
 import { publish } from './personalize.mjs'
 const base = 'http://localhost:45454'
 let login,
   member,
-  checkoutId,
+  cart,
   owner,
   active = false
+const cartStatus = async () => verifySession(await sessionInfo(cart.sessionId),cart)
 const valid = () => member && Date.now() < member.until
 setInterval(() => {
   if (!valid()) member = null
@@ -53,7 +54,7 @@ createServer(async (req, res) => {
         owner = randomUUID()
         member = null
         login = null
-        checkoutId = null
+        cart = null
         res.setHeader('Set-Cookie', 'meal_host=' + owner + '; HttpOnly; SameSite=Lax; Path=/')
       }
       res.setHeader('Content-Type', 'text/html; charset=utf-8')
@@ -62,6 +63,13 @@ createServer(async (req, res) => {
     if (path === '/rank.js') {
       res.setHeader('Content-Type', 'text/javascript')
       return res.end(await readFile(new URL('../web/rank.js', import.meta.url)))
+    }
+    // The event allows one loopback callback. Only relay app flows to fixed origins.
+    if (path === '/callback') {
+      const state = url.searchParams.get('state') || ''
+      const origin = state.startsWith('local.') ? 'http://localhost:4130' :
+        state.startsWith('site.') ? 'https://mealtime-supper.netlify.app' : null
+      if (origin) return redirect(origin + '/auth/bilt/callback' + url.search)
     }
     if (!owner || owner !== cookie) return send({}, 403)
     if (path === '/callback') {
@@ -103,7 +111,7 @@ createServer(async (req, res) => {
       return send({})
     }
     if (path === '/state')
-      return send({ tools: valid() ? member.tools : null, checkout: !!checkoutId })
+      return send({ tools: valid() ? member.tools : null, checkout: !!cart })
     if (path === '/personalize' && valid() && !active) {
       active = true
       try {
@@ -122,14 +130,20 @@ createServer(async (req, res) => {
     if (path === '/checkout' && !active) {
       active = true
       try {
-        const v = await checkout(x.count, 'meal-' + randomUUID())
-        checkoutId = v.sessionId
-        return send({ url: v.url, status: await status(checkoutId) })
+        const previous = cart?.sessionId && await cartStatus()
+        if (!cart || cart.count !== x.count || ['EXPIRED','CANCELLED','FAILED','REVERSED'].includes(previous))
+          cart = {count:x.count, order:'meal-' + randomUUID()}
+        else if (previous && previous!=='OPEN')
+          return send({error:'Check the existing payment status.'},400)
+        const v = await checkout(cart.count, cart.order)
+        if (cart.sessionId && cart.sessionId!==v.sessionId) throw Error()
+        cart.sessionId = v.sessionId
+        return send({ url:v.url, status:await cartStatus() })
       } finally {
         active = false
       }
     }
-    if (path === '/status' && checkoutId) return send({ status: await status(checkoutId) })
+    if (path === '/status' && cart?.sessionId) return send({ status: await cartStatus() })
     return send({ error: 'Reconnect on this laptop.' }, 400)
   } catch {
     return send({ error: 'Request failed. Check the session, fields and event access.' }, 400)

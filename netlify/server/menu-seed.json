@@ -1,0 +1,399 @@
+{
+  "1803": {
+    "url": "https://1803nyc.com/new-york-tribeca-1803-nyc-food-menu",
+    "highlights": [
+      ["Lunch",[["Escargot","$18"],["Honey Chili Brussels Sprouts","$15"],["Muffuletta Flatbread","$23"],["1803 Burger","$23"],["Fried Chicken Sandwich","$21"],["Shrimp Po’Boy","$23"]]]
+    ]
+  },
+  "gran": {
+    "url": "https://www.granmorsi.com/menu",
+    "highlights": [
+      ["Piccoli Morsi (small bites to share)",[["Eggplant & Zucchini","$23"],["Polpette","$21"],["Whipped Ricotta","$19"]]],
+      ["Verdura (greens)",[["Caesar","$21"],["Insalata","$19"]]],
+      ["Morsi (bites)",[["Burrata","$20","Beets, pesto and pine nuts"],["Fritto Misto","$27"],["Arancini","$16","Calabrian chili aioli"],["Artichokes","$22"]]],
+      ["Pizza",[["Fig & Prosciutto","$29"],["Palermo","$23"],["Margherita","$24","Tomato, mozzarella and basil"],["Forest Mushroom","$29","Truffle, scallions and fontina"],["Carbone","$29"]]],
+      ["Pasta",[["Gnocchi","$39","Lamb ragù, squash and scamorza"],["Squid Ink Pappardelle","$38","Shrimp and arrabbiata"],["Tagliatelle","$34"],["Linguine","$29"],["Bucatini","$32"],["Agnolotti","$34"]]],
+      ["Grandi Morsi (big bites)",[["Striped Bass Piccata","$44"],["Salmon Saltimbocca","$43"],["New York Strip","$62"],["Veal Chop Milanese","$84"],["Chicken Scarpariello","$39"]]],
+      ["Contorni (sides)",[["Beets","$15"],["Wild Shrooms","$19"],["Herb Roasted Potatoes","$15"],["Broccoli Rabe","$18"]]],
+      ["Family Style Dining",[["Shared dinner","$95 per person","Pick 3 starters, 1 pizza, 3 pastas or mains and 2 sides. Dessert is the chef’s selection. Tax and tip are extra."]]],
+      ["Cocktails",[["Il Giardino","$21"],["Spicy Marg","$21"],["Vecchio Stile","$22"],["Paloma Italiana","$22"],["Cappuccino Martini","$23"],["Negroni Bianco","$21"]]],
+      ["Spritz",[["Limoncello Spritz","$19"],["Fiore","$20"],["Lambrusco Spritz","$20"]]],
+      ["Mocktails",[["Il Fico","$17"],["Vacanza","$18"],["Limonata Fresca","$14"],["Grapefruit Spritz","$15"],["Basilico Smash","$16"],["Luna Rossa","$18"]]],
+      ["Spumante (glass / bottle)",[["Prosecco","$17 / $64"],["Cava Rosé","$20 / $76"],["Lambrusco","$20 / $76"]]],
+      ["Vino Bianco (glass / bottle)",[["Riesling","$22 / $84"],["Albariño","$21 / $80"],["Vermentino","$19 / $72"],["Sauvignon Blanc","$23 / $88"],["Falanghina","$20 / $76"],["Grechetto","$24 / $90"],["Greco di Tufo","$22 / $84"],["Grüner Veltliner","$20 / $76"]]],
+      ["Rosato (glass / bottle)",[["Sangiovese","$19 / $72"],["Nero d’Avola & Syrah","$20 / $76"]]],
+      ["Vino Rosso (glass / bottle)",[["Pinot Noir","$20 / $76"],["Chianti Rufina","$20 / $76"],["Tempranillo","$21 / $80"],["Nebbiolo","$20 / $76"],["Super Tuscan","$22 / $84"],["Montepulciano d’Abruzzo","$19 / $72"],["Syrah","$20 / $76"],["Malbec","$19 / $72"]]],
+      ["Birra (draft)",[["Sixpoint The Crisp","$9"],["Peroni","$9"],["Menabrea","$9"],["Allagash White","$9"],["Brooklyn Lager","$9"],["Bronx Pale Ale","$9"],["Fat Tire","$9"],["Dogfish Head 60 Minute IPA","$9"]]],
+      ["Birra Bottiglia (bottles)",[["Down East Cider",""],["Stella Artois",""],["Birra Moretti",""],["Peroni 0.0",""]]]
+    ]
+  },
+  "pep": {
+    "url": "https://www.pepolino.com/",
+    "highlights": [
+      ["Minestre e Insalate",[["Pappa Al Pomodoro","","Tuscan bread and tomato soup"],["Zuppa di Porri & Patate",""],["Indivia & Pere",""],["Insalata Dei Medici",""],["Panzanella","","Romaine, tomato, cucumber and basil"]]],
+      ["Antipasti",[["Gamberi E Calamari Fritti",""],["Cozze Al Burro",""],["Polenta Con Fonduta","","Cheese fondue and black truffle"],["Crostini Di Salsiccia E Stracchino",""],["Polpo Alla Griglia","","Octopus with white beans and roast tomato"],["Sformato Di Spinaci",""],["Suppli’ Di Riso",""],["Melanzane E Scamorza",""]]],
+      ["Pasta",[["Pappardelle Al Pepolino",""],["Gnocchi Burro E Salvia",""],["Linguine Nere Di Mare",""],["Farrotto del Di",""],["Ravioli Del Di",""],["Home Made Maltagliati With Fresh Herbs Seasoned Veal Ragu’",""],["Fettuccine With Braised Rabbit & Slow Oven Roasted Tomato",""],["Baked Pumpkin & Ricotta Cannelloni With Padano Cheese Gratin",""]]],
+      ["Secondi",[["Polpettine Di Vitella",""],["Pollo Alla Buco",""],["Manzo Al Cucchiaio",""],["Tagliata Di Manzo",""],["Baccalà alla livornese",""],["Branzino al Forno",""]]]
+    ]
+  },
+  "white": {
+    "url": "https://onewhitestreetnyc.com/a-la-carte",
+    "highlights": [
+      ["À LA CARTE",[["rhm sourdough","$16","Cultured butter"],["fennel","$24","Pistachio, blue cheese and anchovy"],["radicchio","$25"],["endive","$26","Hazelnut, cauliflower and truffle"],["tuna crudo","$34","Tomato and green goddess dressing"],["venison","$31"],["broccoli rabe","$19"],["manchego, spiced honey","$22"]]]
+    ]
+  },
+  "bubby": {
+    "url": "https://www.bubbys.com/menus/",
+    "highlights": [
+      ["Starters",[["Deviled Eggs","$13"],["Potato Latkes Three Ways","$17"],["Mac n' Cheese Balls","$13"],["Nachos","$15"],["Chicken Wings","$15"]]],
+      ["Pancakes",[["James Beard","$24"],["1890 Sourdough","$24"],["Fried Chicken & Pancakes","$29"],["Pancake Flight","$27"]]],
+      ["Breakfast Plates",[["Bubby's Breakfast","$25"],["Griddle Special","$25"],["Cheese Grits Breakfast","$26"],["Biscuits and Hatch Chili Sausage Gravy","$26"],["Huevos Rancheros","$25"],["Eggs Benedict","$27"],["Overstuffed Green Omelet","$26"],["Fall Omelet","$26"]]],
+      ["Sandwiches",[["Turkey Pastrami Reuben","$24"],["Avocado Toast","$24"],["Hot Chicken Sandwich","$24"]]],
+      ["Burgers",[["Bubby's Burger","$24"],["Double Bubby 2.0","$26","Double beef patty with American cheese"],["Chicken Burger","$23","Zucchini, carrot and herbs"],["Veggie Burger","$23","Lentils, peas and black beans"]]],
+      ["Salads & Soup",[["Fall Grain Bowl","$24","Millet, kale, sweet potato and chickpeas"],["Caesar","$21"],["Kale & Farro","$22"],["Cobb","$24"],["Matzo Ball Soup","$15"],["Veggie Chili","$15"]]]
+    ]
+  },
+  "odeon": {
+    "url": "https://www.theodeonrestaurant.com/menus/",
+    "highlights": [
+      ["Appetizers",[["French Onion Soup","$22","Gruyère and crouton"],["Buffalo Chicken Dumplings","$22","Blue cheese dip"],["Salmon Tartare","$26","Sesame, avocado and radish"],["Half Dozen Island Creek Oysters","$30"],["Jumbo Shrimp Cocktail","$28","Cocktail sauce and rémoulade"],["Steak Tartare","$26"],["Crispy Calamari","$26"]]],
+      ["Entrees",[["Roast All Natural Half Chicken Au Jus","$38"],["Moules Frites","$35"],["Linguine With Cockles","$38"],["Steak Tartare","$40"],["Macaroni & Cheese","$26"],["Purple Sticky Rice Bowl","$28"],["Pan Roasted Hiddenfjord Salmon","$41"],["Steak Frites","$58"]]],
+      ["Sandwiches",[["Grilled Cheese","$26"],["Croque Monsieur","$28"],["Grilled Dorade Sandwich","$34"],["Vegetarian Odeon Burger","$28"],["Yellowfin Tuna Burger","$34"],["Odeon Burger","$30"]]],
+      ["Sides",[["Spinach","$18"],["Forest Mushrooms","$18"],["Parmesan Fries","$20"],["Grilled Asparagus","$18"],["Whipped Potatoes","$18"],["Broccolini","$18"],["French Fries","$18"],["Bread Basket","$2.50"]]]
+    ]
+  },
+  "tamarind": {
+    "url": "https://www.tamarindtribeca.com/a-la-carte-menu/",
+    "highlights": [
+      ["Appetizers",[["Vegetable Samosa",""],["Lasuni Gobi",""],["Tamarind Scallops",""],["Chili Crab",""]]],
+      ["Cocktails",[["Jaljeera","$21","Gin, cucumber, lime and mint"],["Ginger & Pepper Martini","$19","Pepper vodka, ginger and lime"],["Lychee Martini","$21","Vodka, lychee and pineapple"],["Sunrise in Mumbai","$20"],["Pomegranate Bellini","$19","Champagne, orange liqueur and pomegranate"],["Raj Royal","$21"],["Turmeritini","$20"],["Monsoon","$19"]]]
+    ]
+  },
+  "nobu": {
+    "url": "https://www.noburestaurants.com/downtown/menus",
+    "highlights": [
+      ["SHUKO",[["Edamame","$10"],["Edamame Choclo","$16"],["Shishito Peppers Sea Salt","$14"],["Shishito Peppers Den Miso","$17"],["Cucumber Spicy Sesame","$16"],["Baby Corn, Honey Truffle","$24"],["Umami Wings (6pcs)","$30"]]],
+      ["COLD DISHES",[["Oysters with Nobu Sauces (3pcs)","$21"],["Toro Tartare with Caviar","$48"],["Salmon or Yellowtail Tartare with Caviar","$38"],["Yellowtail Jalapeno","$37"],["Fluke Sashimi Dry Miso","$38"]]]
+    ]
+  },
+  "french": {
+    "url": "https://www.frenchettenyc.com/menus/",
+    "highlights": [
+      ["Lunch",[["Pain Maison","$12"]]],
+      ["Hors D'oeuvres",[["Huîtres Et Saucisses","$31"],["Pâté Foie","$30"],["Salade Lyonnaise","$28"],["Betteraves","$28"],["Soupe de Poisson","$23"],["Brouillade","$32"],["Spaghetti Bottarga","$28"],["Salade Niçoise","$32"]]],
+      ["Entrees",[["Duck Confit","$44"],["Steak Frites","$56"],["Omelette","$28"],["Dorade","$32"],["Choux Farci","$32"],["Tartare De Bœuf","$38"],["Garbure","$48"],["Bavette","$56"]]],
+      ["Garnitures",[["Pommes Frites","$17"],["Charred Carrots","$21"],["Petite Salade","$18"],["Gnocchi Parisienne","$24"],["Caraflax Cabbage","$14"]]],
+      ["Dessert",[["Assiètte De Fromages","$28"],["Paris Brest À La Pistache","$20"],["Mousse Au Chocolat","$16"],["Glaces Et Sorbets Maison","$14"],["Paris-Brest À La Pistache","$20"],["Poire en Croûte","$20"],["Gâteau Basque","$18"],["Coupe Chantecler","$18"]]],
+      ["Amuses",[["Jambon Maison","$21"],["Smoked Trout Beignets","$23"],["Couteaux Casino","$23"],["Moules Escabèche","$18"]]]
+    ]
+  },
+  "locanda": {
+    "url": "https://www.locandaverdenyc.com/tribeca-menus/",
+    "highlights": [
+      ["Crostini",[["Sardinian Sheep’s Milk Ricotta","$25"],["Wild Mushroom","$24"],["Tuscan Liver Mousse","$18"],["Roasted Bone Marrow","$35"],["Sardinian Sheep's Milk Ricotta","$25"],["Eggplant Calabrese","$21"]]],
+      ["ANTIPASTI",[["Focaccia Napoletana","$15"],["Dressed Radicchio Leaf","$26"],["The Green Caesar","$25"],["Carpaccio of Beets","$27"],["Steak Tartare Piedmontese","$35"],["Big Eye Tuna","$30"],["Frutti di Mare Crostone","$29"],["Lamb Meatball Sliders","$16"]]],
+      ["PRIMI",[["Pumpkin Ravioli","$35"],["Hand-Cut Potato Gnocchi","$38"],["Spaghetti ‘Don Bocarte’","$33"],["Risotto con Gamberi","$37"],["Lobster Vesuvio","$64"],["Garganelli","$37"],["My Grandmother’s Ravioli","$34"]]],
+      ["Secondi",[["Eggplant Parmigiana","$34"],["Grilled Swordfish","$53"],["Diver Scallop al Limoncello","$67"],["Spice-Glazed Duck","$54"],["Lamb Chop Scottadito","$59"],["Short Rib Piedmontese","$78"],["Crispy Eggplant Hero","$26"],["Porchetta Sandwich","$28"]]],
+      ["TO SHARE",[["35-Day Dry-Aged Bistecca alla Fiorentina","$220"]]],
+      ["Contorni",[["Frico Potatoes","$17"],["Italian Broccolini","$17"],["Spiced Autumn Squash","$17"],["Roasted Brussels Sprouts","$19"],["Fresh Berries","$14"]]]
+    ]
+  },
+  "dante": {
+    "url": "https://www.dante-nyc.com/menus/",
+    "highlights": [
+      ["Antipasti & flatbreads",[["Salted Marcona Almonds","$7"],["Marinated Olives","$8"],["House Focaccia","$14"],["Caprese Flatbread","$22"],["Bianco Flatbread","$24"],["Verde Flatbread","$24"]]]
+    ]
+  },
+  "ale": {
+    "url": "https://mcsorleysoldalehouse.nyc/menu/",
+    "highlights": [
+      ["Menu",[["Burger","$10"],["Burger with Fries","$12"],["Fried Chicken Sandwich","$10"],["Feltman's Hot Dog","$8"],["Corned Beef Hash","$12"],["Chili","$7"],["Daily Soup","$7"]]],
+      ["Sandwiches",[["Ham","$7"],["Ham and Cheese","$7"],["Turkey","$7"],["Liverwurst","$7"],["Tuna Salad","$7"]]],
+      ["Drinks",[["Light Ale or Dark Ale x2","$8"],["Light Ale or Dark Ale x1","$5"],["Coke","$2"],["Diet Coke","$2"],["Seltzer","$2"],["Ginger Ale","$2"]]]
+    ]
+  },
+  "tyger": {
+    "url": "https://www.thetygernyc.com/dinnermenu/",
+    "highlights": [
+      ["Raw",[["Newfoundland Oysters (3)","$12"],["Scallop Sashimi","$23"],["Northern Thai Style Steak Tartare","$24"]]],
+      ["Snacks & Small Plates",[["Grilled Beef Saté Skewer","$9"],["‘Kae Ping’ Grilled Lamb Skewer","$11"],["Pan Fried Pork & Shrimp Dumplings (5)","$18"],["'Bánh Xèo' Mini Turmeric & Coconut Crepes (3)","$11"],["Salt & Pepper Squid","$24"],["Oyster Mushroom Tempura","$16"],["Phnom Penh Fried Chicken","$21"]]],
+      ["Salads",[["Little Gem Salad","$18"],["Green Mango Salad","$21"],["‘Monks Offering’","$26"]]],
+      ["Wok",[["Singaporean Chili Crab Fried Rice","$32"],["Crispy Duck Fried Rice","$29"],["House Made Noodles","$24"],["Pad See Ew","$24"],["Stir Fried Water Spinach","$21"],["Wok Tossed Maitake","$27"]]],
+      ["Seafood & Meats",[["'Newton Circus Sambal Stingray'","$28"],["Crispy Lamb Ribs","$38"],["Roasted Sea Bass in Banana Leaf","$44"],["Salt & Pepper Snapper Tempura","$59"],["Chicken Penang Curry","$34"],["‘Crying Tyger’","$52"]]],
+      ["Dessert",[["Coconut Bomb","$16"],["Ube & Pandan Coconut Dumplings","$16"],["Vietnamese Coffee Custard Tart","$14"]]]
+    ]
+  },
+  "lafayette": {
+    "url": "https://www.lafayetteny.com/menus/",
+    "highlights": [
+      ["Appetizers",[["Half Dozen East Coast Oysters","$28"],["Jumbo Shrimp Cocktail","$25"],["Olives de la Maison","$8"],["Little Gem, avocado, manchego, poppy seed yogurt","$26"],["Heirloom Beet Salad, grapefruit, creamy goat cheese, pistachio","$25"],["Country Pheasant Pâté, preserved cranberry, cornichon","$25"],["Frisée Salad, bacon maison, poached hen egg","$27"],["Pumpkin Soup","$28"]]],
+      ["Entrées",[["Salade Niçoise, rare tuna, olives, anchovy, farm egg","$37"],["Hand-Cut Fettuccine, wild mushroom ragu, grana","$33"],["Catskill Rainbow Trout Meunière, lemon, crispy capers","$39"],["Atlantic Halibut, sauce veronique, grapes, almonds","$46"],["Brisket Burger Dijonnaise, caramelized onion, comté","$32"],["Short Rib Boeuf Bourguignon","$48"],["Omelette, shaved ham, fines herbes, brie fermier","$26"],["Croque Madame, house-cured ham, fried egg","$27"]]],
+      ["Frites",[["Moules","$35"],["Poulet Roti","$40"],["Skirt Steak","$45"],["Duck au Poivre","$49"]]],
+      ["Garnitures",[["Petite Green Salad","$13"],["Potatoes Rôtis","$14"],["Pommes Frites","$14"],["Brussels Sprouts","$15"]]],
+      ["GRAND BOULANGERIE BASKET",[["Selection of assorted pastries and breads from our bakery","$27"]]],
+      ["FROM THE BAKERY",[["Croissant","$5.75"],["Amaretto Croissant","$6.75"],["Pain au Chocolat","$6.50"],["Blueberry Buttermilk Muffin","$4.75"],["Danish du Jour","$8"]]]
+    ]
+  },
+  "tuxedo": {
+    "url": "https://www.chinesetuxedo.com/menus/",
+    "highlights": [
+      ["Cold",[["Spicy Cucumbers 爽口小黄瓜","$9"],["Marinated Wood Ear Mushrooms 涼拌木耳","$9"],["'Strange Flavor' Burrata 怪味奶酪","$19"],["Hamachi Crudo 豆豉生鲭鱼片","$25"]]],
+      ["Dim Sum",[["Teacup Scallop & Shrimp Wonton 灌湯餃","$9"],["Shanghainese Vegetable Spring Roll (1) 上海春捲","$6"],["Braised Black Pepper Oxtail Bun (1) 黑椒牛尾包","$8"],["Ham Sui Gok (4) 烤鸭咸水角","$17"],["Crispy Pork & Chive Dumpling (4) 探花楼煎饺","$17"],["Shiitake & Shepherd’s Purse Dumpling (4) 如意素饺","$16"],["Crispy Eggplant (3) 酥炸茄子","$15"],["Scallop Toast (4) 乾貝土司","$19"]]],
+      ["Vegetables",[["Stir Fried Iceberg Lettuce 蚝油生菜","$15"],["Steamed Snow Pea Leaves 清蒸大豆苗","$18"],["Steamed Gai Lan 耗油唐芥蘭","$16"],["Stir Fried Turnip Cake 酱炒萝卜糕 蘑菇酱油","$24"]]],
+      ["Rice & Noodles",[["‘Johny Fried Rice’ Char Siu 至尊炒飯","$28"],["Vegetarian XO Fried Rice 素XO炒饭","$24"],["Tuxedo Style 'Dan Dan' Noodle 探花樓擔擔麵","$21"],["Squid Ink Noodles 香菇墨鱼汁面","$25"]]],
+      ["Seafood & Meats",[["Stir Fried Sweet & Sour King Prawns 甜酸大蝦","$38"],["Steamed Branzino 清蒸鲈鱼","$36"],["Stir Fried Snake River Beef Sirloin 黑椒牛肉","$42"],["Cantonese Stir Fried Saté Chicken 港式沙爹雞","$32"],["‘Siu Yuk’ Roast Pork Belly 脆皮燒腩肉","$36"],["Cantonese Style Half Roast Duck 廣式燒鴨 (半隻)","$58"]]],
+      ["Desserts",[["Crème Brûlée Custard Tart 焦糖布丁蛋挞","$12"],["Jian Dui 豆沙煎堆","$12"],["Moon Over Mango 满月星芒","$15"]]]
+    ]
+  },
+  "lure": {
+    "url": "https://www.lurefishbar.com/new-york-menu",
+    "highlights": [
+      ["Soups & Salads",[["New England Clam Chowder","$19"],["Lobster Bisque","$23"],["Kale Caesar","$22"],["Sesame Crusted Tuna Salad","$31"],["Maine Lobster Salad","$36"],["Grilled Steak Salad","$58"],["Cobb Salad","$20"],["Sunchoke Soup","$22"]]],
+      ["Appetizers",[["Edamame","$11"],["Deviled Eggs","$19"],["Kanpachi Sashimi","$25"],["Buffalo Chicken Lollipops","$27"],["Hamachi Crudo","$26"],["Salmon Tiradito","$23"],["Tuna Tataki","$23"],["Tempura Shrimp","$28"]]],
+      ["Entrées",[["Steamed Red Snapper","$42"],["Branzino St. Tropez","$39"],["Miso Glazed Salmon","$41"],["Seared Alaskan Halibut","$42"],["Maine Lobster Roll","$38"],["Connecticut Lobster Roll","$38"],["Crispy Chicken Club","$22"],["The Burger","$27"]]],
+      ["Pasta",[["Sea Urchin & Blue Crab Bucatini","$49"],["Rigatoni Lobster Mac & Cheese","$36"],["Green Beet & Ricotta Ravioli","$36"]]],
+      ["Steaks",[["Filet Mignon","$65"],["New York Strip","$67"],["Ribeye","$69"]]],
+      ["Market Sides",[["Whipped Potatoes","$15"],["Bok Choy","$15"],["Crispy Brussels Sprouts","$15"],["Blistered Shishitos","$15"],["King Trumpet Mushrooms","$15"],["Roasted Cauliflower","$15"],["Honey Roasted Squash","$15"]]]
+    ]
+  },
+  "mermaid": {
+    "url": "https://www.themermaidnyc.com/the-mermaid-inn-chelsea-menus/",
+    "highlights": [
+      ["Raw Bar",[["½ Dozen Littleneck Clams","$18"],["Chilled Jumbo Shrimp (each)","$5.50"],["Yellowtail Ceviche","$22"],["Tuna Tartare","$22"],["Baby Grand Platter","$49"],["Grand Platter","$79"]]],
+      ["Today's Oysters",[["Chunu (eastern shore, va)","$3.75"],["Mermaid Cove (pei, ca)","$3.75"],["Island Creek (duxbury, ma)","$4"],["East Beach Blondes (ninigret, ri)","$4.25"],["Pink Moon (Pei, Ca)","$3.75"]]],
+      ["Appetizers",[["New England Clam Chowder","$14"],["Lobster Knuckles “Escargot Style”","$22"],["Seared Calamari Salad","$20"],["Shaved Kale Salad","$19"],["Delicata Squash Salad","$18"],["String Bean Tempura","$14"],["Parker House Rolls","$9"],["Hush Puppies","$13"]]],
+      ["Entrees",[["Pan Seared Salmon","$34"],["Mermaid Fish Tacos","$29"],["Linguine & Clams","$30"],["Pan Seared Halibut","$35"],["Pan Roasted Free Range Chicken","$31"],["Wild Yellowfin Tuna Tataki","$33"],["“Nearly Famous” Lobster Roll","$39"],["14 Oz New York Strip","$46"]]],
+      ["Sides and Veggies",[["Fingerling Potatoes","$11"],["Smoked Gouda Mac & Cheese","$15"],["Old Bay Fries","$10"],["House Salad","$14"],["Fried Brussels Sprouts","$13"],["San Francisco \"Style\" seafood Cioppino","$33"]]],
+      ["Cocktails",[["mezcalita","$17"],["pear with me","$17"],["hibiscus mule","$17"],["blood orange hospitality","$17"],["autumn sweater","$17"],["mermaid's merigold","$17"],["Casa J passion fruit martini","$20"],["mermaid martini flight","$25"]]]
+    ]
+  },
+  "freda": {
+    "url": "https://jackswifefreda.com/menu/",
+    "highlights": [
+      ["Breakfast",[["Grapefruit and Yogurt","$16"],["Madame Freda","$26"],["Rosewater Waffle","$20"],["Green Shakshuka","$16"],["Mediterranean Breakfast","$18"],["Poached Eggs with Roasted Tomato and Haloumi","$20"],["Maya’s Breakfast Bowl","$26"],["Jack’s Breakfast","$32"]]],
+      ["Sandwiches",[["Jack’s Burger","$22"],["Prego Roll","$25"],["Chicken Prego","$24"],["Salmon Burger","$24"],["Grilled Eggplant Baguette","$22"],["Mashed Avocado on Seeded Bread","$20"],["Duck Bacon, Egg and Cheese Sandwich","$21"],["Mimi's Salmon Burger","$24"]]],
+      ["Salads",[["Kale Greek Salad","$18"],["House Salad","$19"],["Tuna Salad","$20"]]],
+      ["Entrees",[["Chicken Kebab","$24"],["Salmon a la Plancha","$30"],["Peri-Peri Chicken","$33"],["Branzino, Whole Fish or Fillet","$40"],["Steak Frites","$46"],["Bennie’s Chicken Schnitzel","$29"],["Vegetable Curry Bowl","$26"],["Mustard Seed Crusted Tofu","$22"]]],
+      ["Shares",[["Fried Zucchini Chips","$18"],["Salt & Pepper Eggplant","$18"],["Spiced Beet Dip","$16"],["Roasted Cauliflower","$20"],["Kefta Kebab","$20"],["Whole Roasted Garlic","$10"]]],
+      ["BreAKFAST FOR DINNER",[["Jack's Breakfast","$32"]]]
+    ]
+  },
+  "balthazar": {
+    "url": "https://balthazarny.com/menus/dinner-menu/",
+    "highlights": [
+      ["Hors D’œuvres",[["Onion Soup Gratinée","$24"],["Balthazar Salad","$25"],["Escargots","$28"],["Bibb Lettuce Salad","$23"],["Salmon Crudo","$34"],["Seafood Ceviche","$29"],["Shrimp Cocktail","$29"],["Frisée Aux Lardons*","$28"]]],
+      ["Le Bar A Huîtres",[["Le Grand*","$149"],["Le Balthazar*","$198"]]],
+      ["Oysters*",[["East Coast* –","$33"],["West Coast*","$33"],["Oysters Du Jour*","$31"]]],
+      ["Shellfish",[["Little Neck Clams*","$25"],["Half Crab Mayonnaise","$34"],["Half Lobster","$37"]]],
+      ["Entrées",[["Grilled Sullivan County Trout","$41"],["Atlantic Halibut","$49"],["Wild Mushroom Rigatoni","$41"],["Roasted Chicken","$39"],["NY Strip Steak \"Au Poivre\"*","$69"],["Steak Frites*","$53"],["Moules Frites","$39"],["Petit Steak*","$39"]]],
+      ["Plats Pour Deux",[["Whole Free-Range Chicken","$87"],["Côte De Boeuf *","$185"]]]
+    ]
+  },
+  "russ": {
+    "url": "https://www.russanddaughterscafe.com/",
+    "highlights": [
+      ["Café",[["Bagel & Lox","$24"],["Lox, Eggs & Onions","$24"],["Herring Plate","$24"],["Eggs Benny","$26"],["Tuna Melt","$16"],["Farm Egg Omelet","$22"]]]
+    ]
+  },
+  "gramercy": {
+    "url": "https://www.gramercytavern.com/tavern-menu/",
+    "highlights": [
+      ["Starters",[["Bacon & Cheddar Biscuits","$12"],["Grilled Flatbread","$28"],["Roasted Oysters","$27"],["Roasted Fall Squash","$25"],["Chicory Salad","$25"],["Duck Liver Mousse","$24"]]],
+      ["Share",[["Chips & Caviar","$115"],["Seafood Platter","$58"]]],
+      ["Desserts",[["Apple Cider Doughnuts","$18"],["Chocolate Bread Pudding","$18"],["Squash Sundae","$18"],["Chocolate Chunk Cookie","$14"],["American Farmstead Cheese*","$20"],["Cassie's First Prize Pie","$18"]]],
+      ["Mains",[["Grilled Broccolini","$32"],["Pappardelle","$34"],["Grilled Black Bass","$38"],["Brick Pressed Chicken","$36"],["Smoked Spare Ribs","$37"],["Beef Meatball","$35"],["The Tavern Burger*","$36"],["Grilled Blade Steak","$42"]]]
+    ]
+  },
+  "rosemary": {
+    "url": "https://www.rosemarysnyc.com/west-village/menu/",
+    "highlights": [
+      ["Focaccia",[["Rosemary’s","$14"],["Caprese","$18"],["Black Truffle","$18"]]],
+      ["Insalate",[["Farmers Market Greens","$17"],["Baby Gem Caesar","$18"],["Tuscan Kale","$18"],["Chopped Salad ‘Siciliana’","$19"],["Quinoa & Wild Rice Bowl","$18"]]],
+      ["Verdure",[["Butternut Squash Soup","$18"],["Roasted Beets","$18"],["Broccoli Rabe","$12"],["Rosemary Potatoes","$12"],["Crispy Artichokes","$23"],["Crispy Brussels Sprouts","$14"],["Prosciutto E Pera","$19"]]],
+      ["Antipasti",[["Arancini","$16"],["Octopus","$25"],["Calamari Fritti","$21"],["Involtini di Cavolo","$24"]]],
+      ["Handmade Pasta",[["Spaghetti Aglio E Olio","$19"],["Rigatoni Alla Arrabbiata","$24"],["Mushroom Cavatelli","$25"],["Agnolotti Di Zucca","$27"],["Orecchiette","$26"],["Chitarra Alla Carbonara","$25"],["Pappardelle","$28"]]],
+      ["Secondi",[["Meatballs","$19"],["Steamed Salmon","$34"],["Grilled Branzino","$32"],["Roasted Half Chicken","$30"],["Steak Tagliata","$42"],["Grilled Chicken Paillard","$24"],["Steak Salad","$32"]]]
+    ]
+  },
+  "pastis": {
+    "url": "https://pastisnyc.com/",
+    "highlights": [
+      ["ENTRÉES",[["Two Eggs Any Style*","$19"],["Eggs and Soldiers*","$12"],["Avocado Tartine","$22"],["Steel Cut Irish Oatmeal","$12"],["Gruyère Omelette","$19"],["Egg White Omelette","$19"],["Grilled Salmon*","$39"],["Trout Amandine","$36"]]],
+      ["ENTRÉES (cont.)",[["Quiche Florentine","$17"],["Croque Monsieur","$22"],["Croque Madame*","$23"],["Buttermilk Pancakes","$19"],["Homemade Granola","$12"],["Smoked Salmon","$22"],["Seasonal Fruit","$12"]]],
+      ["Viennoiserie",[["Croissant","$6"],["Almond Croissant","$7"],["Pain au Chocolat","$7"],["Scone","$6"],["Pastry Basket","$22"],["Éclair","$7"],["Lemon Loaf","$7"]]],
+      ["Sides",[["Bacon","$12"],["Pork Sausage","$10"],["Turkey Sausage","$10"],["Avocado","$5"],["Pommes Tapeés","$9"]]],
+      ["Plat Du Jour",[["Monday: Hachis Parmentier","$38"],["Tuesday: Dover Sole Meunière","$67"],["Wednesday: Calf's Liver au Vinaigre*","$26"],["Thursday: Chicken Blanquette","$38"],["Friday: Bouillabaisse","$38"],["Saturday: Lobster Risotto","$46"],["Sunday: Pork Milanese","$37"]]],
+      ["Hors D'oeuvres",[["6 Oysters*","$25"],["Scallop Crudo*","$21"],["Shrimp Cocktail","$24"],["Tuna Carpaccio*","$27"],["Sardines en Conserve","$20"],["Leeks Vinaigrette","$19"],["Pâté de Campagne","$18"],["Foie Gras Parfait","$22"]]]
+    ]
+  },
+  "matto": {
+    "url": "https://www.matto.com/menu",
+    "highlights": [
+      ["Hot Coffees",[["Latte","$3"],["Cappuccino","$3"],["Drip Coffee","$2.50"],["Americano","$3"],["Pumpkin Spice Latte","$5"],["Cortado","$3"],["Red Eye","$3"],["Flat White","$3"]]],
+      ["Iced Coffees",[["Iced Latte","$3"],["Cold Brew","$3"],["Pistachio Cold Brew","$3"],["Iced Coffee","$3"],["Iced Red Eye","$3"],["Cold Foam Cappuccino","$3"],["Caramel Shaken Espresso","$4.25"],["Pumpkin Shaken Espresso","$4.25"]]],
+      ["Matcha",[["Iced Matcha Latte","$3"],["Matcha Latte","$3"],["Iced Strawberry Matcha Latte","$4"],["Iced Mango Matcha Latte","$4"],["Coconut Cream Matcha","$5.75"],["Iced Matcha Tea","$3"],["Matcha Tea","$3"],["Strawberry Matcha Latte","$5.50"]]],
+      ["Smoothies",[["Banana Date Smoothie","$4.50"],["Peanut Butter Banana Date Smoothie","$6.50"],["Strawberry Banana Date Smoothie","$5.75"],["Matcha Banana Date Smoothie","$5.50"],["Peanut Butter Chocolate Smoothie","$5"],["Mixed Berry Smoothie","$5"]]],
+      ["Hot Drinks",[["Unsweetened Chai Latte","$3"],["Hot Tea","$3"],["Hot Chocolate","$3.50"],["Pumpkin Chai Latte","$5"]]],
+      ["Cold Drinks",[["Strawberry Organic Lemonade","$3"],["Peach Black Iced Tea","$3"],["Raspberry Iced Tea","$3"],["Unsweetened Iced Chai Latte","$4.75"],["Iced Pumpkin Chai Latte","$5.50"],["Tropical Harmony Smoothie","$3.75"],["Earl Grey Iced Tea","$3"],["Green Iced Tea","$3"]]]
+    ]
+  },
+  "duane": {
+    "url": "https://duaneparkpatisserie.com/cakes/pies-tarts-menu.html",
+    "highlights": [
+      ["Whole pies",[["Mixed Berry Crumb Pie","$36"],["Lemon Meringue Pie","$40"],["Blueberry Pie","$36"],["Cherry Pie","$38"],["Pecan Pie","$48"],["Apple Pie","$36"]]]
+    ]
+  },
+  "monk": {
+    "url": "https://monkmcginnsnyc.com/menus/",
+    "highlights": [
+      ["Sharables",[["Hummus","$16"],["Crispy Artichokes","$18"],["Marinated Castelvetrano Olives","$8"],["Charcuterie Board","$24"],["Cheese Platter","$18"],["Potato Croquettes","$14"],["Lamb Meatballs","$19"],["Seared Scallops","$18"]]]
+    ]
+  },
+  "m15": {
+    "url": "https://m1-5.com/menu/food/",
+    "highlights": [
+      ["Bar food",[["Chicken Fingers","$13"],["Tacos","$11"],["Mozzarella Sticks","$10"],["Steamed Shrimp Dumplings","$10"],["Loaded Nachos","$14"]]]
+    ]
+  },
+  "spaniard": {
+    "url": "https://www.thespaniardnyc.com/menu/",
+    "highlights": [
+      ["LUNCH",[["Classic BLT","$21"],["Steak Frites","$24"],["Classic Caesar Salad","$18"],["Smash Burger","$18"],["Spicy Chicken Sandwich","$17"],["ROASTED TURKEY CLUB","$21"],["Popcorn Chicken Bites","$15"],["SQUASH & FARRO SALAD","$19"]]],
+      ["SIDES",[["French Fries","$10"],["Onion Rings","$10"],["Chopped Broccoli","$14"],["ROASTED BRUSSELS SPROUTS","$14"]]],
+      ["SWEET",[["Two ButterScotch Cookies","$9"]]],
+      ["LUNCH COCKTAILS",[["Espresso Martini","$18"],["Bloody Mary","$16"],["Back in the Garden","$18"],["Ruby Slippers","$15"],["I'll Drive","$15"]]],
+      ["Smalls",[["Shrimp Cocktail","$20"],["French Onion Dip","$11"],["Charbroiled Oysters","$24"],["Steak Tartare","$23"],["Kale & Artichoke Dip","$16"],["Smoked Trout Dip","$21"],["Marinated Olives","$10"]]],
+      ["Sides",[["Handcut Fries","$10"],["Crispy Bacon","$7"],["Chorizo Fritters","$14"],["Little Homemade Biscuits","$12"],["Toasted Filone & Salted Butter","$6"]]]
+    ]
+  },
+  "bobo": {
+    "url": "https://www.bobonyc.com/menus/",
+    "highlights": [
+      ["Snacks",[["Beet Chips","$9"],["Baguette","$7"],["Oeufs Mimosa","$9"]]],
+      ["Appetizers",[["OYSTERS","$24"],["FRENCH ONION SOUP","$18"],["Leeks Vinaigrette","$18"],["Crispy Artichokes","$19"],["TRUFFLE CROQUETTES","$20"],["Calamari Provençal","$22"],["Moules","$25"],["YOGURT PARFAIT","$12"]]],
+      ["salads",[["Kale & Beets","$22"],["Chèvre Chaud","$21"]]],
+      ["pasta",[["Gnocchi Parisienne","$28"],["SEA SCALLOP RISOTTO","$36"],["TAGLIATELLE BOLOGNESE","$28"]]],
+      ["entrées",[["BRANZINO À LA GRENOBLOISE","$32"],["Saumon Frites","$30"],["CRISPY DUCK CONFIT","$42"],["Poulet Rôti","$32"],["BOBO BURGER","$30"],["Pancakes a la banane","$21"],["avocado toast","$19"],["chopped salad","$18"]]],
+      ["les steaks",[["flat iron steak","$41"],["filet au poivre","$59"]]]
+    ]
+  },
+  "jeffreys": {
+    "url": "https://www.jeffreysgrocery.com/menus/",
+    "highlights": [
+      ["Raw Bar",[["Shrimp Cocktail","$18"],["Smoked Mussels","$15"],["1/2 LB Snow Crab Legs","$44"]]],
+      ["Daily Additions",[["MONDAY // JG BURGER","$28"],["TUESDAY // WHOLE FISH TACOS","$65"],["WEDNESDAY // Cioppino","$32"],["THURSDAY // LINGUINI & CLAMS","$28"],["FRIDAY // FISH & CHIPS","$28"]]],
+      ["Plateaus",[["Le Duchess","$29"],["Le Prince","$65"],["Le Royale","$125"],["Le Jeffrey","$159"]]],
+      ["Snacks",[["MARINATED OLIVES","$9"],["MANCHEGO CROQUETTES","$13"],["TUNA TARTARE","$22"],["CRAB DIP","$19"],["RED SHRIMP CEVICHE","$17"]]],
+      ["Appetizers",[["KABOCHA COCONUT BISQUE","$19"],["BURRATA","$18"],["CAESAR SALAD","$19"],["CHICORY SALAD","$18"]]],
+      ["Mains",[["LOBSTER ROLL","$39"],["MAINE MUSSELS","$26"],["ROASTED DORADE","$31"],["STEAK FRITES","$45"],["LOBSTER SPAGHETTI","$42"],["Smoked Turkey Sandwich","$19"],["EGG SANDWICH","$15"],["AVOCADO & LOX TARTINE","$18"]]]
+    ]
+  },
+  "joseph": {
+    "url": "https://www.josephleonard.com/menus/",
+    "highlights": [
+      ["Snacks",[["Skate Cheeks","$22"],["Duck Ham","$18"],["Marinated Chèvre,","$17"],["Half Dozen Oysters","$23"]]],
+      ["Appetizers",[["Mushroom Salad","$23"],["Delicata Squash","$21"],["Pâté de Campagne","$18"],["Beef Tartare","$24"]]],
+      ["Mains",[["Steamed Mussels","$23"],["Steelhead Trout","$32"],["Roast Chicken","$34"],["JL Burger","$25"]]],
+      ["Steaks & Chops",[["Heritage Pork Chop","$36"],["Petite Filet","$39"],["Bavette Steak","$62"],["NY Strip for Two","$120"]]],
+      ["Sides",[["Frites","$12"],["Pommes Purée","$12"],["Hashbrown","$14"],["Brussels Sprouts","$9"],["Creamed Spinach","$12"],["Cauliflower","$14"],["Lettuces","$12"],["Two Eggs any style","$9"]]],
+      ["Breakfast",[["Granola","$12"],["Cornmeal Pancake","$17"],["Baguette French Toast","$20"],["Egg Sandwich","$15"],["Soft Scrambled Eggs","$16"],["Poached Eggs","$21"],["Sunny-side Eggs","$22"],["Omelette","$18"]]]
+    ]
+  },
+  "tinys": {
+    "url": "https://www.tinysnyc.com/menus",
+    "highlights": [
+      ["Lunch",[["Kale Salad","$17"],["Cobb Salad","$18"],["Caesar Salad","$17"],["Avocado Toast","$13"],["House Omelette","$19"],["Big Breakfast Wrap","$18"]]]
+    ]
+  },
+  "anejo": {
+    "url": "https://anejotribeca.com/menu/",
+    "highlights": [
+      ["Lunch",[["Spinach Artichoke Fundido","$19"],["Pork Belly Tostadas","$18"],["Chicken Tinga Empanadas","$16"],["Ahi Tuna Ceviche","$21"],["Market Salad","$18"],["Ensalada Caesar","$17"],["Pollo Dorado","$29"]]]
+    ]
+  },
+  "grey": {
+    "url": "https://www.thegreydog.com/menus/",
+    "highlights": [
+      ["Lunch",[["Big House Burger","$19"],["Steak Sandwich","$20"],["Grey Dog Club","$18"],["Black Bean Burger","$19"],["Buttermilk Fried Chicken","$18"],["B.L.A.T","$18"],["Roasted Turkey with Apple, & Bacon Jam","$17.50"],["Grilled Cheese","$15"]]],
+      ["Soups",[["Butternut Squash","$10"],["Chicken Soup with Meatballs","$10"],["Creamy Tomato","$10"],["French Onion Soup","$12"]]],
+      ["Salads & Bowls",[["Classic Caesar","$17.50"],["Pistachio and Avocado Salad","$18"],["Greek Goddess Salad","$17.50"],["Roasted Beet Salad","$17.50"],["Chopped Salad","$17.50"],["Crispy Rice & Miso Glazed Tofu","$19"],["Mexican Bowl","$19.50"],["Fried Chicken Mac-N-Cheese","$21"]]],
+      ["Dessert",[["Brownie à la Mode","$10"],["Carrot Cake","$10"],["Hazelnut Creme Brûlée","$10"],["Hazelnut Crème Brûlée","$10"]]],
+      ["Breakfast & Brunch",[["Grey Dog’s Breakfast","$19.75"],["Avocado Toast","$19"],["Fried Chicken & Johnny Cakes","$18"],["Village Pancakes","$17"],["French Toast","$18"],["Egg & Cheese Croissant","$17.50"],["Classic Omelette","$19"],["Breakfast Bowl","$18.50"]]],
+      ["Breakfast Sides",[["Bacon","$6"],["Sausage","$6"],["Chorizo","$7"],["Home Fries","$6"],["Avocado","$6"],["Eggs","$6"],["Fruit Cup","$6"],["Toast","$3"]]]
+    ]
+  },
+  "emmett": {
+    "url": "https://www.emmettsnyc.com/menus/",
+    "highlights": [
+      ["Drinks & Snacks",[["Spritzes","$9"],["Wines by the Glass","$11"],["Beers","$6"],["Mozzarella Sticks","$8"],["Handcut Fries","$6"],["House Cut Chips","$5"]]],
+      ["Salads",[["Greek","$12"],["Caesar","$11"],["Arugula","$11"],["Wedge","$13"]]],
+      ["Sandwiches",[["Chicago Style Hot Dog","$12"],["Char Dog (grilled over open flame)","$11"],["Italian Sausage","$14"],["Emmett's Own Italian Beef","$16"],["Italian Combo (Italian beef / Italian sausage)","$17"],["Emmett's Grass Fed Burger","$17"],["Blues Burger","$18"],["Roast Beef Sandwich","$15"]]],
+      ["Sides",[["House Cut French Fries","$6"],["House Cut Potato Chips","$5"]]],
+      ["Pizza",[["Thin Crust","$22"]]],
+      ["Specialty Deep Dish Pizzas",[["The Classic","$30"],["Magnum P Eye","$29"],["Gabe Froman","$31"],["Meat Lover","$33"],["This Buds For You","$29"],["The Big O","$29"],["The Cheese Louise *Available for Lunch*","$27"]]]
+    ]
+  },
+  "minetta": {
+    "url": "https://www.minettatavernny.com/menus/dinner",
+    "highlights": [
+      ["Dinner",[["Delicata Squash Salad","$23"],["Shrimp Cocktail","$23"],["Burrata","$25"],["Housemade Fettuccine","$35"],["Pan Seared Branzino","$37"],["Grilled Australian Lamb Chops","$49"]]]
+    ]
+  },
+  "warren": {
+    "url": "https://thewarrennyc.com/new-york-the-warren-food-menu",
+    "highlights": [
+      ["Small plates",[["Bread, Butter & Honey","$16"],["Deviled Eggs (3)","$14"],["Spicy Garlic Hummus","$16"],["Shishito Peppers","$17"],["Truffle Mac & Cheese","$18"],["Jerk Chicken Lollipops","$21"],["Butternut Squash Agnolotti","$24"]]]
+    ]
+  },
+  "olio": {
+    "url": "https://www.olioepiu.com/nyc-menu/",
+    "highlights": [
+      ["Insalate",[["*OLIO CAESAR","$21"],["ROASTED BEET SALAD","$24"],["CAULIFLOWER SALAD","$23"],["INSALATA MISTA","$22"],["BURRATA AL POMODORO","$27"]]],
+      ["Antipasti",[["BRUSCHETTA TRICOLORE","$19"],["*FRITTO PRIMAVERA","$29"],["*VITELLO TONNATO","$28"],["SICILIAN EGGPLANT CAPONATA","$23"],["TRUFFLE ARANCINI","$25"],["*SMOKED SALMON TARTARE","$29"]]],
+      ["Panini",[["*PANINO CAMOGLI","$26"],["*OLIO CLUB SANDWICH","$27"],["*OLIO BURGER","$28"]]],
+      ["Pizze a Legna",[["BUFALINA","$25"],["CAPRESE","$25"],["INFERNO","$27"],["TARTUFO","$32"],["ROMEO E GIULIETTA","$29"],["SAN DANIELE","$29"],["RUSTICA","$28"]]],
+      ["Primi Piatti",[["*SPAGHETTI ALLA CARBONARA","$29"],["TAGLIATELLE, LEMON & BURRATA","$26"],["RICOTTA GNOCCHI AL PESTO","$28"],["LASAGNETTA CLASSICA","$26"],["PACCHERI ALLA BOLOGNESE","$33"],["SPAGHETTI ALLE VONGOLE","$32"],["BUTTERNUT SQUASH RAVIOLI","$28"],["SHORT RIB PAPPARDELLE","$34"]]],
+      ["SECONDI PIATTI",[["POLPETTE DELLA NONNA","$29"],["PICCATA LIMONE E SALVIA","$36"],["BRANZINO ESTIVO","$44"],["*SALMONE AL LIMONE","$42"],["*RIBEYE ALLA GRIGLIA","$56"]]]
+    ]
+  },
+  "oyster": {
+    "url": "https://www.themermaidnyc.com/mermaid-oyster-bar-menus/",
+    "highlights": [
+      ["Raw Bar",[["Baby Grand Platter","$49"],["Grand Platter","$79"],["Crudo Tasting Tower","$49"],["Long Island Littlenecks","$3"],["Jumbo Shrimp","$5.50"],["Hamachi Ceviche","$22"],["Salmon Tartare","$18"],["Yellowfin Tuna Tataki","$18"]]],
+      ["Plates",[["New England Clam Chowder","$14"],["String Bean Tempura","$14"],["Wedge Salad","$21"],["Kale Salad","$19"],["Pell Street Shrimp Toast","$19"],["Salt Cod & Potato Brandade","$17"],["Lobster Knuckles “Escargot Style”","$22"],["Fried point Judith Calamari","$22"]]],
+      ["Cocktails, Wine and Beer",[["hugo spritz","$12"],["pink flamingo","$12"],["margarita","$12"],["hot & dirty","$12"],["white.red.sparkling","$10"],["draft","$8"]]],
+      ["Specialty Cocktails",[["Rose Lychee Martini","$17"],["Blood Orange Hospitality","$17"],["Gin Smash","$17"],["Mermaid Mezcalita","$17"],["Cider Spritz","$17"],["Autumn After Dark","$20"],["Casa J Hibiscus Paloma","$20"]]],
+      ["Non-Alcoholic Cocktails",[["N/A Nah-groni","$13"],["Lapos Spritz","$13"],["Athletic Golden Dawn","$10"]]],
+      ["Happy Hour Cocktails, Wine & Beer",[["White | Red | Sparkling","$10"],["Draft Beer","$8"]]]
+    ]
+  },
+  "boucherie": {
+    "url": "https://www.boucherieus.com/boucherie-west-village-menus/",
+    "highlights": [
+      ["Bistro classics",[["Soupe à l’Oignon","$19"],["Caesar Salade","$20"],["Salade Jardinière","$24"],["Croque Madame","$27"],["Croque Monsieur","$24"],["Boucherie Burger","$33"],["Prime Steak Frites","$52"]]]
+    ]
+  },
+  "coucou": {
+    "url": "https://lecoucou.com/",
+    "highlights": [
+      ["HORS D'OEUVRES",[["Poireaux vinaigrette","$21"],["Thon à l'espelette*","$28"],["Lotte frite au sarrasin","$26"],["Tartare de bœuf*","$98"],["Aubergine voyageuse","$26"],["Pâté en croûte","$24"],["Spot prawns grillées","$48"]]],
+      ["GOURMANDISES",[["Quenelle de brochet, sauce américaine","$35"],["Morilles farcies","$40"],["Ris de veau à l'estragon","$49"],["Foie gras grillé","$49"]]],
+      ["PLATS",[["Bar aux coquillages, bouillon précieux","$52"],["Halibut beurre blanc","$51"],["Filet de sole meunière \"Tradition\"","$92"],["Homard « bourse et la vie »","$95"],["Tout le lapin","$69"],["Canette à l’orange","$70"],["Côte de veau gratinée aux cèpes","$110"],["Filet de bœuf","$83"]]],
+      ["Les Desserts Coucou",[["Coupe Oberst","$16"],["Vacherin au pomme verte","$21"],["Île flottante","$21"],["Baba au rhum","$18"],["Tarte au chocolate","$23"],["Marjolaine","$18"],["Service du fromage","$39"]]],
+      ["APÉRITIF",[["Le bambou jaune","$25"],["La pomme blanche","$22"],["La petite morte","$23"]]],
+      ["Cocktails",[["Café des alizés","$26"],["Remède de soie","$27"],["Éclat de charentes","$25"],["Coucou swizzle","$25"],["Fumée tropicale","$27"],["Punch révolutionnaire","$28"]]]
+    ]
+  },
+  "gratin": {
+    "url": "https://legratinnyc.com/our-menu/dinner",
+    "highlights": [
+      ["Dinner",[["Crabe Marie-Rose","$29"],["Soupe à l’Oignon Gratinée","$24"],["Poireaux Vinaigrette","$23"],["Escargots Gratinés","$27"],["Saumon Mi-Cuit","$42"],["Moules Frites","$37"],["Le Gratin Cheeseburger","$33"]]]
+    ]
+  },
+  "johns": {
+    "url": "https://johnsofbleecker.com/-food-menu",
+    "highlights": [
+      ["Appetizers & pizza",[["Garlic Bread","$7.50"],["Stuffed Rice Balls","$12.50"],["Zucchini Sticks","$12.50"],["Mozzarella Sticks","$12.50"],["Fried Calamari","$19"],["14″ Pizza","$22"],["16″ Pizza","$25"]]]
+    ]
+  }
+}

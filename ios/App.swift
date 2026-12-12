@@ -75,6 +75,8 @@ final class MealController: UIViewController, WKNavigationDelegate, WKScriptMess
         web.navigationDelegate = self
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.scrollView.indicatorStyle = .black
+        web.scrollView.pinchGestureRecognizer?.isEnabled = false
+        web.scrollView.bouncesZoom = false
         web.allowsBackForwardNavigationGestures = false
         web.allowsLinkPreview = false
         web.translatesAutoresizingMaskIntoConstraints = false

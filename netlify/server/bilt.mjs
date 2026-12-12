@@ -1,0 +1,317 @@
+import { checkPolicy } from './string.mjs'
+import { start, connect } from './member.mjs'
+import { checkout, sessionInfo, verifySession } from './checkout.mjs'
+import {
+  argumentsFor,
+  findTables,
+  bookingResult,
+  bookingRoute,
+  slotTerms,
+  providerLink,
+  localWindow,
+} from './tables.mjs'
+import { check, id, match, people } from './meal.mjs'
+import { collect } from '../../scripts/personalize.mjs'
+
+const sessions = new Map(),
+  logins = new Map(),
+  previews = new Map()
+const cloud = !!process.env.PORT && !process.env.MEAL_LOCAL
+export const biltConfig = {
+  member: cloud ? process.env.BILT_MCP_ENABLED === 'true' : (process.env.PORT || '4130') === '4130',
+  staging: !!(process.env.BILT_CLIENT_ID && process.env.BILT_CLIENT_SECRET),
+}
+const origin = cloud
+  ? 'https://mealtime-supper.netlify.app'
+  : 'http://localhost:' + (process.env.PORT || 4130)
+const get = (store, token) => {
+  const value = store.get(token)
+  if (value && value.until > Date.now()) return value
+  store.delete(token)
+}
+setInterval(() => {
+  for (const store of [sessions, logins, previews]) for (const token of store.keys()) get(store, token)
+}, 30000).unref()
+
+export function disconnectBilt(token) {
+  for (const store of [sessions, logins, previews]) store.delete(token)
+}
+export function memberState(token) {
+  const member = get(sessions, token)
+  return {
+    ...biltConfig,
+    connected: !!member,
+    until: member?.until,
+    tables: ['search', 'availability'].every((purpose) =>
+      member?.tools.some((t) => t.purpose === purpose),
+    ),
+    booking: !!member?.booking,
+  }
+}
+export function authorize(token, mid) {
+  check(biltConfig.member, 'Connect on the host laptop.')
+  const login = start(cloud ? 'site.' : 'local.')
+  logins.set(token, { ...login, mid: /^[a-f0-9]{40}$/.test(mid) ? mid : '', until: Date.now() + 600000 })
+  return { url: login.url }
+}
+export async function finishLogin(token, params) {
+  const login = get(logins, token)
+  if (!login || login.state !== params.get('state')) return '/#bilt-error'
+  logins.delete(token)
+  if (!params.has('code')) return '/#bilt-error/' + login.mid
+  try {
+    const member = await connect(params.get('code'), login.verifier)
+    previews.delete(token)
+    sessions.set(token, member)
+    return '/#bilt-connected/' + login.mid
+  } catch {
+    return '/#bilt-error/' + login.mid
+  }
+}
+export function liveMember(token) {
+  const member = get(sessions, token)
+  check(member, 'Connect Bilt again to check live tables.')
+  return member
+}
+export async function privatePicks(token, offersOnly = false) {
+  const member = liveMember(token)
+  const data = await collect(member, Date.now(), offersOnly)
+  check(
+    data.succeeded.some((p) => p === 'history' || p === 'offers'),
+    'No compatible dining data returned. Check member access.',
+  )
+  return data
+}
+const planFor = (m) => ({ date: m.date, count: people(m).length, time: m.time })
+export async function lookup(member, m, pid) {
+  const place = m.places.find((p) => p.id === pid)
+  check(place && !m.booked && !m.reserving, 'The meal changed. Check again.')
+  return availability(member, planFor(m), place, m.plan)
+}
+export async function availability(member, plan, place, revision) {
+  check(localWindow(plan, place), 'Choose a future time to check availability.')
+  let result
+  try {
+    result = await findTables(member, plan, place, place.biltId)
+  } catch {
+    check(false, 'Bilt could not check this restaurant. Try again or check directly.')
+  }
+  check(result, 'No exact Bilt listing or supported availability result. Check directly.')
+  return {
+    pid: place.id,
+    ...plan,
+    plan: revision,
+    routes: Object.fromEntries([...result.slots].map(([time, slot]) => [time, bookingRoute(slot)])),
+    checked: result.at,
+    restaurant: result.match.id,
+    times: [...result.slots.keys()]
+      .sort((a, b) => Math.abs(a - plan.time) - Math.abs(b - plan.time))
+      .slice(0, 35),
+  }
+}
+export function applyLookup(m, data) {
+  const p = m.places.find((v) => v.id === data.pid)
+  check(
+    p &&
+      !m.booked &&
+      !m.reserving &&
+      m.plan === data.plan &&
+      data.count === people(m).length &&
+      data.date === m.date &&
+      data.checked >= (p.checked || 0) &&
+      Date.now() - data.checked < 120000,
+    'The group or availability changed. Check again.',
+  )
+  Object.assign(p, {
+    checked: data.checked,
+    times: data.times,
+    count: data.count,
+    source: 'Bilt',
+    biltId: data.restaurant,
+    routes: data.routes,
+  })
+}
+function allowed(m, x) {
+  const place = m.places.find((p) => p.id === x.pid)
+  check(
+    !m.booked &&
+      !m.reserving &&
+      place?.source === 'Bilt' &&
+      place.biltId != null &&
+      m.rev === x.rev &&
+      match(m).open.some((s) => s.pid === x.pid && s.time === x.time),
+    'Review the latest table before booking.',
+  )
+  return place
+}
+async function recheck(member, m, x, verify) {
+  const place = allowed(m, x)
+  const plan = { ...planFor(m), time: x.time }
+  let found
+  try {
+    found = await findTables(member, plan, place, place.biltId)
+  } catch {}
+  const slot = found?.slots.get(x.time)
+  check(slot, 'That exact seating is no longer available. Check again.')
+  const route = bookingRoute(slot)
+  const original = place.routes?.[x.time]
+  check(
+    original && route.method === original.method && route.platform === original.platform &&
+      route.payment === original.payment,
+    'The booking method changed. Check availability again.',
+  )
+  if (route.method === 'redirect') {
+    const url = providerLink(slot)
+    check(url, 'Use the restaurant booking page for this time.')
+    return { url, platform: route.platform }
+  }
+  check(route.method === 'api' && !slot.ambiguous, 'This seating requires a direct check.')
+  if (place.rule) {
+    const policy = await verify(place)
+    check(policy.status === 'verified',
+      'The current group terms could not be confirmed. Review them and book directly with the restaurant.')
+  }
+  const seats = slot.row.reservation_attributes || []
+  check(
+    Array.isArray(seats) &&
+      seats.every((v) => typeof v === 'string' && v.length < 60) &&
+      (!seats.length || member.booking?.inputSchema.properties.reservation_attribute),
+    'Choose your seating directly with the restaurant.',
+  )
+  const args = argumentsFor(member.booking, plan, place, found.match, slot)
+  check(args, 'This table needs additional information. Reserve directly.')
+  const terms = []
+  for (const obj of [found.match.row, ...slotTerms(slot)]) {
+    for (const [k, v] of Object.entries(obj)) {
+      if (
+        !/fee|polic(y|ies)|terms|deposit|prepay|payment|price|credit.?card|cancellation|^experience$|seating.?type|table.?type|guarantee/i.test(
+          k,
+        ) ||
+        !v
+      )
+        continue
+      check(
+        !/deposit|prepay|payment|credit.?card|fee|price|guarantee/i.test(k) &&
+          typeof v === 'string' &&
+          v.length <= 1500 &&
+          !/deposit|prepay|credit.?card|fee|guarantee|charge|\$/i.test(v),
+        'This seating has special terms or payment requirements. Reserve directly.',
+      )
+      terms.push(v)
+    }
+  }
+  return {
+    args,
+    seating: JSON.stringify([slot.row.type_id, slot.row.duration, slot.row.table,
+      slot.row.experience_id, slot.row.merchant_id]),
+    terms,
+    platform: route.platform,
+    seats,
+    count: plan.count,
+    date: plan.date,
+    pid: x.pid,
+    time: x.time,
+    rev: m.rev,
+    mid: m.id,
+  }
+}
+export async function previewBooking(member, token, m, x, verify = checkPolicy) {
+  const { args, seating, ...details } = await recheck(member, m, x, verify)
+  if (details.url) return details
+  const ticket = id()
+  previews.set(token, { ticket, details, seating, until: Date.now() + 90000 })
+  return { ...details, ticket }
+}
+// Save a durable lock before sending a non-idempotent request. On an uncertain
+// outcome it survives process restarts, so another click cannot book twice.
+export async function reserve(member, token, m, x, persist, verify = checkPolicy) {
+  const saved = get(previews, token)
+  check(
+    saved && saved.ticket === x.ticket && x.confirmed === true && saved.details.mid === m.id,
+    'Review the reservation again.',
+  )
+  previews.delete(token)
+  const { args, seating, ...details } = await recheck(member, m, saved.details, verify)
+  check(
+    seating === saved.seating && JSON.stringify(details) === JSON.stringify(saved.details) && saved.until > Date.now(),
+    'The restaurant terms changed. Review them again.',
+  )
+  check(args && !details.url, 'Review the reservation again.')
+  if (details.seats.length) {
+    check(details.seats.includes(x.seat), 'Choose one of the available seating types.')
+    args.reservation_attribute = x.seat
+  }
+  const { pid, time, count } = details
+  m.reserving = { pid, time, count, at: Date.now() }
+  await persist()
+  let outcome = 'unknown'
+  try {
+    outcome = bookingResult(
+      await member.reserve(args),
+      details,
+      m.places.find((p) => p.id === pid).biltId,
+    )
+  } catch {}
+  if (outcome === 'unknown') return
+  delete m.reserving
+  if (outcome === 'confirmed') m.booked = { pid, time, count, at: Date.now(), source: 'Bilt' }
+  else {
+    const p = m.places.find((p) => p.id === pid)
+    delete p.checked
+  }
+  await persist()
+  check(outcome === 'confirmed', 'Bilt declined this reservation. Check available times again.')
+}
+export async function cartFor(m, x, persist, provider = { checkout, sessionInfo }) {
+  const count = people(m).length
+  check(
+    !m.reserving && m.places.some((p) => p.id === 'gran') && (!m.booked || m.booked.pid === 'gran'),
+    'Choose Gran Morsi for this test menu.',
+  )
+  const launch = x.action === 'biltCheckout'
+  const create = launch || x.action === 'biltPrepare'
+  if (create) check(m.rev === x.rev && x.count === count, 'The meal changed. Review the subtotal again.')
+  let cart = m.staging
+  const verify = async () => {
+    const data = await provider.sessionInfo(cart.sessionId)
+    const status = verifySession(data, cart)
+    if (status !== cart.status || !cart.verifiedAt) {
+      cart.status = status
+      cart.verifiedAt = Date.now()
+      if (Number.isFinite(Date.parse(data.expiresAt))) cart.expiresAt = Date.parse(data.expiresAt)
+      await persist()
+    }
+    return status
+  }
+  const sameMeal = () => cart.count === count && cart.date === m.date
+  if (cart?.sessionId) {
+    const status = await verify()
+    if (!create || status === 'COMPLETED' || status === 'PROCESSING')
+      return { status, count: cart.count }
+    if (status !== 'OPEN') cart = null
+    else {
+      check(sameMeal(), 'The open test cart has a different date or headcount. Wait for it to expire.')
+      if (!launch) return { status, count }
+    }
+  }
+  if (!create) return { status: cart?.status || 'NONE' }
+  if (!cart) {
+    cart = m.staging = { order: 'meal-' + id(), count, date: m.date, status: 'STARTING' }
+    await persist()
+  }
+  // A timed-out first POST may have succeeded. Recover that exact order even if
+  // the party changed, and never launch it for a different group.
+  const result = await provider.checkout(cart.count, cart.order, origin + '/auth/bilt/result')
+  check(!cart.sessionId || result.sessionId === cart.sessionId, 'Checkout session changed.')
+  if (!cart.sessionId) {
+    cart.sessionId = result.sessionId
+    await persist()
+  }
+  const status = await verify()
+  check(sameMeal(), 'The original test cart was recovered. The meal has changed since then.')
+  if (launch && status === 'OPEN') {
+    check(result.url, 'This checkout was already opened. Return to Bilt or refresh payment status.')
+    return { status, count, url: result.url }
+  }
+  return { status, count }
+}

@@ -74,7 +74,7 @@ for i,(h,b) in enumerate(steps):
  print(i,end)
 rule(503)
 label(38,530,'What the judges can try','Display',20)
-rows=[('String Web Access','Check Gran Morsi’s group policy against its menu with JavaScript rendering.'),('Vert  /  UI & UX','Answer privately on one phone and watch the host’s shortlist update on another.'),('Bilt  /  Optional','Break ties with dining history and offers. Review a staging cart.'),('Netlify','Join on a Netlify site and watch Netlify Server sync the table over WebSockets.'),('EEG  /  Grand Prize','Start a meal on a laptop and scan the invitation on a phone.')]
+rows=[('Menus','Open a restaurant to see dishes, prices and group policies.'),('Vert  /  UI & UX','Answer privately on one phone and watch the host’s shortlist update on another.'),('Bilt  /  Optional','Break ties with dining history and offers. Review a staging cart.'),('Netlify','Join on a Netlify site and watch Netlify Server sync the table over WebSockets.'),('EEG  /  Grand Prize','Start a meal on a laptop and scan the invitation on a phone.')]
 for i,(a,b) in enumerate(rows):
  y=554+i*21
  label(38,y,a,'Bold',10.3,ink)

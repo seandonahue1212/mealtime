@@ -24,6 +24,8 @@ async function check(engine, reducedMotion) {
     release = resolve
   })
   await p.route('**/api', async (route) => {
+    if (route.request().postDataJSON().action === 'session')
+      return route.fulfill({ json: { account: { username: 'sam', name: 'Sam' }, meals: [] } })
     requests++
     if (requests === 1) await pause
     await route.fulfill({ json: { error: 'Try again shortly.' } })
@@ -46,6 +48,34 @@ async function check(engine, reducedMotion) {
     const plan = get('new')
     await plan.waitFor()
     await p.evaluate(() => document.fonts.ready)
+    // Both utensils must finish on the original screen, even with unequal durations.
+    if (reducedMotion !== 'reduce')
+      await p.addStyleTag({ content: '.plate-button .knife { transition-duration: 360ms !important }' })
+    const profileMenu = p.getByRole('button', { name: 'Profile menu' })
+    await profileMenu.evaluate(button => {
+      window.landed = []
+      button.addEventListener('transitionend', event => {
+        if (button.isConnected && event.propertyName === 'transform')
+          window.landed.push(event.target.getAttribute('class'))
+      })
+    })
+    await profileMenu.tap()
+    await get('profile').waitFor()
+    if (reducedMotion !== 'reduce') await p.waitForFunction(() => window.landed.length === 2)
+    assert.deepEqual(await p.evaluate(() => window.landed.sort()),
+      reducedMotion === 'reduce' ? [] : ['fork', 'knife'])
+    await shot('profile-menu')
+    await p.keyboard.press('Escape')
+    await get('profile').waitFor({ state: 'hidden' })
+    await profileMenu.tap()
+    await get('profile:defaultArea').tap()
+    assert.equal(await p.locator(':focus').getAttribute('name'), 'defaultArea')
+    await get('home').tap()
+    await profileMenu.tap()
+    await get('profile:budget').tap()
+    assert.equal(await p.locator(':focus').getAttribute('name'), 'budget')
+    await get('home').tap()
+    await plan.waitFor()
     const box = await plan.boundingBox()
     const x = box.x + box.width / 2,
       y = box.y + box.height / 2
@@ -76,6 +106,15 @@ async function check(engine, reducedMotion) {
       const client = await p.context().newCDPSession(p)
       const touch = (type, points = []) =>
         client.send('Input.dispatchTouchEvent', { type, touchPoints: points })
+      // Spread two fingers across the calendar without scaling the page.
+      const fingers = (offset) => [
+        { id: 1, x: 196 - offset, y: 370 },
+        { id: 2, x: 196 + offset, y: 370 },
+      ]
+      await touch('touchStart', fingers(30))
+      for (let offset = 40; offset <= 160; offset += 10) await touch('touchMove', fingers(offset))
+      await touch('touchEnd')
+      assert.equal(await p.evaluate(() => visualViewport.scale), 1)
       for (const cancel of ['touchCancel', 'scroll']) {
         await touch('touchStart', [{ x, y }])
         assert.equal(await plan.getAttribute('data-contact'), '')
@@ -92,7 +131,7 @@ async function check(engine, reducedMotion) {
     await plan.tap()
     await get('saveplan').waitFor()
     assert.equal(await p.evaluate(() => window.haptics.filter((x) => x === 'impact').length), 1)
-    await p.fill('[name=name]', 'Sam')
+    assert.equal(await p.locator('#plan [name=name]').count(), 0)
     await p.fill('[name=area]', 'Tribeca')
     await get('quick:pep').tap()
     await p.locator('input[name=invite]').check()
@@ -107,7 +146,7 @@ async function check(engine, reducedMotion) {
     await p.getByText('Try again shortly.').waitFor()
     assert.equal(await save.getAttribute('aria-busy'), null)
     assert.equal(await save.textContent(), 'Create invitation')
-    assert.equal(await p.inputValue('[name=name]'), 'Sam')
+    assert.equal(await p.inputValue('[name=area]'), 'Tribeca')
     assert.equal(await p.evaluate(() => window.haptics.includes('success')), false)
     await save.focus()
     await p.keyboard.press('Enter')

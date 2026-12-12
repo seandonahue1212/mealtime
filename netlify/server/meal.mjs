@@ -1,3 +1,4 @@
+import { directoryVenue } from './nyc.mjs'
 import { randomBytes, createHash } from 'node:crypto'
 export const id = () => randomBytes(20).toString('hex')
 export const hash = (s) => createHash('sha256').update(String(s)).digest('hex')
@@ -72,38 +73,17 @@ export const venues = [
     url: 'https://www.bubbys.com/',
     book: 'https://www.bubbys.com/',
   },
-  {
-    id: 'odeon',
-    name: 'The Odeon',
-    kind: 'French',
-    img: 13,
-    address: '145 W Broadway, New York',
-    lat: 40.71697,
-    lon: -74.00788,
-    book: 'https://www.theodeonrestaurant.com/',
-  },
-  {
-    id: 'tamarind',
-    name: 'Tamarind Tribeca',
-    kind: 'Indian',
-    img: 14,
-    address: '99 Hudson St, New York',
-    lat: 40.71914,
-    lon: -74.00895,
-    book: 'https://www.tamarindtribeca.com/',
-  },
-  {
-    id: 'nobu',
-    name: 'Nobu Downtown',
-    kind: 'Japanese',
-    img: 15,
-    address: '195 Broadway, New York',
-    lat: 40.71103,
-    lon: -74.00957,
-    book: 'https://www.noburestaurants.com/downtown/',
-  },
+  {id:'odeon',name:'The Odeon',kind:'French',img:13,address:'145 W Broadway, New York',
+    lat:40.71697,lon:-74.00788,book:'https://www.theodeonrestaurant.com/'},
+  {id:'tamarind',name:'Tamarind Tribeca',kind:'Indian',img:14,address:'99 Hudson St, New York',
+    lat:40.71914,lon:-74.00895,book:'https://www.tamarindtribeca.com/'},
+  {id:'nobu',name:'Nobu Downtown',kind:'Japanese',img:15,address:'195 Broadway, New York',
+    lat:40.71103,lon:-74.00957,book:'https://www.noburestaurants.com/downtown/'},
 ]
 export function venue(x) {
+  const branch = directoryVenue(x.id)
+  if (branch) return branch
+  check(!/^(nyc-|featured-)/.test(x.id), 'Restaurant unavailable. Choose another location.')
   const v = venues.find(
     (y) => x.id === y.id || clean(x.name).toLowerCase() === y.name.toLowerCase(),
   )
@@ -188,7 +168,7 @@ export const people = (m) => Object.values(m.members).filter((a) => !a.declined)
 const slotKey = (m, p, t) => [m.plan, p.id, t].join(':')
 function slots(m, p) {
   const n = people(m).length
-  if (p.checked && p.count === n && Date.now() - p.checked < 15 * 60000) return p.times
+  if (p.checked && p.count === n && Date.now() - p.checked < (p.source === 'Bilt' ? 5 : 15) * 60000) return p.times
   return null
 }
 export function match(m) {
@@ -268,7 +248,7 @@ export function getView(m, key, code) {
   if (!u) {
     if (m.rejected?.[hash(key)] || (booked && m.pending[hash(key)]))
       return { id: mid, closed: true, rev }
-    if (m.pending[hash(key)]) return { id: mid, pending: true, rev, title }
+    if (m.pending[hash(key)]) return { id: mid, pending: true, rev, title, area, date, time }
     check(
       ticket && (!ticket.byGuest || invite) && !booked,
       'This invitation is closed. Ask the host for a fresh link.',
@@ -284,7 +264,20 @@ export function getView(m, key, code) {
     ...meta,
     host,
     me: u,
-    places: m.places.map(({ times, ...v }) => ({ ...v, times: slots(m, v) })),
+    reopened: !m.booked && m.reopened,
+    reserving: m.reserving,
+    ...(host && m.staging ? { checkout: { status:m.staging.status, count:m.staging.count, date:m.staging.date, verifiedAt:m.staging.verifiedAt, expiresAt:m.staging.expiresAt } } : {}),
+    places: m.places.map(place => {
+      // Check freshness before stripping private provider data. Only the host
+      // needs the remaining inventory and provider-specific booking options.
+      const times = slots(m, place)
+      const { biltId, routes, ...v } = place
+      return {
+        ...v,
+        times: host || !times ? times : open.filter(s => s.pid === v.id).map(s => s.time),
+        ...(host && times && routes ? { routes } : {}),
+      }
+    }),
     messages: m.messages,
     open: open.map(({ pid, time, pref }) => ({
       pid,
@@ -304,6 +297,15 @@ export function mutate(m, key, x) {
     host = m.host === me,
     u = m.members[me],
     a = x.action
+  if (m.reserving) {
+    check(host && a==='resolveBooking' && x.rev===m.rev && typeof x.exists==='boolean' &&
+      Date.now()-m.reserving.at>60000, 'Check the reservation in Bilt before making changes.')
+    const {pid, time, count} = m.reserving
+    if (x.exists) m.booked = {pid,time,count,at:Date.now(),source:'Host'}
+    else m.places.forEach(p => { delete p.checked })
+    delete m.reserving
+    return
+  }
   if (a === 'join' && !u) {
     const t = m.invites[hash(x.code)]
     check(!m.rejected?.[me] && t && !m.booked && (!t.byGuest || m.invite), 'Invitation closed.')
@@ -313,6 +315,21 @@ export function mutate(m, key, x) {
     else m.members[me] = guest
   } else {
     check(u, 'Please join this meal first.')
+    if (a === 'reopen') {
+      check(host && m.booked && m.rev === x.rev && x.cancelled === true,
+        'Confirm cancellation with the restaurant before reopening the plan.')
+      m.reopened = { at:Date.now(), name:m.places.find(p => p.id === m.booked.pid).name }
+      delete m.booked
+      m.plan++
+      m.accept = []
+      m.denied = []
+      m.invites = {}
+      for (const p of m.places) {
+        for (const field of ['checked','source','times','routes','count','biltId']) delete p[field]
+      }
+      for (const diner of Object.values(m.members)) delete diner.menu
+      return
+    }
     if (m.booked)
       check(['message', 'menu', 'checkout'].includes(a), 'This meal has already been confirmed.')
     if (['settings', 'permit', 'remove', 'slots', 'confirm', 'checkout', 'edit'].includes(a))
@@ -367,7 +384,8 @@ export function mutate(m, key, x) {
         check(m.places.length < 20)
         const v = venue(x.place)
         check(
-          !m.places.some((z) => z.name.toLowerCase() === v.name.toLowerCase()),
+          !m.places.some((z) => z.id === v.id || (z.name.toLowerCase() === v.name.toLowerCase() &&
+            !(z.id.startsWith('nyc-') && v.id.startsWith('nyc-') && z.address !== v.address))),
           'Already on the shortlist.',
         )
         m.places.push({ ...v, by: u.name })
@@ -383,6 +401,8 @@ export function mutate(m, key, x) {
           p && x.count === people(m).length && x.date === m.date,
           'Guest count or date changed. Check again.',
         )
+        delete p.biltId
+        delete p.routes
         Object.assign(p, {
           times: [...new Set(x.times.slice(0, 35).map((n) => num(n)))],
           checked: Date.now(),
@@ -432,6 +452,11 @@ export function mutate(m, key, x) {
         throw Error('Unknown action.')
     }
   }
-  m.plan++
-  m.accept = []
+  // A compromise applies to this time and day. Adding another venue or
+  // refreshing inventory must not make someone consent to the same shift twice.
+  if (a==='reply') m.accept = m.accept.filter(v=>v.id!==u.id)
+  if (a==='edit') {
+    m.plan++
+    m.accept = []
+  }
 }

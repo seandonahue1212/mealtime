@@ -1,0 +1,46 @@
+// npm run deploy:product, from a linked checkout with .env and Netlify CLI 27.29+.
+// Only the deployed server receives the credentials. Keep .env, local data,
+// screenshots and uncommitted presentation edits out of the build directory.
+import { execFileSync } from 'node:child_process'
+import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { parseEnv } from 'node:util'
+
+const site = '7220e2c6-9848-454d-af03-89dde3558a31'
+if (JSON.parse(readFileSync('.netlify/state.json', 'utf8')).siteId !== site)
+  throw Error('Link this checkout to mealtime-supper first.')
+const cli = realpathSync(execFileSync('which', ['netlify'], {encoding:'utf8'}).trim())
+const vars = parseEnv(readFileSync('.env', 'utf8'))
+const keys = ['BILT_CLIENT_ID', 'BILT_CLIENT_SECRET', 'STRING_API_KEY']
+for (const name of [...keys, 'WHOP_CLIENT_ID']) {
+  if (!vars[name]?.trim()) throw Error('Missing ' + name)
+  delete process.env[name]
+}
+const dir = mkdtempSync(join(tmpdir(), 'mealtime-product-'))
+process.on('exit', () => rmSync(dir, {recursive:true, force:true}))
+// Deploy the app and presentation from one revision. Never include .data or .env.
+for (const path of ['node_modules', '.netlify/state.json'])
+  cpSync(path, join(dir, path), { recursive:true, verbatimSymlinks:true })
+const revision = execFileSync('git', ['rev-parse','--short','HEAD'], {encoding:'utf8'}).trim()
+const archive = execFileSync('git', ['archive','HEAD','netlify','netlify.toml','scripts',
+  'package.json','package-lock.json','web','output/index.html','output/slides',
+  'output/pdf/Mealtime.pdf','output/Mealtime-demo.mp4','output/Mealtime-pitch.pdf'],
+  {maxBuffer:128 * 1024 * 1024})
+execFileSync('tar', ['-xf', '-', '-C', dir], {input:archive})
+process.chdir(dir)
+execFileSync(process.execPath, ['scripts/pack.mjs'], {stdio:'inherit'})
+process.env.NETLIFY_CLI_TELEMETRY_DISABLED = '1'
+// Pass deploy-only flags in process memory so no keys appear in shell history or ps.
+for (const stream of [process.stdout, process.stderr]) {
+  const write = stream.write.bind(stream)
+  stream.write = (chunk, ...rest) =>
+    write(keys.reduce((s, k) => s.replaceAll(vars[k], '[redacted]'), String(chunk)), ...rest)
+}
+process.argv.splice(1, process.argv.length, cli, 'deploy', '--site', site, '--prod',
+  '--context', 'production', '--message', 'Mealtime ' + revision,
+  '--env', 'MEAL_REVISION=' + revision,
+  '--env', 'WHOP_CLIENT_ID=' + vars.WHOP_CLIENT_ID,
+  '--env', 'WHOP_ENV=production', '--env', 'BILT_MCP_ENABLED=true',
+  ...keys.flatMap(k => ['--secret-env', k + '=' + vars[k]]))
+await import(cli)

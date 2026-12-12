@@ -1,3 +1,4 @@
+const signup = require('./test-account.cjs')
 // Optional browser check. Set URL to test an existing local or deployed instance.
 const { chromium, webkit } = require('playwright')
 const assert = require('node:assert/strict')
@@ -43,8 +44,8 @@ async function review() {
   try {
     await host.goto(base)
     await tap(host, 'new')
+    await signup(host, 'Mia')
     await host.fill('[name=area]', 'Soho')
-    await host.fill('[name=name]', 'Mia')
     await shot(host, 'typed')
     await invite()
     await host.locator('.open-list').waitFor()
@@ -63,7 +64,6 @@ async function review() {
     console.log('Location-only invite, reload, edit and cancel passed')
     await host.goto(base)
     await tap(host, 'new')
-    await host.fill('[name=name]', 'Mia')
     await host.evaluate(async () => {
       await import('/maplibre-gl.js')
       const gl = window.maplibregl
@@ -223,7 +223,7 @@ async function review() {
     await shot(guest, 'preview')
     await tap(guest, 'invitation')
     await tap(guest, 'in')
-    await guest.fill('[name=name]', 'Sam')
+    await signup(guest, 'Sam')
     await tap(guest, 'reply')
     await tap(guest, 'map')
     await guest.waitForSelector('.area-map[data-loaded] .shared-ring')

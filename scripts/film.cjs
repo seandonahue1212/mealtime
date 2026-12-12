@@ -1,80 +1,31 @@
+const signup = require('./test-account.cjs')
 const { chromium } = require('playwright'),
   fs = require('node:fs')
 const out = process.env.OUT || '/private/tmp/meal-build/movie',
-  origin = process.env.URL || 'https://mealtime-supper.netlify.app'
+  origin = process.env.URL || 'http://localhost:4130'
+const assert = require('node:assert/strict')
+const {randomBytes} = require('node:crypto')
+assert(['localhost','127.0.0.1'].includes(new URL(origin).hostname), 'Use the local server only')
+assert.equal(process.env.STAGING_CART, '1', 'This recording creates a Bilt staging cart')
 const scenes = [
-  [
-    'Where should we eat?',
-    'The group chat has plenty of ideas. Mealtime puts the date, the places and everyone’s replies in one plan.',
-  ],
-  [
-    'Mia starts a meal.',
-    'She picks a time and a neighborhood, then adds a restaurant to get things started.',
-  ],
-  [
-    'Who can invite friends?',
-    'Mia can let guests invite others, suggest restaurants, or both. She can change her mind later.',
-  ],
-  [
-    'An invitation in the chat.',
-    'Mia shares one link. Her friends can see the meal details and reply without an account.',
-  ],
-  [
-    'Sam has a time limit.',
-    'Sam can make it by 7:30 and is open to a small change. The rest of the group won’t see that limit.',
-  ],
-  [
-    '“How about Pepolino?”',
-    'Sam adds a favorite to the shortlist. The new suggestion appears on Mia’s phone.',
-  ],
-  [
-    'Mia checks the times.',
-    'The host enters times from the restaurant. This walkthrough uses example seating times.',
-  ],
-  [
-    'A private question.',
-    'A 7:45 table works if Sam can start a little later. Only Sam gets the question and can decline.',
-  ],
-  [
-    'A time that works.',
-    'Sam says yes. Mealtime updates the shared plan. The host can now compare places that fit.',
-  ],
-  [
-    'Which place is closer?',
-    'The illustrated shortlist puts the options side by side. Open a restaurant for directions.',
-  ],
-  [
-    'What’s on the menu?',
-    'Mia can check published menu terms with String. If the check fails, the saved policy stays clearly labeled.',
-  ],
-  [
-    'Vote in private.',
-    'Swipe to like or pass. The group sees the best matches. Individual votes stay private.',
-  ],
-  [
-    'Review the plan.',
-    'The host checks the date, seating time and headcount before booking directly with the restaurant.',
-  ],
-  [
-    'A tie between places?',
-    'A Bilt member can use past restaurant visits and eligible offers to break a tie. Nobody else needs Bilt.',
-  ],
-  [
-    'What would it cost?',
-    'An optional menu estimate uses the current guest list. Diners can review it before agreeing.',
-  ],
-  [
-    'A test checkout.',
-    'The laptop companion created this Bilt staging cart. No order or payment went to a restaurant.',
-  ],
-  [
-    'Mia confirms the plan.',
-    'After booking, the host marks the plan confirmed. This test uses a simulated booking.',
-  ],
-  [
-    'See you there.',
-    'The group gets the same time and address. Save the plan to a calendar or share it back to the chat.',
-  ],
+  ['Six friends. One table.', 'Mia wants dinner with friends. One has a tight schedule. Another has a budget. Neither should have to explain it in the group chat.'],
+  ['Start with a craving.', 'Explore puts nearby restaurants, menus and group policies in one place. Mia picks Gran Morsi for pasta.'],
+  ['Dinner in Tribeca.', 'Mia proposes 7:30. She decides who can invite more friends and who can suggest restaurants.'],
+  ['One invitation.', 'Friends follow a link or scan a code. They see the plan before they sign in. Only the host needs Bilt to search live tables.'],
+  ['Dinner is open to everyone.', 'Sam can continue with Whop in the browser or use a Mealtime account. Signing in brings him back to this invitation.'],
+  ['A private reply.', 'Sam prefers to start by 7:30. He’s willing to consider a small shift. A firm limit would never trigger a request.'],
+  ['A table for six.', 'At six diners, One White Street has a $2,500 minimum. That puts it outside the group’s budget. Nobody sees whose limit it is.'],
+  ['Read the fine print.', 'String Browser checks the restaurant’s own page. Gran Morsi recommends its $95 menu for six and requires it for twelve.'],
+  ['Find a real opening.', 'The host can check live inventory with Bilt. I found nine OpenTable times for two at Gran Morsi. For this party of six we’ll use a sample time.'],
+  ['7:45 is close.', 'Mia enters a sample seating. Mealtime checks all six replies. One small change could make dinner work.'],
+  ['Sam stepped away.', 'The question follows Sam back to Explore. Netlify Server sends an update. Each device fetches only its own view.'],
+  ['One private question.', 'Only Sam gets this choice. Keeping 7:30 removes the option. Saying yes makes it available for review.'],
+  ['All six can go.', 'Mia sees the new time without seeing Sam’s limit. Netlify Blobs keeps the plan when either friend reloads.'],
+  ['The host decides.', 'Bilt can recheck supported seats before booking. A private yes never makes a reservation. Here Mia will record an example booking.'],
+  ['What would it cost?', 'Family style is optional for six. The whole-table estimate is $570 before tax and tip. Diners can express interest privately.'],
+  ['Bilt verified the cart.', 'The server checked all six portions and the subtotal in staging. The hosted form needs access. This cart is open and unpaid.'],
+  ['See you there.', 'This confirmation is simulated. After a real booking, everyone gets the same address, time, directions and calendar event.'],
+  ['Next time is easier.', 'Friends keep their preferences for the next invitation. Dinner clubs could pay $5 a month through Whop for recurring plans and reusable guest lists.'],
 ]
 const html = `<!doctype html><style>
 @font-face{font-family:DM;src:url('/fonts/dm-sans.woff2') format('woff2');font-weight:100 1000}
@@ -97,12 +48,26 @@ body{margin:0;background:#f7f4ef;font:34px DM,Arial;color:#221f21}aside{position
   const pace = Number(process.env.PACE || '0.55')
   const wait = (n) => page.waitForTimeout(n * pace)
   const el = (a) => f.locator('[data-a="' + a + '"]').first()
-  async function setup(ctx) {
+  async function setup(ctx, name) {
     const view = await ctx.newPage()
     view.setDefaultTimeout(20000)
+    page = view
     await view.route(origin + '/film', (r) => r.fulfill({ contentType: 'text/html', body: html }))
+    await view.route('**/api', route => {
+      if (['biltCheckout','biltReserve','biltPicks'].includes(route.request().postDataJSON()?.action))
+        return route.abort()
+      return route.continue()
+    })
     await view.goto(origin + '/film')
     await view.frameLocator('iframe').locator('[data-a="new"]').waitFor()
+    const app = view.frameLocator('iframe')
+    if (name) {
+      await app.locator('[data-a=profile]').click()
+      await app.locator('[data-a=signup]').click()
+      await signup(app, name)
+      await view.frames()[1].goto(origin + '/')
+      await app.locator('[data-a="venue:0"]').waitFor()
+    }
     await view.evaluate(() => document.fonts.ready)
     const dev = await ctx.newCDPSession(view)
     dev.on('Page.screencastFrame', ({ data, sessionId, metadata }) => {
@@ -128,8 +93,27 @@ body{margin:0;background:#f7f4ef;font:34px DM,Arial;color:#221f21}aside{position
       everyNthFrame: 1,
     })
   }
+  async function paired(other) {
+    const box = await other.view.locator('iframe').boundingBox()
+    const data = await other.view.screenshot({clip:box,type:'png'})
+    await page.evaluate(async img => {
+      const image = document.createElement('img')
+      image.id = 'other'
+      image.src = 'data:image/png;base64,' + img
+      await image.decode()
+      image.style.cssText = 'position:absolute;left:867px;top:45px;width:456px;border-radius:36px;box-shadow:0 10px 34px #44220e16'
+      document.querySelector('article').style.width = '675px'
+      document.querySelector('iframe').style.left = '1370px'
+      document.body.appendChild(image)
+    }, data.toString('base64'))
+  }
   const cue = async (i) => {
     if (!i) begin = Date.now()
+    if (![11,12].includes(i)) await page.evaluate(() => {
+      document.querySelector('#other')?.remove()
+      document.querySelector('article').style.width = ''
+      document.querySelector('iframe').style.left = ''
+    })
     console.log(i, scenes[i][0])
     await page.evaluate(
       ([i, data]) => {
@@ -181,144 +165,117 @@ body{margin:0;background:#f7f4ef;font:34px DM,Arial;color:#221f21}aside{position
     await wait(1050)
   }
   try {
-    const host = await setup(c)
+    const host = await setup(c, 'Mia')
     const guest = await setup(await browser.newContext({ viewport: size }))
     await show(host)
     await cue(0)
-    await wait(4900)
-    await tap('new')
+    await wait(3500)
+    const gran = f.locator('main .venue-row').filter({hasText:'Gran Morsi'}).first()
+    await tap(await gran.getAttribute('data-a'))
     await cue(1)
-    await f.locator('[name=title]').fill('Pasta night')
-    await f
-      .locator('[name=date]')
-      .fill(new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10))
-    for (const [k, v] of [
-      ['area', 'Tribeca, NYC'],
-      ['name', 'Mia'],
-    ]) {
-      await f.locator('[name=' + k + ']').pressSequentially(v, { delay: Math.round(210 * pace) })
-      await wait(500)
-    }
-    await tap('quick:gran')
-    await wait(1500)
-    await f
-      .locator('main')
-      .evaluate((m) => m.ownerDocument.defaultView.scrollTo({ top: 650, behavior: 'smooth' }))
+    assert.equal((await f.locator('main h1').first().innerText()).trim(), 'Gran Morsi')
+    await wait(2200)
+    await tap('planPick')
     await cue(2)
-    for (const k of ['invite', 'suggest']) {
-      await f.locator('[name=' + k + ']').check()
-      await wait(1350)
-    }
-    await wait(2600)
+    await f.locator('[name=date]').fill(new Date(Date.now() + 7*86400000).toISOString().slice(0,10))
+    await f.locator('[name=title]').fill('Pasta night')
+    await f.locator('[name=area]').fill('Tribeca, NYC')
+    await tap('newplace')
+    await tap('addid:white')
+    for (const k of ['invite','suggest']) await f.locator('[name=' + k + ']').check()
     await tap('saveplan')
     const qr = await f.locator('img[alt="Invitation QR code"]').getAttribute('src')
-    const invite = new URL(qr, origin).searchParams.get('url')
+    const invite = new URL(qr,origin).searchParams.get('url')
+    const [,mid,code] = new URL(invite).hash.split('/')
     await tap('table')
-    const gp = guest.view.frames().find((frame) => frame.parentFrame() === guest.view.mainFrame())
+    for (const name of ['Eli','Jo','Bea','Ana']) {
+      const ctx = await browser.newContext()
+      const username = 'test-' + randomBytes(8).toString('hex')
+      const post = async data => {
+        const r = await ctx.request.post(origin + '/api',{data:{username,...data}})
+        assert(r.ok(), 'Test diner request failed')
+      }
+      await post({action:'signup',name,password:randomBytes(18).toString('hex')})
+      await post({action:'join',mid,code,start:1110,end:1200,budget:name==='Jo'?100:0})
+      await ctx.close()
+    }
+    const gp = guest.view.frames().find(frame => frame.parentFrame() === guest.view.mainFrame())
     await gp.goto(invite)
-    await gp.locator('[data-a="in"]').waitFor()
     await show(guest)
     await cue(3)
-    await wait(6100)
+    await wait(4100)
     await tap('in')
     await cue(4)
-    await f.locator('[name=name]').pressSequentially('Sam', { delay: 100 })
+    await el('whop').waitFor()
+    await wait(4700)
+    // Keep test account credentials out of all recorded frames.
+    await active.send('Page.stopScreencast')
+    active = null
+    await signup(f,'Sam')
+    await show(guest)
+    await cue(5)
     await f.locator('[name=end]').fill('19:30')
     await f.locator('[name=flex]').check()
-    await wait(3900)
+    await wait(2700)
     await tap('reply')
-    await el('add').waitFor()
-    await cue(5)
-    await tap('add')
-    await wait(1800)
-    await tap('addid:pep')
-    await el('detail:pep').waitFor()
-    await wait(2400)
-    await host.view.frameLocator('iframe').locator('[data-a="detail:pep"]').waitFor()
+    await el('home').waitFor()
+    await tap('home')
+    await tap('explore')
     await show(host)
     await cue(6)
-    await wait(1200)
-    for (const id of ['gran', 'pep']) {
-      await tap('detail:' + id)
-      await tap('slots')
-      await f.locator('input[name=time]').first().fill('19:45')
-      await wait(1800)
-      await tap('times')
-      await el('map').waitFor()
-    }
-    await gp.locator('[data-a="yes"]').waitFor()
-    await show(guest)
-    await cue(7)
-    await wait(6500)
-    await tap('yes')
-    await host.view.frameLocator('iframe').locator('[data-a="review"]').waitFor()
-    await show(host)
-    await cue(8)
-    await wait(5900)
-    await tap('map')
-    await cue(9)
-    await wait(6200)
+    await f.getByText(/2,500 minimum/).first().evaluate(el=>el.scrollIntoView({block:'center'}))
+    await wait(4200)
     await tap('detail:gran')
+    await cue(7)
+    await f.locator('.reservation-terms a[title^="String Browser"]').waitFor({ timeout:9000 })
+    await f.locator('.reservation-terms').evaluate(el => el.scrollIntoView({block:'center'}))
+    await wait(4900)
+    await tap('table')
+    await tap('check')
+    await cue(8)
+    await wait(5000)
+    await tap('detail:gran')
+    await tap('slots')
+    await cue(9)
+    await f.locator('input[name=time]').first().fill('19:45')
+    await wait(2100)
+    await tap('times')
+    await show(guest)
+    await f.locator('.agenda-action').waitFor()
     await cue(10)
-    await tap('verify')
-    await f.locator('#rule .sm').waitFor({ timeout: 30000 })
-    await wait(2900)
-    await tap('table')
-    await tap('vote')
-    await el('cast:1').waitFor()
+    await wait(3700)
+    await tap('open:' + mid)
+    await el('yes').waitFor()
+    await paired(host)
     await cue(11)
-    await wait(2350)
-    const photo = await f.locator('.taste-card > img').boundingBox()
-    const y = photo.y + photo.height / 2
-    await page.mouse.move(photo.x + 95, y)
-    await page.mouse.down()
-    await page.mouse.move(photo.x + 275, y + 10, { steps: 18 })
-    await wait(750)
-    await page.mouse.up()
-    await f.locator('.taste-card [data-a="detail:pep"]').waitFor()
-    await wait(1700)
-    await tap('undo')
-    await f.locator('.taste-card [data-a="detail:gran"]').waitFor()
-    await tap('table')
-    await wait(1000)
-    await tap('review')
-    await el('confirm').waitFor()
+    await wait(6000)
+    await tap('yes')
+    await show(host)
+    await el('review').waitFor()
+    await paired(guest)
     await cue(12)
-    await wait(5100)
-    await tap('bilt')
+    await wait(6700)
     await cue(13)
-    await wait(5800)
     await tap('review')
+    await wait(4800)
     await tap('receipt')
     await cue(14)
-    await wait(5800)
+    await wait(4600)
     await tap('checkout')
+    await tap('prepareCart')
+    await el('launchCart').waitFor()
+    assert.match(await f.locator('.dining-note[role=status]').innerText(), /6 guests · .570 subtotal/)
     await cue(15)
-    await wait(1700)
-    const still = fs.readFileSync('output/screens/staging.png').toString('base64')
-    await page.evaluate(async (still) => {
-      const image = document.createElement('img')
-      image.src = 'data:image/png;base64,' + still
-      await image.decode()
-      image.id = 'staging'
-      image.style.cssText =
-        'position:absolute;left:1110px;top:150px;width:600px;border-radius:22px;box-shadow:0 10px 30px #44220e16'
-      document.querySelector('iframe').style.opacity = 0
-      document.body.appendChild(image)
-    }, still)
-    await wait(5600)
-    await page.evaluate(() => {
-      document.querySelector('#staging').remove()
-      document.querySelector('iframe').style.opacity = 1
-    })
+    await wait(5500)
     await tap('receipt')
     await tap('review')
     await cue(16)
-    await wait(5000)
     await tap('confirm')
     await el('calendar').waitFor()
+    await wait(4900)
     await cue(17)
-    await wait(9500)
+    await tap('home')
+    await wait(5300)
     await active.send('Page.stopScreencast')
     fs.writeFileSync(
       out + '/data.json',

@@ -1,4 +1,13 @@
-import { featured, areas, cells, localCatalog, period, serviceScore } from './neighborhoods.js'
+import { nycPlace } from './nyc.js'
+import {
+  featuredKey,
+  streetPlan,
+  areas,
+  cells,
+  localCatalog,
+  period,
+  serviceScore,
+} from './neighborhoods.js'
 import { distance, searchForm } from './area.js'
 import { recommend } from './dining.js'
 
@@ -13,11 +22,9 @@ const geoOK = (p) =>
   Number.isFinite(p.lon) &&
   Math.abs(p.lat) < 85 &&
   Math.abs(p.lon) <= 180
-const known = ['gran', 'white', 'odeon', 'bubby', 'pep']
+const known = ['gran', 'white', 'odeon', 'bubby', 'pep', 'nobu', 'tamarind']
 export function photo(p) {
-  const token = known.includes(p.id)
-    ? p.id
-    : featured.find((v) => v.name === p.name && v.address === p.address)?.photo
+  const token = known.includes(p.id) ? p.id : featuredKey(p)
   return token ? 'venue-' + token + '.webp' : 'p' + (Number(p.img) || 13) + '.jpg'
 }
 const nearNY = (p) => distance(p, areas[0]) < 16
@@ -46,39 +53,9 @@ export function order(list, center, hour, profile, day, cuisine, limit = 10) {
   )
 }
 function streetsAt(p) {
-  const { x, y, streets } = p.tile
-  const u = (((180 + p.lon) / 360) * 16384 - x) * 4096
-  const v = ((1 - Math.asinh(Math.tan((p.lat * Math.PI) / 180)) / Math.PI) * 8192 - y) * 4096
-  let d = '',
-    nearest = Infinity,
-    name = ''
-  for (const pts of streets) {
-    const road = pts[0]
-    for (let j = 1; j + 3 < pts.length; j += 2) {
-      const ax = pts[j] - u,
-        ay = pts[j + 1] - v,
-        bx = pts[j + 2] - u,
-        by = pts[j + 3] - v
-      if (
-        Math.min(ax, bx) > 310 ||
-        Math.max(ax, bx) < -310 ||
-        Math.min(ay, by) > 310 ||
-        Math.max(ay, by) < -310
-      )
-        continue
-      const dx = bx - ax,
-        dy = by - ay
-      const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)))
-      const r = Math.hypot(ax + t * dx, ay + t * dy)
-      if (r < nearest) {
-        nearest = r
-        name = road
-      }
-      d += 'M' + Math.round(ax) + ' ' + Math.round(ay) + 'L' + Math.round(bx) + ' ' + Math.round(by)
-    }
-  }
-  p.path = d
-  p.address = (name ? 'Near ' + name + ', ' : '') + (nearNY(p) ? 'New York' : p.area)
+  const { path, name } = streetPlan(p, p.tile)
+  p.path = path
+  p.address ||= (name ? 'Near ' + name + ', ' : '') + (nearNY(p) ? 'New York' : p.area)
   p.coordinates = p.lat + ',' + p.lon
   delete p.tile
 }
@@ -86,8 +63,8 @@ const pin = (p) =>
   '<svg class="mini-plan" viewBox="-260 -260 520 520" aria-hidden="true"><path fill="none" stroke="white" stroke-width="27" d="' +
   p.path +
   '"/><circle r="77" fill="var(--r)" fill-opacity=".15"/><circle r="39" stroke="white" stroke-width="15" fill="var(--r)"/></svg>'
-export function createExplorer({ b, ic, e, draw, bar, plate, app, go, toast }) {
-  let state, watch, cleanup, manual
+export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, toast, watchVenues }) {
+  let state, watch, previews, cleanup, manual
   app.addEventListener(
     'error',
     (ev) => {
@@ -104,9 +81,12 @@ export function createExplorer({ b, ic, e, draw, bar, plate, app, go, toast }) {
   } catch {}
   if (!geoOK(manual) || typeof manual.label !== 'string') manual = null
   function leave() {
+    cleanup?.abort()
+    // A covered feed still owns its rows and intersection observers.
+    if (state?.list?.isConnected && !app.contains(state.list)) return
     if (state && app.querySelector('[data-screen=explore]')) state.scroll = window.scrollY
     watch?.disconnect()
-    cleanup?.abort()
+    previews?.disconnect()
   }
   function choose(p, save) {
     if (!geoOK(p)) return toast('Choose a different area.')
@@ -176,7 +156,7 @@ export function createExplorer({ b, ic, e, draw, bar, plate, app, go, toast }) {
     const where = p.area || p.address.split(',')[0]
     const details = [
       p.kind,
-      p.tileName ? p.address.split(',')[0] : where,
+      p.mapRef || p.id?.startsWith('nyc-') ? p.address.split(',')[0] : where,
       miles == null ? '' : (miles < 0.1 ? '<0.1' : miles.toFixed(1)) + ' mi',
     ]
       .filter(Boolean)
@@ -213,6 +193,7 @@ export function createExplorer({ b, ic, e, draw, bar, plate, app, go, toast }) {
     }
     if (state === s && s.list.isConnected) {
       s.list.insertAdjacentHTML('beforeend', items.map((p, j) => markup(p, start + j, s)).join(''))
+      for (let i = start; i < s.shown.length; i++) previews.observe(s.list.children[i])
     }
   }
   async function expand(s) {
@@ -227,17 +208,24 @@ export function createExplorer({ b, ic, e, draw, bar, plate, app, go, toast }) {
         }
         s.next = next
         const { x, y } = next
-        const response = await fetch('/discover?x=' + x + '&y=' + y, {
+        const response = await fetch('/discover?x=' + x + '&y=' + y + '&v=2', {
           signal: AbortSignal.timeout(10500),
         })
         if (!response.ok) throw Error()
-        const { places, streets } = await response.json()
+        const { places, streets, branches = [] } = await response.json()
         if (state !== s) return
         const tile = { x, y, streets }
         s.next = null
-        for (const [name, kind, lat, lon] of places) {
-          const k = normalize(name)
+        for (const row of branches) {
+          const place = nycPlace(row)
+          const k = normalize(place.name)
           if (!k || s.reserve.has(k) || s.seen.has(k)) continue
+          if (!s.pool.has(k) || distance(s.center, place) < distance(s.center, s.pool.get(k)))
+            s.pool.set(k, {...place,tile})
+        }
+        for (const [index, [name, kind, lat, lon]] of places.entries()) {
+          const k = normalize(name)
+          if (!k || s.reserve.has(k) || s.seen.has(k) || s.pool.get(k)?.id) continue
           const place = {
             name,
             kind,
@@ -245,7 +233,7 @@ export function createExplorer({ b, ic, e, draw, bar, plate, app, go, toast }) {
             lon,
             tile,
             area: s.center.gps ? 'Nearby' : s.center.label,
-            tileName: true,
+            mapRef: { x, y, index, name },
             img: kind === 'Bar' ? 12 : 13,
           }
           if (!s.pool.has(k) || distance(s.center, place) < distance(s.center, s.pool.get(k)))
@@ -305,7 +293,7 @@ export function createExplorer({ b, ic, e, draw, bar, plate, app, go, toast }) {
       })
   }
   let requested = false
-  function show(catalog, profile, day, cuisine, area, profileLabel = 'Profile') {
+  function show(catalog, profile, day, cuisine, area) {
     if (!requested && !manual && localStorage.getItem('nearMe') === '1' && navigator.geolocation) {
       requested = true
       navigator.geolocation.getCurrentPosition(
@@ -364,16 +352,16 @@ export function createExplorer({ b, ic, e, draw, bar, plate, app, go, toast }) {
     draw(
       '<header class="pad explore-head"><div class="between masthead"><span class=word>mealtime</span><div class=row>' +
         b('home', ic('CalendarDays', 23), 'ball', 'aria-label="My meals"') +
-        b('profile', plate, 'plate-button', 'aria-label="' + profileLabel + '"') +
+        accountButton() +
         '</div></div>' +
-        '<h1>' +
+        '<div class="agenda-alert" aria-live="polite"></div><div class=between><h1>' +
         b(
           'around',
           '<span>' + slot[1] + ' ' + e(label) + '</span>' + ic('ChevronDown', 18),
           'feed-location',
           'aria-label="Change area, ' + e(label) + '"',
         ) +
-        '</h1></header>' +
+        '</h1>' + b('cityMap',ic('Map',18)+'Map','link city-link','aria-label="NYC restaurant map"') + '</div></header>' +
         '<div class="pad feed-list"></div><div class="feed-tail sm" role=status></div>' +
         '<div class="explore-dock pad">' +
         b('joinLink', ic('Link', 18) + 'Join a table', 'btn pill ghost') +
@@ -382,6 +370,7 @@ export function createExplorer({ b, ic, e, draw, bar, plate, app, go, toast }) {
     )
     s.list = app.querySelector('.feed-list')
     s.tail = app.querySelector('.feed-tail')
+    previews = watchVenues(s.shown)
 
     watch = new IntersectionObserver(
       (entries) => {
@@ -392,6 +381,7 @@ export function createExplorer({ b, ic, e, draw, bar, plate, app, go, toast }) {
     if (!s.shown.length) more(s)
     else {
       s.list.innerHTML = s.shown.map((p, i) => markup(p, i, s)).join('')
+      for (const row of s.list.children) previews.observe(row)
       s.tail.innerHTML = b('moreVenues', 'More places', 'link')
       watch.observe(s.tail)
     }
@@ -404,6 +394,7 @@ export function createExplorer({ b, ic, e, draw, bar, plate, app, go, toast }) {
     show,
     leave,
     locationPage,
+    center: () => state?.center,
     locate,
     select: (i) => choose(areas[i], true),
     more: () => more(state),
@@ -415,6 +406,7 @@ export function exploreHero(p) {
   return '<img class=hero-photo src="' + photo(p) + '" alt="">'
 }
 export function publicPlace(p) {
+  if (p.id?.startsWith('nyc-')) return {id:p.id, name:p.name, address:p.address, kind:p.kind}
   if (!p.photo && !p.coordinates) return p
   const { name, kind, address, book, img, id, coordinates } = p
   return {

@@ -6,6 +6,8 @@ Interface icons use [Lucide](https://lucide.dev/) under its [included license](w
 
 The typefaces are bundled locally under the SIL Open Font License. [DM Sans](web/fonts/OFL-dmsans.txt) is used for controls, [Instrument Serif](web/fonts/OFL-instrumentserif.txt) for dinner details and [Fraunces](web/fonts/OFL-fraunces.txt) for the wordmark.
 
+The NYC directory uses [DOHMH restaurant inspection records](https://data.cityofnewyork.us/d/43nn-pn8j) and [city address points](https://data.cityofnewyork.us/d/uf93-f8nk) from NYC Open Data. [Additional menu selections](netlify/server/nyc-menus.mjs) link to each restaurant or brand.
+
 Area maps use [MapLibre GL JS](https://maplibre.org/) under its BSD license, [OpenFreeMap](https://openfreemap.org/) vector tiles, [OpenMapTiles](https://openmaptiles.org/), [OpenStreetMap](https://www.openstreetmap.org/copyright) data, and [Photon](https://photon.komoot.io/) place search.
 
 ## Unsplash photographs
@@ -22,10 +24,10 @@ Area maps use [MapLibre GL JS](https://maplibre.org/) under its BSD license, [Op
 
 - [EEG/HACK tracks](https://hack.nyueeg.org/tracks/) and [rules](https://hack.nyueeg.org/rules/)
 - [Netlify Server](https://www.netlify.com/blog/introducing-netlify-server/)
-- [String Web Access](https://docs.usestring.ai/get-started/authentication) and [String Browser](https://docs.usestring.ai/string-browser)
+- [String Web Access](https://docs.usestring.ai/get-started/authentication) and [menu search](https://docs.usestring.ai/search)
 - [Bilt member tools](https://mcp.bilt.com/docs) and [Checkout](https://developers.bilt.com/docs/#checkout-sdk/description/quick-start)
-- [The Odeon](https://www.theodeonrestaurant.com/), [Nobu Downtown](https://www.noburestaurants.com/downtown/) and [Tamarind Tribeca](https://www.tamarindtribeca.com/)
-- [Gran Morsi menu](https://www.granmorsi.com/menu), [One White Street FAQ](https://onewhitestreetnyc.com/faqs), [Pepolino](https://www.pepolino.com/) and [Bubby’s](https://www.bubbys.com/)
+- [The Odeon](https://www.theodeonrestaurant.com/menus/), [Nobu Downtown](https://www.noburestaurants.com/downtown/menus) and [Tamarind Tribeca](https://www.tamarindtribeca.com/cocktails/)
+- [Gran Morsi menu](https://www.granmorsi.com/menu), [One White Street menu](https://onewhitestreetnyc.com/a-la-carte), [One White Street FAQ](https://onewhitestreetnyc.com/faqs), [Pepolino](https://www.pepolino.com/) and [Bubby’s](https://www.bubbys.com/menus/)
 
 ## Explore feed
 

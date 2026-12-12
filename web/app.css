@@ -86,16 +86,16 @@
 
 /* Datebook */
 .masthead {
-  padding-top: 14px;
+  --header-gap: 14px;
+  padding-top: var(--header-gap);
 }
 .masthead .word {
-  font-size: 30px;
+  font-size: clamp(24px, 7.25vw, 30px);
+  white-space: nowrap;
 }
-.masthead .ball:first-child,
 .calendar-head .ball {
   background: transparent;
 }
-.masthead .row,
 .calendar-head .row {
   gap: 1px;
 }
@@ -185,6 +185,63 @@
 .day.on i {
   color: white;
 }
+/* Profile */
+.profile-menu {
+  position: absolute;
+  inset: calc(env(safe-area-inset-top) + var(--header-gap) + 50px) max(var(--pad), 50% - 250px + var(--pad)) auto auto;
+  margin: 0;
+  width: min(240px, 90vw);
+  padding: 6px;
+  border: 1px solid var(--l);
+  border-radius: 18px;
+  color: var(--b);
+  background: var(--paper);
+  box-shadow: 0 8px 28px #221e2126;
+}
+.profile-menu strong,
+.profile-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  min-height: 44px;
+  width: 100%;
+}
+.profile-menu strong {
+  border-bottom: 1px solid var(--l);
+}
+.profile-menu button {
+  border-radius: 12px;
+  font-size: 15px;
+}
+.profile-menu button:is(:hover, :focus-visible, [data-contact]) {
+  background: var(--p);
+}
+.profile-heading {
+  margin: 4px 0 14px;
+}
+.profile-heading h1 {
+  flex: 1;
+  margin: 0;
+  font: 700 20px/1.2 var(--n);
+  letter-spacing: -0.6px;
+}
+.profile-heading .link {
+  flex: none;
+}
+.profile-dining > :first-child {
+  grid-column: 1 / -1;
+}
+#profileForm p {
+  margin-top: 6px;
+}
+#profileForm .btn {
+  margin-top: 22px;
+}
+#profileForm + .line {
+  margin-top: 16px;
+  border-top: 1px solid var(--l);
+}
 /* Private dining picks */
 .pick-shelf {
   margin-top: clamp(10px, 2dvh, 22px);
@@ -251,7 +308,7 @@
 }
 @media (max-height: 620px) {
   .masthead {
-    padding-top: 4px;
+    --header-gap: 4px;
   }
   .datebook .agenda-heading {
     margin-top: 4px;
@@ -339,9 +396,6 @@
   display: flex;
   gap: 4px;
   align-items: center;
-}
-.meal-row > svg {
-  align-self: center;
 }
 /* Planning */
 .plan-hero {
@@ -510,7 +564,7 @@
 summary::-webkit-details-marker {
   display: none;
 }
-details[open] summary svg {
+details[open] > summary svg:last-child {
   transform: rotate(180deg);
 }
 #reply .toggle {
@@ -715,8 +769,60 @@ details[open] summary svg {
 .ticket .sm {
   font: 13px var(--c);
 }
-#rule {
-  box-shadow: none;
+.venue-menu {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.venue-menu:has(> .menu-section, > .menu-access) {
+  margin-block: 16px;
+  border-block: 1px solid var(--l);
+}
+.menu-access:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: 10px;
+  min-height: 48px;
+}
+.venue-menu .menu-access .link {
+  width: auto;
+  min-height: 48px;
+}
+.menu-access:not([hidden]) + .menu-section {
+  border-top: 1px solid var(--l);
+}
+.venue-menu > p {
+  margin-block: 12px;
+}
+.menu-section + .menu-section {
+  border-top: 1px solid var(--l);
+}
+.menu-section summary {
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+  color: var(--r);
+}
+.menu-section summary svg {
+  margin-left: auto;
+}
+.menu-section ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.menu-section li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.menu-section li span {
+  flex-shrink: 0;
 }
 [data-screen='slots'] form {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -822,7 +928,7 @@ details[open] summary svg {
     0 13px 0 -5px #f9f7f6,
     0 24px 0 -10px #e9e5df;
   position: relative;
-  touch-action: pan-y pinch-zoom;
+  touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -1040,3 +1146,131 @@ details[open] summary svg {
   background: white;
   border-radius: 50%;
 }
+
+.agenda-day {
+  display: flow-root;
+}
+.meal-item {
+  --reveal: 100px;
+  overflow: clip;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.meal-track {
+  --pull: 0px;
+  position: relative;
+  display: flex;
+  transform: translate3d(calc(-1 * var(--pull)), 0, 0);
+}
+.meal-track button {
+  touch-action: pan-y;
+}
+.meal-track button:focus-visible {
+  outline-offset: -3px;
+}
+/* Slide out the time column while keeping the meal title in view. */
+.meal-track .meal-row {
+  flex: 1;
+  position: relative;
+  transform: translate3d(max(calc(var(--pull) - 63px), calc(.37 * var(--pull))), 0, 0);
+}
+.meal-track .meal-actions {
+  transform: translate3d(var(--pull), 0, 0);
+}
+.meal-actions {
+  width: 44px;
+  flex: none;
+  color: var(--m);
+}
+.meal-actions[data-contact] {
+  color: var(--r);
+}
+.delete-meal {
+  position: absolute;
+  left: 100%;
+  top: 6px;
+  bottom: 6px;
+  width: var(--reveal);
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 3px;
+  border-radius: 16px;
+  background: var(--r);
+  color: white;
+  font-weight: 700;
+}
+.delete-meal small {
+  font-size: 12px;
+  font-weight: 500;
+}
+.delete-meal:disabled {
+  opacity: 1;
+}
+.delete-meal:focus-visible {
+  outline-color: white;
+  outline-offset: -5px;
+}
+.delete-meal[data-contact] {
+  filter: brightness(.9);
+}
+.revealed .meal-track {
+  --pull: var(--reveal);
+}
+.revealed .meal-actions,
+.dragging .meal-actions {
+  opacity: 0;
+  pointer-events: none;
+}
+.meal-track.dragging .meal-row {
+  background: transparent;
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .meal-track:not(.dragging),
+  .meal-track:not(.dragging) .meal-row,
+  .meal-track:not(.dragging) .meal-actions {
+    transition: transform 265ms cubic-bezier(.18,.85,.26,1), opacity 140ms ease-out;
+  }
+}
+
+.reservation-terms .copy { margin-bottom: 6px }
+
+/* A private reply sits above the feed, on the same baseline as the meal list. */
+.agenda-action {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  width: 100%;
+  text-align: left;
+  gap: 12px;
+  align-items: center;
+  color: var(--r);
+  padding: 12px 0;
+  border-block: 1px solid var(--l);
+  margin: 8px 0;
+}
+.agenda-action strong, .agenda-action small {
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.agenda-action small { color: var(--m); font-size: 14px; margin-top: 2px }
+.invite-context { color: var(--r); margin: 12px auto; font-weight: 600 }
+.choice:has(+ .party-rule) { border: none }
+.party-rule {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+  min-height: 44px;
+  font: 550 14px/1.35 var(--n);
+  text-align: left;
+  color: var(--b);
+  padding: 4px 8px 10px 0;
+  border-bottom: 1px solid var(--l);
+}
+.party-rule svg { flex: none; color: var(--r) }

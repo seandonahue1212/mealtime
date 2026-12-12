@@ -74,14 +74,17 @@ async function run() {
     await page.goto(url)
     await tap('home')
     await page.getByText('Places to try', { exact: true }).waitFor()
-    const accounts = await page.locator('[data-a=login]').count()
+    const accounts = await page.locator('.plate-button').count()
     if (local && accounts) {
       const signup = require('./test-account.cjs')
-      await tap('login')
+      await tap('profile')
       await tap('signup')
       await signup(page, 'Tester')
+      await tap('home')
     }
+    const menu = page.getByRole('button', { name: 'Profile menu' })
     const prefs = async () => {
+      await menu.click()
       await tap('profile')
       await tap('preferences')
     }
@@ -133,9 +136,9 @@ async function run() {
       await page.fill('[name=pair]', next.code)
       await tap('importPicks')
       await page.getByText('Picked for you').waitFor()
-      await tap('profile')
+      await menu.click()
       await tap('signout')
-      await page.locator('[data-a=login]').waitFor()
+      await page.getByRole('button', { name: 'Sign in / Sign up' }).waitFor()
       assert.ok(
         await page.evaluate(() => !Object.keys(localStorage).some((k) => k.startsWith('dining:'))),
       )

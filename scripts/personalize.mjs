@@ -8,7 +8,10 @@ const venues = [...regular, ...featured]
 function argsFor(tool, now, restaurant = '') {
   const spec = tool.inputSchema || {},
     args = {}
-  const date = (days) => new Date(now - days * 86400000).toISOString().slice(0, 10)
+  const date = (days) => {
+    const iso=new Date(now - days * 86400000).toISOString()
+    return tool.name==='get_bilt_card_transactions' ? iso : iso.slice(0,10)
+  }
   for (const [k, p] of Object.entries(spec.properties || {})) {
     const key = k.replaceAll('_', '').toLowerCase()
     if (
@@ -16,7 +19,7 @@ function argsFor(tool, now, restaurant = '') {
       ['query', 'searchquery', 'searchterm', 'restaurantname', 'name'].includes(key)
     )
       args[k] = restaurant
-    else if (p.default !== undefined) args[k] = p.default
+    else if (p.default != null) args[k] = p.default
     else if (['startdate', 'fromdate', 'datefrom'].includes(key)) args[k] = date(90)
     else if (['enddate', 'todate', 'dateto'].includes(key)) args[k] = date(0)
     else if (['pagesize', 'limit', 'count'].includes(key))
@@ -37,10 +40,10 @@ function argsFor(tool, now, restaurant = '') {
   if ((spec.required || []).some((k) => args[k] === undefined)) return null
   return args
 }
-async function collect(member, now = Date.now()) {
+async function collect(member, now = Date.now(), offersOnly = false) {
   const data = {},
     succeeded = []
-  for (const purpose of ['history', 'offers', 'search']) {
+  for (const purpose of (offersOnly ? ['offers'] : ['history', 'offers', 'search'])) {
     if (member.manual?.[purpose]) {
       data[purpose] = member.manual[purpose]
       succeeded.push(purpose)
@@ -54,7 +57,8 @@ async function collect(member, now = Date.now()) {
       if (!args) continue
       try {
         const value = await member.read(t.name, args)
-        if (!value || value.success === false) continue
+        const results = Array.isArray(value) ? value : [value]
+        if (!results.some(v => v && typeof v === 'object' && v.success !== false && !v.error && !v.error_code)) continue
         ;(data[purpose] ??= []).push(value)
         if (!succeeded.includes(purpose)) succeeded.push(purpose)
         if (purpose !== 'offers') break
@@ -65,7 +69,7 @@ async function collect(member, now = Date.now()) {
   }
   // Resolve at most three unrecognized dining merchants inside Bilt itself.
   // Never pass a transaction description or amount to a search service.
-  if (!member.manual?.search) {
+  if (!offersOnly && !member.manual?.search) {
     const search = member.tools.find((t) => t.purpose === 'search')
     if (search) {
       const names = unmatched(venues, data.history)

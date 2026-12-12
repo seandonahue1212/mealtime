@@ -1,12 +1,31 @@
-import { discovery } from './discover.mjs'
+import { directoryVenue } from './nyc.mjs'
+import { biltConfig, authorize, memberState, liveMember, privatePicks, finishLogin, disconnectBilt,
+  availability, lookup, applyLookup, previewBooking, reserve, cartFor } from './bilt.mjs'
+import { begin, callback, flowCookie, identify, whopConfig } from './whop.mjs'
+import { whopSignIn } from './accounts.mjs'
+import { hash } from './meal.mjs'
+import {discovery, mapVenue} from './discover.mjs'
 import { createServer } from 'node:http'
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises'
 import { getStore } from '@netlify/blobs'
 import { WebSocketServer } from 'ws'
 import QR from 'qrcode'
-import { id, create, check, getView, mutate, venues, member, hash } from './meal.mjs'
-import { inspectRule } from './string.mjs'
+import { create, check, getView, mutate, venues, member } from './meal.mjs'
+import {
+  session, accountStore, authenticated, signIn, setSession, updateProfile,
+  publicProfile, dinerKey, dashboard,
+} from './accounts.mjs'
+import { checkPolicy, menuService, seedRefresh } from './string.mjs'
+import { savedMenu, sources } from './menus.mjs'
+import { menuStore } from './menu-cache.mjs'
 const cloud = !!process.env.PORT && !process.env.MEAL_LOCAL
+const menuFor = menuService(undefined, Date.now, menuStore(cloud))
+const openingCatalog = JSON.stringify({
+  places: venues,
+  menus: Object.fromEntries([...sources.keys()].map(id => [id, savedMenu(id)])),
+  seedRefresh,
+})
+const whop = whopConfig(process.env, cloud)
 const active = new Map(),
   queues = new Map(),
   rate = new Map()
@@ -17,7 +36,8 @@ async function read(k) {
     })
   try {
     return { data: JSON.parse(await readFile('.data/' + k)) }
-  } catch {
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err
     return null
   }
 }
@@ -30,14 +50,26 @@ async function save(k, m, etag) {
       m,
       etag ? { onlyIfMatch: etag } : { onlyIfNew: true },
     )
-    check(result.modified, 'Meal just changed. Try again.')
-    return
+    check(result.modified, 'Changes were made elsewhere. Try again.')
+    return result.etag
   }
   await mkdir('.data', { recursive: true })
   await writeFile('.data/' + k + '.new', JSON.stringify(m))
   await rename('.data/' + k + '.new', '.data/' + k)
 }
+function subscribe(key, socket) {
+  if (!active.has(key)) active.set(key, new Set())
+  active.get(key).add(socket)
+  socket.on('close', () => {
+    const group = active.get(key)
+    group?.delete(socket)
+    if (!group?.size) active.delete(key)
+  })
+}
 function notify(m) {
+  for (const key of [...Object.keys(m.members), ...Object.keys(m.pending)])
+    for (const c of active.get('agenda:' + key) || [])
+      if (c.readyState === 1) c.send('{"changed":true}')
   for (const c of active.get(m.id) || [])
     if (c.readyState === 1) c.send(JSON.stringify({ revision: m.rev }))
 }
@@ -61,7 +93,9 @@ async function locations(input, ip) {
   check(response.ok, 'Location search unavailable.')
   const { features } = await response.json()
   check(Array.isArray(features))
-  const result = { features: features.slice(0, 4) }
+  // Area search is for geography. Restaurant search belongs to Add a place.
+  const result = { features: features.filter(({properties:p}) =>
+    !['amenity','shop','tourism','craft','office'].includes(p?.osm_key)).slice(0, 4) }
   if (searches.size >= 150) searches.delete(searches.keys().next().value)
   searches.set(key, result)
   return result
@@ -69,64 +103,249 @@ async function locations(input, ip) {
 setInterval(() => searches.clear(), 900000).unref()
 // Single-use encrypted handoff. No keys, account identifiers or meals.
 const transfers = new Map()
-setInterval(() => {
-  for (const [k, v] of transfers) if (v.until <= Date.now()) transfers.delete(k)
-}, 30000).unref()
-function transfer({ action, handle, box }, ip) {
-  check(typeof handle === 'string' && /^[0-9a-f]{64}$/.test(handle))
-  const bucket = 'transfer:' + ip
-  const n = rate.get(bucket) || 0
-  check(n < 20, 'Please wait a minute.')
-  rate.set(bucket, n + 1)
-  if (action === 'publishPicks') {
-    check(
-      transfers.size < 300 &&
-        !transfers.has(handle) &&
-        typeof box === 'string' &&
-        /^[A-Za-z0-9+/=]{40,21000}$/.test(box),
-    )
-    transfers.set(handle, { box, until: Date.now() + 300000 })
-    return { ok: true }
+setInterval(()=>{
+  for(const [k,v] of transfers) if(v.until <= Date.now())transfers.delete(k)
+},30000).unref()
+function transfer({action,handle,box},ip){
+  check(typeof handle==='string' && /^[0-9a-f]{64}$/.test(handle))
+  const bucket='transfer:'+ip
+  const n=rate.get(bucket)||0
+  check(n<20,'Please wait a minute.')
+  rate.set(bucket,n+1)
+  if(action==='publishPicks'){
+    check(transfers.size<300 && !transfers.has(handle) && typeof box==='string' && /^[A-Za-z0-9+/=]{40,21000}$/.test(box))
+    transfers.set(handle,{box,until:Date.now()+300000})
+    return {ok:true}
   }
-  const packet = transfers.get(handle)
-  check(packet && packet.until > Date.now(), 'Code unavailable. Get a fresh code on your laptop.')
+  const packet=transfers.get(handle)
+  check(packet && packet.until>Date.now(),'Code unavailable. Get a fresh code on your laptop.')
   transfers.delete(handle)
-  return { box: packet.box }
+  return {box:packet.box}
 }
-async function api(x) {
-  check(/^[a-f0-9]{40}$/.test(x.key), 'Open the invitation again.')
-  if (x.action === 'create') {
-    const m = create(x, x.key)
-    await save(m.id, m)
-    return getView(m, x.key)
+async function queued(k, run) {
+  if (!k) return run()
+  const task = (queues.get(k) || Promise.resolve()).catch(() => {}).then(run)
+  queues.set(k, task)
+  try {
+    return await task
+  } finally {
+    if (queues.get(k) === task) queues.delete(k)
   }
-  check(/^[a-f0-9]{40}$/.test(x.mid), 'Invalid meal code.')
-  const snap = await read(x.mid),
-    m = snap?.data
-  check(m && !m.demo, 'Meal unavailable or expired.')
-  if (x.action === 'read') return getView(m, x.key, x.code)
-  if (x.action === 'rule') {
-    check(member(m, x.key) && m.places.some((v) => v.id === x.pid))
-    return await inspectRule(x.pid)
-  }
-  let extra = mutate(m, x.key, x)
-  const view = getView(m, x.key, x.code)
-  await save(m.id, m, snap.etag)
-  notify(m)
-  return { ...view, rev: m.rev, ...extra }
 }
+
+async function api(x, req, res, ip) {
+  const auth = session(req.headers.cookie)
+  const store = accountStore(x, auth)
+  const loggingIn = x.action === 'signup' || x.action === 'signin'
+  if (loggingIn) {
+    const bucket = 'login:' + ip
+    const count = rate.get(bucket) || 0
+    check(count < 15, 'Please wait a minute.')
+    rate.set(bucket, count + 1)
+  }
+  return queued(store, async () => {
+    const snap = store && await read(store)
+    if (loggingIn) {
+      const { account, token } = await signIn(x, snap?.data)
+      await save(store, account, snap?.etag)
+      setSession(res, cloud, account, token)
+      return dashboard(account, read)
+    }
+    const account = authenticated(snap?.data, auth) ? snap.data : null
+    if (x.action === 'session') return { ...(account ? await dashboard(account, read) : { account: null }), whop: !!whop, bilt: account ? memberState(auth.token) : biltConfig }
+    if (x.action === 'signout') {
+      if (account) {
+        disconnectBilt(auth.token)
+        account.sessions = account.sessions.filter(s => s.token !== auth.token)
+        await save(store, account, snap.etag)
+      }
+      setSession(res, cloud)
+      return { account: null }
+    }
+    if (x.username !== account?.username || (!account && x.action !== 'read')) {
+      res.statusCode = 401
+      return { error: 'Sign in again to continue.' }
+    }
+    if (x.action === 'biltState') return memberState(auth.token)
+    if (x.action === 'biltStart') return authorize(auth.token, x.mid)
+    if (x.action === 'biltDisconnect') {
+      disconnectBilt(auth.token)
+      return memberState(auth.token)
+    }
+    if (x.action === 'biltPicks') {
+      check(x.scope === 'offers' || x.scope === 'historyAndOffers', 'Choose which data to use.')
+      return privatePicks(auth.token, x.scope === 'offers')
+    }
+    if (x.action === 'biltAvailability') {
+      // Read-only check before creating a meal. Never accept provider IDs from the browser.
+      const place = venues.find(p => p.id === x.pid) || directoryVenue(x.pid)
+      check(place && Number.isInteger(x.count) && x.count > 0 && x.count <= 32 &&
+        typeof x.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date) &&
+        Number.isInteger(x.time) && x.time >= 0 && x.time < 1440, 'Check the date, time and party size.')
+      const {times,checked,routes} = await availability(liveMember(auth.token),{date:x.date,time:x.time,count:x.count},place)
+      return {times,checked,routes}
+    }
+    if (x.action === 'profile') {
+      updateProfile(account, x)
+      await save(store, account, snap.etag)
+      return { account: publicProfile(account) }
+    }
+    // Reserve a dashboard entry before committing a new seat. Reads verify membership.
+    async function remember(mid) {
+      if (account.meals.includes(mid)) return
+      account.meals = [...account.meals.slice(-59), mid]
+      await save(store, account, snap.etag)
+    }
+    if (x.action === 'create') {
+      const m = create({ ...x, ...account.profile }, account.key)
+      await remember(m.id)
+      await save(m.id, m)
+      void warmMenus(m.places)
+      return getView(m, account.key)
+    }
+    check(typeof x.mid === 'string' && /^[a-f0-9]{40}$/.test(x.mid), 'Invalid meal code.')
+    // Removing a plan from one agenda does not cancel a group meal or a restaurant booking.
+    if (x.action === 'removeMeal') {
+      if (account.meals.includes(x.mid)) {
+        account.meals = account.meals.filter(mid => mid !== x.mid)
+        await save(store, account, snap.etag)
+      }
+      return { ok: true }
+    }
+    let found
+    if (x.action === 'biltTables') {
+      const meal = (await read(x.mid))?.data
+      check(meal && meal.host === hash(dinerKey(account, meal)) && meal.rev === x.rev,
+        'Review the latest meal before checking.')
+      found = await lookup(liveMember(auth.token), meal, x.pid)
+    }
+    return queued(x.mid, async () => {
+      const mealSnap = await read(x.mid)
+      const m = mealSnap?.data
+      check(m && !m.demo, 'Meal unavailable or expired.')
+      const key = dinerKey(account, m)
+      if (x.action === 'read') return getView(m, key, x.code)
+      if (x.action.startsWith('bilt')) {
+        check(m.host === hash(key), 'Host only.')
+        let tag = mealSnap.etag
+        const persist = async () => {
+          tag = await save(m.id, m, tag)
+          notify(m)
+          if (cloud) check(tag, 'Reload to see the latest status.')
+        }
+        if (found) {
+          check(m.rev === x.rev, 'The meal changed. Refresh and check again.')
+          applyLookup(m, found)
+          await persist()
+        } else if (x.action === 'biltPreview') {
+          return previewBooking(liveMember(auth.token),auth.token,m,x)
+        } else if (x.action === 'biltReserve') {
+          await reserve(liveMember(auth.token),auth.token,m,x,persist)
+        } else if (['biltPrepare','biltCheckout','biltStatus'].includes(x.action)) {
+          check(biltConfig.staging, 'Staging Checkout is available on the host laptop.')
+          if (x.action !== 'biltStatus') {
+            const bucket = 'cart:' + ip
+            const n = rate.get(bucket) || 0
+            check(n < 8, 'Wait a minute before opening another test cart.')
+            rate.set(bucket, n + 1)
+          }
+          const cart = await cartFor(m,x,persist)
+          return { meal:getView(m,key), cart }
+        } else check(false,'Unknown action.')
+        return getView(m,key)
+      }
+      const extra = mutate(m, key, { ...x, name: account.profile.name })
+      const view = getView(m, key, x.code)
+      if (x.action === 'join') await remember(m.id)
+      await save(m.id, m, mealSnap.etag)
+      if (x.action === 'add') void menuFor(m.places.at(-1))
+      notify(m)
+      return { ...view, rev: m.rev, ...extra }
+    })
+  })
+}
+// Prime the whole shortlist in order without bursting the provider quota.
+async function warmMenus(places) {
+  for (const place of places) await menuFor(place)
+}
+
+// Menu retrieval never holds the account or meal write queue. Previews
+// must reference the public catalog or a verified tile. Custom venues require membership.
+async function venueMenu(x, req) {
+  const known = venues.find(v => v.id === x.pid)
+  if (known) return menuFor(known)
+  if (sources.get(x.pid)?.featured) return menuFor({id: x.pid})
+  const branch = directoryVenue(x.pid)
+  if (branch || x.mapRef) {
+    const key = 'mapMenu:' + (req.headers['x-nf-client-connection-ip'] || req.socket.remoteAddress)
+    const count = rate.get(key) || 0
+    check(count < 20)
+    rate.set(key, count + 1)
+    const place = branch || await mapVenue(x.mapRef)
+    check(place)
+    return menuFor(place, x.preview === true)
+  }
+  const auth = session(req.headers.cookie)
+  check(auth && typeof x.mid === 'string' && /^[a-f0-9]{40}$/.test(x.mid))
+  const account = (await read(auth.store))?.data
+  check(authenticated(account, auth) && account.username === x.username)
+  const m = (await read(x.mid))?.data
+  check(m && !m.demo && member(m, dinerKey(account, m)))
+  const place = m.places.find(v => v.id === x.pid)
+  check(place)
+  return menuFor(place)
+}
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost'),
     path = url.pathname
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('Content-Type', 'application/json')
   try {
+    if (path === '/auth/bilt/callback' && req.method === 'GET') {
+      const auth = session(req.headers.cookie)
+      const account = auth && (await read(auth.store))?.data
+      res.setHeader('Referrer-Policy','no-referrer')
+      const dest = authenticated(account, auth) ? await finishLogin(auth.token,url.searchParams) : '/#bilt-error'
+      res.writeHead(303, { Location: dest })
+      return res.end()
+    }
+    if (path === '/auth/bilt/result') {
+      // The URL is untrusted. The signed-in host will re-read their saved session.
+      res.writeHead(303, { Location: '/#bilt-result', 'Referrer-Policy':'no-referrer' })
+      return res.end()
+    }
+    if (path === '/auth/whop' && whop && req.method === 'GET') {
+      const flow = begin(whop)
+      res.writeHead(303, { Location: flow.url, 'Set-Cookie': flow.cookie })
+      return res.end()
+    }
+    if (path === callback && whop && req.method === 'GET') {
+      res.setHeader('Referrer-Policy', 'no-referrer')
+      res.setHeader('Set-Cookie', flowCookie(whop))
+      try {
+        const user = await identify(whop, url.searchParams, req.headers.cookie)
+        const store = 'account-' + hash(user.username)
+        await queued(store, async () => {
+          const snapshot = await read(store)
+          const { account, token } = whopSignIn(user, snapshot?.data)
+          await save(store, account, snapshot?.etag)
+          setSession(res, cloud, account, token)
+          res.setHeader('Set-Cookie', [res.getHeader('Set-Cookie'), flowCookie(whop)])
+        })
+        res.writeHead(303, { Location: '/#whop' })
+      } catch {
+        res.writeHead(303, { Location: '/#whop-error' })
+      }
+      return res.end()
+    }
     if (path === '/health') {
       // Exercise the configured store. Netlify Server need not set a global context flag.
       if (cloud) await read('health-probe')
       res.end(
         JSON.stringify({
           status: 'ok',
+          revision: process.env.MEAL_REVISION,
           blobs: cloud,
           store: cloud ? 'netlify' : 'disk',
           live: 'websockets',
@@ -134,9 +353,13 @@ const server = createServer(async (req, res) => {
       )
       return
     }
-    if (path === '/discover' && req.method === 'GET') return discovery(req, res, url, rate)
+    if (path === '/discover' && req.method === 'GET') return discovery(req,res,url,rate)
+    if (path === '/places' && url.searchParams.get('menus') === '1') {
+      res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400')
+      return res.end(openingCatalog)
+    }
     if (path === '/places') {
-      res.end(JSON.stringify(venues))
+      res.end(JSON.stringify(venues.map(p => ({ ...p, menu: savedMenu(p.id) }))))
       return
     }
     if (path === '/qr') {
@@ -147,7 +370,8 @@ const server = createServer(async (req, res) => {
       return
     }
     if (path === '/api' && req.method === 'POST') {
-      check(req.headers['content-type']?.startsWith('application/json'))
+      check(req.headers['content-type']?.split(';')[0] === 'application/json')
+      check(req.headers['sec-fetch-site'] !== 'cross-site')
       const ip = req.headers['x-nf-client-connection-ip'] || req.socket.remoteAddress
       const count = rate.get(ip) || 0
       check(count < 450, 'Please wait a minute.')
@@ -157,35 +381,49 @@ const server = createServer(async (req, res) => {
         raw += b
         check(raw.length < 24000)
       }
-      let x = JSON.parse(raw)
+      let x
+      try {
+        x = JSON.parse(raw)
+      } catch {
+        check(false, 'Invalid request.')
+      }
+      check(typeof x?.action === 'string')
       if (x.action === 'publishPicks' || x.action === 'takePicks') {
-        res.end(JSON.stringify(transfer(x, ip)))
+        res.end(JSON.stringify(transfer(x,ip)))
+        return
+      }
+      if (x.action === 'checkPolicy') {
+        const p = venues.find(v => v.id === x.pid)
+        check(p && sources.get(p.id)?.policy, 'No published group terms for this restaurant.')
+        const bucket = 'policy:' + ip
+        const n = rate.get(bucket) || 0
+        check(n < 30, 'Try checking the policy again in a minute.')
+        rate.set(bucket,n + 1)
+        return res.end(JSON.stringify(await checkPolicy(p)))
+      }
+      if (x.action === 'venueMenu') {
+        res.end(JSON.stringify(await venueMenu(x, req)))
         return
       }
       if (x.action === 'locations') {
         res.end(JSON.stringify(await locations(x.q, ip)))
         return
       }
-      const k = x.mid || id()
-      const task = (queues.get(k) || Promise.resolve()).catch(() => {}).then(() => api(x))
-      queues.set(k, task)
-      try {
-        res.end(JSON.stringify(await task))
-      } finally {
-        if (queues.get(k) === task) queues.delete(k)
-      }
+      res.end(JSON.stringify(await api(x, req, res, ip)))
       return
     }
     if (!cloud && /^\/(?:fonts\/)?[a-zA-Z0-9_.-]*$/.test(path) && !path.includes('..')) {
       let file = path === '/' ? 'index.html' : path.slice(1)
       const root = /^maplibre-gl\.(js|css)$/.test(file) ? 'node_modules/maplibre-gl/dist/' : 'web/'
       const data = await readFile(root + file)
+      if (/^venue-[a-z0-9]+\.webp$/.test(file)) res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400')
       res.setHeader(
         'Content-Type',
         {
           html: 'text/html; charset=utf-8',
           css: 'text/css',
           js: 'text/javascript',
+          json: 'application/json',
           jpg: 'image/jpeg',
           webp: 'image/webp',
           png: 'image/png',
@@ -218,23 +456,29 @@ const server = createServer(async (req, res) => {
   }
 })
 const sockets = new WebSocketServer({ server, path: '/live', maxPayload: 1024 })
-sockets.on('connection', (s) => {
+sockets.on('connection', (s, req) => {
+  const auth = session(req.headers.cookie)
   const timer = setTimeout(() => s.close(), 7000)
   s.once('message', async (raw) => {
     try {
-      const { mid, key, code } = JSON.parse(raw.toString())
-      check(/^[a-f0-9]{40}$/.test(mid))
+      const { mid, code, agenda } = JSON.parse(raw.toString())
+      if (agenda === true) {
+        const account = auth && (await read(auth.store))?.data
+        check(authenticated(account, auth) && s.readyState === 1)
+        clearTimeout(timer)
+        subscribe('agenda:' + hash(account.key), s)
+        if (account.legacyKey) subscribe('agenda:' + hash(account.legacyKey), s)
+        s.send('{"ready":true}')
+        return
+      }
+      check(typeof mid === 'string' && /^[a-f0-9]{40}$/.test(mid))
       const m = (await read(mid))?.data
-      getView(m, key, code)
+      const data = auth && (await read(auth.store))?.data
+      getView(m, dinerKey(authenticated(data, auth) ? data : null, m), code)
       clearTimeout(timer)
-      if (!active.has(mid)) active.set(mid, new Set())
-      active.get(mid).add(s)
+      check(s.readyState === 1)
+      subscribe(mid, s)
       s.send(JSON.stringify({ revision: m.rev }))
-      s.on('close', () => {
-        const a = active.get(mid)
-        a?.delete(s)
-        if (!a?.size) active.delete(mid)
-      })
     } catch {
       s.close()
     }
@@ -244,4 +488,4 @@ setInterval(() => rate.clear(), 60000).unref()
 setInterval(() => {
   for (const c of sockets.clients) if (c.readyState === 1) c.ping()
 }, 18000).unref()
-server.listen(Number(process.env.PORT) || 4130)
+server.listen(Number(process.env.PORT) || 4130, cloud ? undefined : '127.0.0.1')

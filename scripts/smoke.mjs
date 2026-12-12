@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import WebSocket from 'ws'
 const url = process.argv[2] || 'http://localhost:4130'
-const key = randomBytes(20).toString('hex')
+const username = 'test-' + randomBytes(8).toString('hex')
+let cookie
 console.log(
   'Health',
   await fetch(url + '/health')
@@ -12,14 +13,15 @@ let mid
 async function request(action, x = {}) {
   const r = await fetch(url + '/api', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ mid, key, action, ...x }),
+    headers: { 'Content-Type': 'application/json', ...(cookie && { cookie }) },
+    body: JSON.stringify({ mid, username, action, ...x }),
   })
   if (!r.ok) throw Error(r.status + ' ' + (await r.text()).slice(0, 200))
+  if (action === 'signup') cookie = r.headers.get('set-cookie').split(';')[0]
   return r.json()
 }
+await request('signup', { name: 'Host', password: randomBytes(20).toString('hex') })
 const m = await request('create', {
-  name: 'Host',
   area: 'Tribeca',
   date: '2026-12-19',
   time: 1170,
@@ -30,8 +32,8 @@ const m = await request('create', {
 })
 mid = m.id
 console.log('Created', m.guests.length, 'seats')
-const s = new WebSocket(url.replace('http', 'ws') + '/live')
-s.on('open', () => s.send(JSON.stringify({ key, mid })))
+const s = new WebSocket(url.replace('http', 'ws') + '/live', { headers: { cookie } })
+s.on('open', () => s.send(JSON.stringify({ mid })))
 s.on('message', async (d) => {
   let rev = JSON.parse(d).revision
   console.log('Delivered version', rev)
@@ -40,4 +42,8 @@ s.on('message', async (d) => {
 })
 s.on('error', () => console.log('Socket error'))
 setTimeout(() => s.close(), 12000).unref()
-console.log(await request('rule', { pid: 'gran' }))
+const menu = await request('venueMenu', { pid: 'gran' })
+if (!menu.sections[0]?.items.length || /usestring|engine|evidence/i.test(JSON.stringify(menu))) {
+  throw Error('Invalid venue menu')
+}
+console.log('Menu sections', menu.sections.length)

@@ -4,51 +4,46 @@
 
 Use the arrow keys to change slides and F for full screen. The last QR code opens the app. For a solo live walkthrough, use the laptop as the host and a phone as the guest.
 
-## Three-minute talk
+## Three-minute walkthrough
 
-### 0:00 Mealtime
+**0:00–0:30 · Picking a place**
 
-Have you ever volunteered to plan a meal and ended up scrolling through a group chat trying to remember who can make it? I built Mealtime to give the group one place to decide when and where to eat.
+Mia wants to get six friends together in Tribeca. One person is watching their spending and another prefers an early dinner. They should be able to say what works without explaining why to the entire group. Mia picks Gran Morsi and adds One White Street as an alternative.
 
-### 0:18 Start with an invitation
+**0:30–1:00 · Joining**
 
-Mia wants to catch up with friends over pasta. She picks a time and a neighborhood, adds a restaurant she likes and sends one invitation. She decides whether people can invite friends or suggest places. Guests open a link and reply without creating an account.
+Friends see an invitation before they sign in. Sam can use Whop in a browser or a regular account. He prefers 7:30 and agrees to consider a small shift. A firm limit would be respected automatically.
 
-### 0:40 Give everyone a say
+**1:00–1:30 · Why six matters**
 
-Sam suggests Pepolino. Now the group can compare the restaurants and vote privately. Someone who needs to leave early can share a latest start time. Someone watching their spending can set a personal budget. Nobody needs to explain those limits in the chat.
+One White Street has a $2,500 minimum at six. Gran Morsi recommends family style for six and requires it for twelve. String Browser checks these rules against the restaurants’ own pages. The group sees the price impact without seeing individual budgets.
 
-### 1:02 Find a time that works
+Bilt found nine OpenTable seating times for two at Gran Morsi during live testing. For this six-person example we use an illustrative 7:45 seating. With consent, a Bilt member can also use dining history and eligible offers to break a tie. That part has synthetic test coverage.
 
-Mia enters the seating times she checked with the restaurants. Say there’s a table at 7:45, and Sam prefers 7:30. Sam opted into small changes, so Mealtime asks privately if that works. A no skips that option. A yes updates the shared plan. The host sees which times work without seeing everyone’s individual replies.
+**1:30–2:10 · The private decision**
 
-### 1:33 Choose between good options
+Sam is browsing Explore when his request arrives. He could keep 7:30, which would rule out the seating. Instead he accepts. Both devices now show a plan everyone can make. On the public site, Netlify Server sends a change notice, each diner gets a private view and Netlify Blobs keeps the dinner available after reload.
 
-If the group likes both options, a Bilt member can use past visits to help choose. When past visits tie, an eligible offer can break the tie. The host connects on a laptop. Guests never need Bilt. The connector and ranking logic are in place. I still need to validate a signed-in member response.
+**2:10–2:50 · Reservation and estimate**
 
-### 1:58 Check the menu together
+The host reviews the time and party before making a reservation. A guest’s yes never books a table. We verified a $570 staging cart for all six diners. The protected form requires separate Bilt access. No payment or order went through. The final booking in the film is simulated.
 
-String checks published restaurant terms. The group can see an optional menu estimate based on the actual guest list. I tested that calculation with Bilt Checkout in staging. The cart opened. No one paid or placed an order.
+**2:50–3:00 · Next dinner**
 
-### 2:20 Keep one plan up to date
-
-Mia rechecks the restaurant, books directly and marks the meal confirmed. Netlify Server sends updates to everyone’s devices. Friends can add the meal to their calendars and open directions. If someone forgets the address, it’s right there.
-
-### 2:43 Plan your next meal
-
-I built Mealtime solo. Think about the next meal you’re organizing. Scan the code, pick a time and place, and send the link to your group.
+Friends save the plan to their calendars. Dinner clubs could pay $5 per month through Whop for recurring events and reusable guest lists. That is a proposed business model.
 
 ## Live walkthrough
 
-1. On the laptop, choose **Plan a meal**. Set a date, time, area, first name and restaurant. Enable guest suggestions and invitations. Create the invitation.
-2. Scan the invitation QR on your phone. Choose **Count me in**, add a name and time window, and join. Suggest a restaurant. Show the update on the laptop.
+1. On the laptop, choose **Create a table**. Sign in or create an account. Set a date, time, area and restaurant. Enable guest suggestions and invitations. Create the invitation.
+2. Scan the invitation QR on your phone. Choose **Count me in**, sign in with a different account, set a time window and join. Suggest a restaurant. Show the update on the laptop.
 3. Open **Vote** on the phone. Swipe and undo. On the laptop, select a restaurant and show **Enter checked times**. For a real meal, use only times verified with the restaurant.
-4. For a real booking, confirm the plan only after the restaurant confirms. Use the recording to show the entire flow with test times and a simulated confirmation.
+4. With an eligible member signed in on the laptop, open **Check tables → Check tables with Bilt**. Show the matching options. Stop before **Confirm real reservation**. Use the recording for the simulated confirmation.
+5. Open the Gran Morsi menu estimate and choose **Test Bilt Checkout**. Show the verified staging result only if the guest form is accessible and Bilt has confirmed a test payment.
 
 ## Questions
 
 **What would improve Bilt support?** A shared restaurant ID across transactions, offers and availability, plus an eligibility check for each location. A reservation-linked merchant cart could let people pay their own shares.
 
-**What works today?** Two independent browser sessions share updates through Netlify Server and Blobs. String has verified restaurant terms. The app labels saved information when a live check fails. Bilt Checkout returned an open staging session. Completing hosted checkout requires separate access.
+**What works today?** Two independent browser sessions share updates through Netlify Server and Blobs. Menus update automatically. Saved selections are labeled. Bilt Checkout returned an open staging session. Completing hosted checkout requires separate access.
 
 **What if Wi-Fi fails?** Open the downloaded PDF or the local copy of output/index.html. The video has on-screen explanations and instrumental music. It can play muted while you talk.

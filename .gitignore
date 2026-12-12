@@ -19,5 +19,5 @@ web/maplibre-gl.js
 web/maplibre-gl.css
 web/MAPLIBRE-LICENSE.txt
 
-# Build-time restaurant thumbnails
-web/venue-*.webp*
+# Keep the demo previews, exclude incomplete downloads
+web/venue-*.webp.new

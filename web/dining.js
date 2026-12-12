@@ -63,6 +63,7 @@ function venueInfo(o) {
       o.restaurant_name ||
       m.name ||
       m.displayName ||
+      (typeof m.markdown_link === 'string' && m.markdown_link.match(/\[([^\]]+)\]\(/)?.[1]) ||
       (typeof m === 'string' ? m : ''),
     60,
   )
@@ -321,6 +322,8 @@ function validateProfile(raw, now = Date.now()) {
     kind: label(v.kind, 35),
     img: i % 2 ? 13 : 14,
   }))
+  const offersAt = Number.isSafeInteger(raw.offersAt) && raw.offersAt >= raw.at && raw.offersAt <= now + 300000
+    ? raw.offersAt : raw.at
   const benefits = raw.benefits
     .slice(0, 10)
     .filter((v) => Number.isSafeInteger(v?.expires) && v.expires > now)
@@ -328,15 +331,16 @@ function validateProfile(raw, now = Date.now()) {
       ...restaurant(v),
       text: label(v.text, 175),
       conditions: clean(v.conditions, 200),
-      expires: Math.min(raw.at + dayMs, v.expires),
+      expires: Math.min(offersAt + dayMs, v.expires),
       through: /^\d{4}-\d{2}-\d{2}$/.test(v.through) ? String(v.through) : '',
     }))
   return {
     at: raw.at,
+    ...(offersAt > raw.at ? {offersAt} : {}),
     extra,
     benefits,
     kinds: raw.kinds.slice(0, 12).map(key).filter(Boolean),
     visited: raw.visited.slice(0, 30).map(merchant).filter(Boolean),
   }
 }
-export { diningProfile, benefitFor, recommend, validateProfile, unmatched }
+export { merchant, diningProfile, benefitFor, recommend, validateProfile, unmatched }

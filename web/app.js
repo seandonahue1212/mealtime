@@ -220,6 +220,7 @@ const pages = installPageSwipes(app, () => loading, page => {
   activeMap = page.map
   screen = page.screen
   queueMicrotask(syncAgenda)
+  if (screen === 'explore') queueMicrotask(explore.resume)
   if (screen === 'home' || screen === 'joinLink') leaveMeal()
   pageState = page.state
   ;({ previewPlace, previewBack, pageBack, selected, pickedTime, focused, lastReview } = pageState)

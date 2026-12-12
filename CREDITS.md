@@ -31,5 +31,7 @@ Area maps use [MapLibre GL JS](https://maplibre.org/) under its BSD license, [Op
 
 ## Explore feed
 
+- [NYC Neighborhood Boundaries](https://github.com/chriswhong/nyc-neighborhood-boundaries) by Chris Whong, derived from Zillow. The selected polygons in [nyc-boundaries.js](web/nyc-boundaries.js) use rounded, relative coordinates and retain the [CC BY-SA 4.0 license](https://creativecommons.org/licenses/by-sa/4.0/). Boundaries are approximate. Regenerate with `node scripts/nyc-boundaries.mjs`.
+
 - [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) provide place and street data via [OpenFreeMap](https://openfreemap.org/).
 - [String Web Access](https://docs.usestring.ai/fetch/response-formats) was used to locate venue photography. [Photo sources](scripts/venue-photos.mjs) lists each restaurant website and the corresponding image URL. Photos belong to their respective photographers and venues. Check reuse rights before commercial distribution.

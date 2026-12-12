@@ -103,7 +103,11 @@ Restaurant and profile photos are illustrative. See [credits](CREDITS.md).
 
 ## Explore
 
-The app opens on a restaurant and bar feed. Tap the area heading to search or opt into device location. Tribeca is the fallback. The calendar opens Bon appetite. Invite links still open their meal directly.
+The app opens on a restaurant and bar feed. On first opening Explore, the app requests a fresh location and identifies the NYC neighborhood on the device. If location is unavailable it uses the last manual choice, the account’s usual neighborhood, or Tribeca, in that order. Tap the heading to change the area or request a new location. A manual choice takes precedence for the rest of the page session.
+
+In NYC, Explore filters by neighborhood before ranking. Reviewed restaurants keep their catalog labels. Other listings must fall inside the neighborhood boundary. Unclassified suggestions are omitted, including when a neighborhood runs out of results. Beyond NYC coverage, Explore uses nearby search. The citywide map remains available separately. See [boundary credits](CREDITS.md#explore-feed).
+
+The calendar opens Bon appetite. Invite links still open their meal directly.
 
 The phone ranks venues by distance, time of day, cuisine and optional private dining preferences. Dayparts use New York time near NYC and device time elsewhere. They describe meal fit, not verified opening hours. Discovery requests use map grid cells. Precise device coordinates stay in memory. A manually selected search area is saved locally. The server caches public venue and street data for one hour.
 

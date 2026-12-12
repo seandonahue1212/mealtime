@@ -1,3 +1,4 @@
+import { neighborhood, neighborhoodCells } from './districts.js'
 import { nycPlace } from './nyc.js'
 import {
   featuredKey,
@@ -64,7 +65,8 @@ const pin = (p) =>
   p.path +
   '"/><circle r="77" fill="var(--r)" fill-opacity=".15"/><circle r="39" stroke="white" stroke-width="15" fill="var(--r)"/></svg>'
 export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, toast, watchVenues }) {
-  let state, watch, previews, cleanup, manual
+  let state, watch, previews, cleanup, saved, selected
+  let locationRequest = 0, locating = false
   app.addEventListener(
     'error',
     (ev) => {
@@ -77,9 +79,9 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     true,
   )
   try {
-    manual = JSON.parse(localStorage.getItem('exploreArea'))
+    saved = JSON.parse(localStorage.getItem('exploreArea'))
   } catch {}
-  if (!geoOK(manual) || typeof manual.label !== 'string') manual = null
+  if (!geoOK(saved) || typeof saved.label !== 'string') saved = null
   function leave() {
     cleanup?.abort()
     // A covered feed still owns its rows and intersection observers.
@@ -90,37 +92,46 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
   }
   function choose(p, save) {
     if (!geoOK(p)) return toast('Choose a different area.')
-    manual = p
-    if (save) {
-      localStorage.setItem('exploreArea', JSON.stringify(p))
-      localStorage.removeItem('nearMe')
-    } else {
-      localStorage.removeItem('exploreArea')
-      localStorage.setItem('nearMe', '1')
-    }
+    locationRequest++
+    locating = false
+    selected = p
+    try {
+      if (save) localStorage.setItem('exploreArea', JSON.stringify(p))
+      else localStorage.removeItem('exploreArea')
+    } catch {}
     state = null
     go('explore')
   }
-  function locate() {
-    if (!navigator.geolocation) return toast('Search for an area instead.')
-    const target = app.firstElementChild
-    const btn = target.querySelector('[data-a=locate]')
-    btn.disabled = true
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        btn.disabled = false
-        if (target.isConnected)
-          choose(
-            { lat: coords.latitude, lon: coords.longitude, label: 'Current location', gps: true },
-            false,
-          )
-      },
-      () => {
-        btn.disabled = false
-        if (target.isConnected) toast('Location unavailable. Choose an area below.')
-      },
-      { maximumAge: 300000, timeout: 9000 },
-    )
+  function locate(initial = false) {
+    const id = ++locationRequest
+    const btn = initial ? null : app.querySelector('[data-a=locate]')
+    if (btn) btn.disabled = true
+    locating = true
+    function finish(position) {
+      if (btn) btn.disabled = false
+      if (id !== locationRequest) return
+      locating = false
+      if (btn && !app.contains(btn) && !app.querySelector('[data-locating]')) return
+      if (position) {
+        const { latitude: lat, longitude: lon } = position.coords
+        const label = neighborhood({ lat, lon })
+        selected = { lat, lon, label: label || 'Current location', gps: true }
+        if (btn && app.contains(btn)) return choose(selected, false)
+      } else if (btn && app.contains(btn)) {
+        toast('Location unavailable. Choose an area below.')
+      }
+      // A permission prompt can resolve underneath the picker or another page.
+      if (app.querySelector('[data-locating]')) go('explore')
+    }
+    if (!navigator.geolocation) return finish()
+    try {
+      navigator.geolocation.getCurrentPosition(finish, () => finish(), {
+        maximumAge: 0,
+        timeout: 8000,
+      })
+    } catch {
+      finish()
+    }
   }
   function locationPage() {
     draw(
@@ -137,7 +148,7 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
               '<span>' +
                 a.label +
                 '</span>' +
-                ic(state?.center.label === a.label ? 'Check' : 'ChevronRight', 17),
+                ic(!locating && state?.district === a.label ? 'Check' : 'ChevronRight', 17),
               'between line',
             ),
           )
@@ -156,7 +167,9 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     const where = p.area || p.address.split(',')[0]
     const details = [
       p.kind,
-      p.mapRef || p.id?.startsWith('nyc-') ? p.address.split(',')[0] : where,
+      p.mapRef || p.id?.startsWith('nyc-')
+        ? [s.district, p.address.split(',')[0]].filter(Boolean).join(' · ')
+        : where,
       miles == null ? '' : (miles < 0.1 ? '<0.1' : miles.toFixed(1)) + ' mi',
     ]
       .filter(Boolean)
@@ -218,12 +231,17 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
         s.next = null
         for (const row of branches) {
           const place = nycPlace(row)
+          if (s.district) {
+            if (neighborhood(place) !== s.district) continue
+            place.area = s.district
+          }
           const k = normalize(place.name)
           if (!k || s.reserve.has(k) || s.seen.has(k)) continue
           if (!s.pool.has(k) || distance(s.center, place) < distance(s.center, s.pool.get(k)))
             s.pool.set(k, {...place,tile})
         }
         for (const [index, [name, kind, lat, lon]] of places.entries()) {
+          if (s.district && neighborhood({ lat, lon }) !== s.district) continue
           const k = normalize(name)
           if (!k || s.reserve.has(k) || s.seen.has(k) || s.pool.get(k)?.id) continue
           const place = {
@@ -232,7 +250,7 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
             lat,
             lon,
             tile,
-            area: s.center.gps ? 'Nearby' : s.center.label,
+            area: s.district || (s.center.gps ? 'Nearby' : s.center.label),
             mapRef: { x, y, index, name },
             img: kind === 'Bar' ? 12 : 13,
           }
@@ -253,7 +271,7 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     watch?.disconnect()
     s.tail.innerHTML = ''
     if ((!s.featured.length || s.localFirst) && !s.pool.size) {
-      s.tail.textContent = 'Finding nearby places…'
+      s.tail.textContent = s.district ? 'Finding places in ' + s.district + '…' : 'Finding nearby places…'
       await (s.pending || expand(s))
     }
     if (s !== state) return
@@ -280,7 +298,7 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
         '</p>' +
         b(
           s.exhausted ? 'around' : 'moreVenues',
-          s.exhausted ? 'Change area' : s.failed ? 'Retry' : 'Search farther',
+          s.exhausted ? 'Change area' : s.failed ? 'Retry' : s.district ? 'More places' : 'Search farther',
           'link',
         )
       return
@@ -292,31 +310,25 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
         s.pending = null
       })
   }
-  let requested = false
   function show(catalog, profile, day, cuisine, area) {
-    if (!requested && !manual && localStorage.getItem('nearMe') === '1' && navigator.geolocation) {
-      requested = true
-      navigator.geolocation.getCurrentPosition(
-        ({ coords }) => {
-          if (manual || !app.querySelector('[data-screen=explore]') || scrollY > 40) return
-          choose(
-            { lat: coords.latitude, lon: coords.longitude, label: 'Current location', gps: true },
-            false,
-          )
-        },
-        () => {},
-        { maximumAge: 300000, timeout: 8000 },
-      )
-    }
-    const center =
-      manual || areas.find((a) => area?.toLowerCase().includes(a.label.toLowerCase())) || areas[0]
+    if (!locationRequest) locate(true)
+    const center = selected || saved ||
+      areas.find((a) => area?.toLowerCase().includes(a.label.toLowerCase())) || areas[0]
+    // The named dropdown choices are authoritative even at a disputed border.
+    const district = areas.find(a => a.label === center.label &&
+      a.lat === center.lat && a.lon === center.lon)?.label || neighborhood(center)
     const hour = hourAt(center, new Date())
     const slot = period(hour)
-    const key = JSON.stringify([profile?.at, day, cuisine, center.label, slot[0]])
+    const key = JSON.stringify([profile?.at, day, cuisine, center.label, center.lat, center.lon, slot[0], locating])
     if (!state || state.key !== key) {
-      const options = localCatalog(catalog).filter((p) => distance(center, p) < 3.2)
-      const names = new Set(options.map((v) => normalize(v.name)))
-      for (const p of profile?.extra || []) {
+      const reviewed = localCatalog(catalog)
+      const options = reviewed.filter((p) =>
+        district ? p.area === district : distance(center, p) < 3.2)
+      // A duplicate from a map tile must not bypass the catalog classification.
+      const names = new Set((district ? reviewed : options).map((v) => normalize(v.name)))
+      // Imported suggestions have street addresses but no verified neighborhood.
+      const extras = district ? [] : profile?.extra || []
+      for (const p of extras) {
         const k = normalize(p.name)
         if (
           !names.has(k) &&
@@ -338,7 +350,8 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
         profile,
         hour,
         localFirst,
-        grid: cells(center),
+        district,
+        grid: district ? neighborhoodCells(center, district) : cells(center),
         pool: new Map(),
         seen: new Set(),
         reserve: names,
@@ -348,7 +361,8 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
       }
     }
     const s = state
-    const label = center.gps ? 'near me' : 'in ' + center.label.split(',')[0]
+    const label = district ? 'in ' + district : center.gps ? 'near me' : 'in ' + center.label.split(',')[0]
+    const heading = locating ? 'Choose area' : slot[1] + ' ' + label
     draw(
       '<header class="pad explore-head"><div class="between masthead"><span class=word>mealtime</span><div class=row>' +
         b('home', ic('CalendarDays', 23), 'ball', 'aria-label="My meals"') +
@@ -357,9 +371,9 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
         '<div class="agenda-alert" aria-live="polite"></div><div class=between><h1>' +
         b(
           'around',
-          '<span>' + slot[1] + ' ' + e(label) + '</span>' + ic('ChevronDown', 18),
+          '<span>' + e(heading) + '</span>' + ic('ChevronDown', 18),
           'feed-location',
-          'aria-label="Change area, ' + e(label) + '"',
+          'aria-label="Change area' + (locating ? '' : ', ' + e(label)) + '"',
         ) +
         '</h1>' + b('cityMap',ic('Map',18)+'Map','link city-link','aria-label="NYC restaurant map"') + '</div></header>' +
         '<div class="pad feed-list"></div><div class="feed-tail sm" role=status></div>' +
@@ -370,6 +384,11 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     )
     s.list = app.querySelector('.feed-list')
     s.tail = app.querySelector('.feed-tail')
+    if (locating) {
+      s.tail.dataset.locating = ''
+      s.tail.textContent = 'Finding your neighborhood…'
+      return
+    }
     previews = watchVenues(s.shown)
 
     watch = new IntersectionObserver(
@@ -400,7 +419,10 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
       }
     },
     locationPage,
-    center: () => state?.center,
+    resume() {
+      if (!locating && app.querySelector('[data-locating]')) go('explore')
+    },
+    center: () => locating ? undefined : state?.center,
     locate,
     select: (i) => choose(areas[i], true),
     more: () => more(state),

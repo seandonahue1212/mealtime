@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { order, photo, publicPlace } from '../web/explore.js'
 import { areas, cells, localCatalog, period } from '../web/neighborhoods.js'
+import { neighborhood, neighborhoodCells } from '../web/districts.js'
+import { cityTile } from '../netlify/server/nyc.mjs'
 import { venues } from '../netlify/server/meal.mjs'
 import { cell } from '../netlify/server/discover.mjs'
 import { sources } from '../scripts/venue-photos.mjs'
@@ -62,4 +64,29 @@ test('discovery requests use unique, bounded grid cells', async () => {
   const grid = Array.from(cells(areas[0]))
   assert.equal(new Set(grid.map(({ x, y }) => [x, y].join())).size, grid.length)
   for (const x of [-1, 1.5, 16384, NaN, '0']) await assert.rejects(cell(x, 0), /Invalid cell/)
+})
+
+test('each picker neighborhood recognizes its center and has a finite local discovery grid', () => {
+  for (const a of areas) {
+    assert.equal(neighborhood(a), a.label)
+    const tiles = [...neighborhoodCells(a, a.label)]
+    assert.ok(tiles.length > 0 && tiles.length < 20)
+    assert.deepEqual(tiles[0], cells(a).next().value)
+    assert.ok(tiles.some(({ x, y }) => cityTile(x,y).some(([, , , , , , lat, lon]) =>
+      neighborhood({ lat, lon }) === a.label)))
+  }
+  assert.equal(neighborhood({ lat: 40.722, lon: -73.999 }), 'SoHo')
+  assert.equal(neighborhood({ lat: 42.36, lon: -71.06 }), undefined)
+  assert.equal(neighborhood({ lat: null, lon: null }), undefined)
+})
+
+test('Chinatown excludes Tribeca even when both have venues on the same discovery tile', () => {
+  const center = areas.find(a => a.label === 'Chinatown')
+  const branches = [...neighborhoodCells(center, center.label)]
+    .flatMap(({x, y}) => cityTile(x, y))
+    .map(([, name, , , , , lat, lon]) => ({ name, lat, lon }))
+  assert.ok(branches.some(p => neighborhood(p) === 'Tribeca'))
+  const local = branches.filter(p => neighborhood(p) === 'Chinatown')
+  assert.ok(local.length > 30)
+  assert.ok(!local.some(p => /Gran Morsi|Tamarind Tribeca/i.test(p.name)))
 })

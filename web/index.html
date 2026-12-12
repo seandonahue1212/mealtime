@@ -25,25 +25,6 @@
       window.openingPlaces = fetch('/places?menus=1&v=2')
         .then((r) => r.json())
         .catch(() => null)
-      if (!location.hash && !localStorage.exploreArea && !localStorage.nearMe) {
-        // Warm the default neighborhood while the personalized ranking code loads.
-        const hour = Number(
-          new Intl.DateTimeFormat('en-US', {
-            hourCycle: 'h23',
-            hour: 'numeric',
-            timeZone: 'America/New_York',
-          }).format(new Date()),
-        )
-        const lead =
-          hour < 5 || hour >= 21 ? 'dante' : hour < 11 ? 'bubby' : hour < 16 ? 'gran' : 'white'
-        for (const key of [lead, 'odeon']) {
-          const preview = document.createElement('link')
-          preview.rel = 'preload'
-          preview.as = 'image'
-          preview.href = 'venue-' + key + '.webp'
-          document.head.append(preview)
-        }
-      }
     </script>
     <link rel="stylesheet" href="maplibre-gl.css" />
     <link rel="stylesheet" href="base.css" />

@@ -42,7 +42,7 @@
 }
 html {
   color-scheme: light;
-  touch-action: pan-x pan-y;
+  touch-action: pan-x pan-y pinch-zoom;
   scroll-padding-block: 58px 160px;
 }
 body {
@@ -510,7 +510,7 @@ input[type='checkbox']:checked:before {
   visibility: visible;
 }
 main.can-go-back {
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
 }
 body:has(main.sliding) {
   overflow-x: clip;

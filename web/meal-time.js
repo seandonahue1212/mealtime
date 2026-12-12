@@ -9,6 +9,11 @@ export function nyClock(now = Date.now()) {
 }
 
 export function futureSeating(date, time, now = Date.now()) {
+  const instant = seatingInstant(date, time)
+  return instant !== false && instant > now
+}
+
+export function seatingInstant(date, time) {
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
       !Number.isInteger(time) || time < 0 || time >= 1440) return false
   const midnight = Date.parse(date + 'T00:00:00Z')
@@ -18,7 +23,7 @@ export function futureSeating(date, time, now = Date.now()) {
   for (const offset of [240, 300]) {
     const instant = midnight + (time + offset) * 60000
     const local = nyClock(instant)
-    if (local.date === date && local.time === time) return instant > now
+    if (local.date === date && local.time === time) return instant
   }
   return false
 }

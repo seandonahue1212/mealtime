@@ -1,8 +1,8 @@
 import { directoryVenue } from './nyc.mjs'
-import { biltConfig, authorize, memberState, liveMember, privateRecommendations, finishLogin, disconnectBilt,
+import { sealBilt, restoreBilt, biltConfig, authorize, memberState, liveMember, privateRecommendations, finishLogin, disconnectBilt,
   availability, lookup, applyLookup, previewBooking, reserve, cartFor } from './bilt.mjs'
 import { begin, callback, flowCookie, identify, whopConfig } from './whop.mjs'
-import { whopSignIn } from './accounts.mjs'
+import { whopSignIn, deviceCode, redeemDevice } from './accounts.mjs'
 import { hash, advanceRevision, bookingRevision, awaitingReplies } from './meal.mjs'
 import {discovery, mapVenue} from './discover.mjs'
 import { createServer } from 'node:http'
@@ -115,7 +115,7 @@ async function queued(k, run) {
 async function api(x, req, res, ip) {
   const auth = session(req.headers.cookie)
   const store = accountStore(x, auth)
-  const loggingIn = x.action === 'signup' || x.action === 'signin'
+  const loggingIn = x.action === 'signup' || x.action === 'signin' || x.action === 'redeemDevice'
   if (loggingIn) {
     const bucket = 'login:' + ip
     const count = rate.get(bucket) || 0
@@ -127,21 +127,33 @@ async function api(x, req, res, ip) {
     const account = store && (await read(store))?.data
     if (!account || !authenticated(account, auth) || x.username !== account.username) return {}
     check(typeof x.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date))
-    return privateRecommendations(auth.token, x.date, account.profile.cuisine)
+    await restoreBilt(auth, account)
+    const recommendations = await privateRecommendations(auth.token, x.date, account.profile.cuisine)
+    const current = (await read(store))?.data
+    const box = a => a?.sessions.find(s => s.token === auth.token)?.bilt
+    return authenticated(current, auth) && box(current) === box(account) ? recommendations : {}
   }
   return queued(store, async () => {
     const snap = store && await read(store)
     if (loggingIn) {
-      const { account, token } = await signIn(x, snap?.data)
+      const { account, token } = x.action === 'redeemDevice' ?
+        redeemDevice(snap?.data, x.device) : await signIn(x, snap?.data)
       await save(store, account, snap?.etag)
       setSession(res, cloud, account, token)
       return dashboard(account, read)
     }
     const account = authenticated(snap?.data, auth) ? snap.data : null
+    if (account && (x.action === 'session' || x.action.startsWith('bilt'))) await restoreBilt(auth, account)
+    const saveBilt = async result => {
+      sealBilt(auth, account)
+      await save(store, account, snap.etag)
+      return result
+    }
     if (x.action === 'session') return { ...(account ? await dashboard(account, read) : { account: null }), whop: !!whop, bilt: account ? memberState(auth.token) : biltConfig }
     if (x.action === 'signout') {
       if (account) {
         disconnectBilt(auth.token)
+        if (account.pairing?.issuer === auth.token) delete account.pairing
         account.sessions = account.sessions.filter(s => s.token !== auth.token)
         await save(store, account, snap.etag)
       }
@@ -152,11 +164,16 @@ async function api(x, req, res, ip) {
       res.statusCode = 401
       return { error: 'Sign in again to continue.' }
     }
+    if (x.action === 'deviceCode') {
+      const code = deviceCode(account,auth)
+      await save(store,account,snap.etag)
+      return { code }
+    }
     if (x.action === 'biltState') return memberState(auth.token)
-    if (x.action === 'biltStart') return authorize(auth.token, x.mid, x.scope)
+    if (x.action === 'biltStart') return saveBilt(authorize(auth.token, x.mid, x.scope))
     if (x.action === 'biltDisconnect') {
       disconnectBilt(auth.token)
-      return memberState(auth.token)
+      return saveBilt(memberState(auth.token))
     }
     if (x.action === 'biltAvailability') {
       // Read-only check before creating a meal. Never accept provider IDs from the browser.
@@ -179,7 +196,8 @@ async function api(x, req, res, ip) {
       await save(store, account, snap.etag)
     }
     if (x.action === 'create') {
-      const m = create({ ...x, ...account.profile }, account.key)
+      const m = create({ ...x, ...account.profile, diet: x.diet ?? account.profile.diet,
+        shareAllergies: typeof x.diet === 'string' && x.shareAllergies === true }, account.key)
       await remember(m.id)
       await save(m.id, m)
       void warmMenus(m.places)
@@ -220,9 +238,16 @@ async function api(x, req, res, ip) {
           applyLookup(m, found)
           await persist()
         } else if (x.action === 'biltPreview') {
-          return previewBooking(liveMember(auth.token),auth.token,m,x)
+          const preview = await previewBooking(liveMember(auth.token),auth.token,m,x)
+          return preview.url ? preview : saveBilt(preview)
         } else if (x.action === 'biltReserve') {
-          await reserve(liveMember(auth.token),auth.token,m,x,persist)
+          let first = true
+          await reserve(liveMember(auth.token),auth.token,m,x,async () => {
+            // Consume the ticket using the account ETag before locking the meal.
+            if (first) await saveBilt()
+            first = false
+            await persist()
+          })
         } else if (['biltPrepare','biltCheckout','biltStatus'].includes(x.action)) {
           check(biltConfig.staging, 'Staging Checkout is available on the host laptop.')
           if (x.action !== 'biltStatus') {
@@ -287,9 +312,16 @@ const server = createServer(async (req, res) => {
   try {
     if (path === '/auth/bilt/callback' && req.method === 'GET') {
       const auth = session(req.headers.cookie)
-      const account = auth && (await read(auth.store))?.data
       res.setHeader('Referrer-Policy','no-referrer')
-      const dest = authenticated(account, auth) ? await finishLogin(auth.token,url.searchParams) : '/#bilt-error'
+      const dest = await queued(auth?.store, async () => {
+        const snap = auth && await read(auth.store)
+        if (!authenticated(snap?.data, auth)) return '/#bilt-error'
+        await restoreBilt(auth, snap.data)
+        const result = await finishLogin(auth.token, url.searchParams)
+        sealBilt(auth, snap.data)
+        await save(auth.store, snap.data, snap.etag)
+        return result
+      }).catch(() => '/#bilt-error')
       res.writeHead(303, { Location: dest })
       return res.end()
     }

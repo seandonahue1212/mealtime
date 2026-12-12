@@ -38,6 +38,7 @@ async function group() {
   )
   const invite = mutate(m, host, { action: 'link' })
   mutate(m, guest, { ...invite, action: 'join', name: 'Taylor', start: 1100, end: 1220 })
+  for (const u of Object.values(m.members)) u.menu = true
   const calls = []
   const member = {
     tools: [
@@ -530,4 +531,90 @@ test('protected staging pages cannot launch, retries reuse the same unpaid cart'
   assert.equal(m.staging.access,'available')
   assert.equal(created,1)
   assert.equal((await act('biltCheckout')).url,'launch')
+})
+
+test('Shared allergy note reaches a supported OpenTable or Resy call only after final review', async () => {
+  for (const [platform, field] of [['open_table','special_requests'], ['resy','guest_notes']]) {
+    const {m, host, guest, token} = await group()
+    const member = biltDining()
+    const [a,b] = Object.values(m.members)
+    Object.assign(a, {diet:'Vegan, Peanut allergy, Sesame allergy',shareAllergies:true})
+    Object.assign(b, {diet:'PEANUT allergy, Kiwi, kiwi, Halal',shareAllergies:true})
+    const note = 'Food allergies: Peanut (2 diners), Sesame, kiwi. Please discuss with diners before serving.'
+    member.booking.inputSchema.properties[field] = {type:'string', maxLength:150}
+    member.booking.inputSchema.required.push(field)
+    member.slot.platform = platform
+    member.data.platform_info[platform].booking_method = 'api'
+    delete m.places[0].biltId
+    applyLookup(m, await lookup(member,m,'gran'))
+    assert.equal(getView(m,host).reservationNote,note)
+    assert.doesNotMatch(JSON.stringify(getView(m,guest)), /Sesame|Vegan|reservationNote/)
+    const r = await previewBooking(member,token,m,{pid:'gran',time:1185,rev:m.rev})
+    assert.equal(r.note,note)
+    assert.doesNotMatch(JSON.stringify(member.calls), /Sesame|Kiwi|Peanut/)
+    await reserve(member, token, m, {confirmed:true, ticket:r.ticket, seat:'indoor'}, async()=>{m.rev++})
+    assert.equal(member.calls.at(-1)[1][field],note)
+    assert.equal(member.calls.at(-1)[1].platform,platform)
+    assert.equal(member.calls.filter(([k])=>k==='make_reservation').length,1)
+    assert.doesNotMatch(JSON.stringify(m.booked),/Sesame|Kiwi|Peanut/)
+  }
+})
+
+test('Do not truncate, silently drop, or send changed requests to a booking tool', async () => {
+  const {m, member, preview, submit, calls} = await group()
+  const diner = Object.values(m.members)[1]
+  Object.assign(diner, {diet:'Peanut allergy',shareAllergies:true})
+  await assert.rejects(preview(), /allergy note/)
+  member.booking.inputSchema.properties.specialRequests = {type:'string',maxLength:5}
+  await assert.rejects(preview(), /allergy note/)
+  member.booking.inputSchema.properties.specialRequests = {anyOf:[{type:'null'}, {type:'string'}]}
+  const review = await preview()
+  diner.diet = 'Egg allergy'
+  await assert.rejects(submit(review.ticket), /changed/)
+  assert.deepEqual(calls, [])
+})
+
+test('External handoff requires acknowledgement and never appends health information to a URL', async () => {
+  const {m,host,token} = await group()
+  const member = biltDining()
+  const [a,b] = Object.values(m.members)
+  Object.assign(a, {diet:'kiwi',shareAllergies:true})
+  Object.assign(b, {diet:'Egg allergy'})
+  delete m.places[0].biltId
+  Object.assign(member.slot, {platform:'resy', booking_url:'https://dinewithbilt.com/example'})
+  applyLookup(m, await lookup(member,m,'gran'))
+  const x = {action:'confirm',pid:'gran',time:1185,count:2,rev:m.rev,confirmed:true}
+  const r = await previewBooking(member,token,m,x)
+  assert.equal(r.url, member.slot.booking_url)
+  assert.doesNotMatch(getView(m,host).reservationNote,/Egg/)
+  assert.throws(()=>mutate(m,host,x), /allergy note/)
+  mutate(m,host,{...x,relayed:true})
+  assert.ok(m.booked)
+})
+
+test('Test checkout requires opt-ins, charges only opt-ins and gates required full tables', async () => {
+  const {m} = await group()
+  const [a,b] = Object.values(m.members)
+  a.menu = b.menu = false
+  const provider = {
+    checkout: async count => {assert.equal(count,1);return {sessionId:'test-session'}},
+    sessionInfo: async sessionId => ({sessionId,status:'OPEN',amounts:{currency:'USD',subtotalCents:9500}}),
+    hostedAccess: async () => 'protected',
+  }
+  const go = count => cartFor(m,{count,rev:m.rev,action:'biltPrepare'},async()=>{},provider)
+  await assert.rejects(go(0), /family style/)
+  a.menu = true
+  await assert.rejects(go(2), /subtotal/)
+  assert.equal((await go(1)).count,1)
+  for (let i=0; i<10; i++) m.members[id()] = {...b,id:id()}
+  await assert.rejects(go(1), /everyone/)
+})
+
+test('A list of special requests can carry one whole note, never a truncated value', () => {
+  const t = tool('make_reservation','slot_id','special_requests')
+  const spec = t.inputSchema.properties.special_requests = {type:'array',items:{type:'string'}}
+  const args = () => argumentsFor(t,plan,place,null,{row:{slot_id:'table'}},'Peanut, Kiwi')
+  assert.deepEqual(args().special_requests,['Peanut, Kiwi'])
+  spec.items.maxLength = 5
+  assert.equal(args(),undefined)
 })

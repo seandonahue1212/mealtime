@@ -103,3 +103,65 @@ test('former device access restores only owned meals and pending requests', asyn
   assert.ok(view.meals[1].pending)
   assert.ok(!JSON.stringify(view).includes(legacyKey))
 })
+
+test('Encrypted Bilt login and member survive a cold start only for the issuing session', async t => {
+  const bilt = await import('../netlify/server/bilt.mjs')
+  const old = bilt.biltConfig.member
+  bilt.biltConfig.member = true
+  t.after(() => { bilt.biltConfig.member = old })
+  const { account,token } = await signIn(signup)
+  let cookie
+  setSession({setHeader:(_,v)=>{cookie=v}},true,account,token)
+  const auth = session(cookie)
+  let now = Date.now()
+  t.mock.method(Date,'now',()=>now)
+  t.mock.method(globalThis,'fetch',async (url,req) => {
+    if (String(url).endsWith('/token')) return Response.json({access_token:'fictional-secret', expires_in:600})
+    const {method} = JSON.parse(req.body)
+    return Response.json({result:method==='tools/list' ? {tools:[{name:'get_offers'}]} : {protocolVersion:'2025-06-18'}})
+  })
+  const state = new URL(bilt.authorize(auth.token,'','offers').url).searchParams.get('state')
+  const restart = async () => {
+    bilt.sealBilt(auth,account)
+    bilt.disconnectBilt(auth.token)
+    await bilt.restoreBilt(session(cookie),JSON.parse(JSON.stringify(account)))
+  }
+  await restart()
+  assert.equal(await bilt.finishLogin(auth.token,new URLSearchParams({code:'fake',state})), '/#bilt-connected/')
+  await restart()
+  assert.equal(bilt.memberState(auth.token).personalized,true)
+  assert.doesNotMatch(JSON.stringify(account), /fictional-secret|verifier|access_token/)
+  const other = session(cookie.replace(token,id()))
+  account.sessions.push({...account.sessions[0],token:other.token})
+  await bilt.restoreBilt(other,account)
+  assert.equal(bilt.memberState(other.token).connected,false)
+  now += 601000
+  await bilt.restoreBilt(auth,account)
+  assert.equal(bilt.memberState(auth.token).connected,false)
+  bilt.sealBilt(auth,account)
+  assert.equal(account.sessions[0].bilt,undefined)
+})
+
+test('Whop pairing preserves the account, consumes one code and never transfers Bilt', async t => {
+  const {whopSignIn,deviceCode,redeemDevice} = await import('../netlify/server/accounts.mjs')
+  const {account,token} = whopSignIn({username:'whop~' + 'a'.repeat(24),name:'Guest'})
+  let cookie
+  setSession({setHeader:(_,v)=>{cookie=v}},true,account,token)
+  const auth = session(cookie)
+  account.sessions[0].bilt = 'fake'
+  const code = deviceCode(account,auth)
+  assert.equal(accountStore({action:'redeemDevice',device:code}),auth.store)
+  assert.ok(!JSON.stringify(account).includes(code))
+  assert.throws(()=>redeemDevice(account,code+'0'))
+  const next = redeemDevice(account,code)
+  assert.equal(next.account.key,account.key)
+  assert.notEqual(next.token,token)
+  assert.equal(account.sessions.at(-1).bilt,undefined)
+  assert.throws(()=>redeemDevice(account,code))
+  const expired = deviceCode(account,auth)
+  account.pairing.until = Date.now()-1
+  assert.throws(()=>redeemDevice(account,expired))
+  const revoked = deviceCode(account,auth)
+  account.sessions.shift()
+  assert.throws(()=>redeemDevice(account,revoked))
+})

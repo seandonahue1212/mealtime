@@ -24,9 +24,18 @@ function profile(x) {
 // A cookie locates an account and proves possession of one independently revocable session.
 export function session(cookie = '') {
   const match = cookie.match(/(?:^|; *)mealSession=([a-f0-9]{64})\.([a-f0-9]{40})(?:;|$)/)
-  return match && { store: 'account-' + match[1], token: hash(match[2]) }
+  if (!match) return null
+  const auth = { store: 'account-' + match[1], token: hash(match[2]) }
+  // Only the HttpOnly cookie contains the original high-entropy session secret.
+  Object.defineProperty(auth, 'vaultKey', {value: Buffer.from(hash('bilt:v1:' + match[2]), 'hex')})
+  return auth
 }
 export function accountStore(x, auth) {
+  if (x.action === 'redeemDevice') {
+    check(typeof x.device === 'string' && /^whop~[a-f0-9]{24}\.[a-f0-9]{40}$/.test(x.device),
+      'Enter the complete device code from your Whop profile.')
+    return 'account-' + hash(x.device.split('.')[0])
+  }
   if (x.action !== 'signup' && x.action !== 'signin') return auth?.store
   check(
     typeof x.username === 'string' && /^[a-zA-Z0-9_.-]{3,32}$/.test(x.username),
@@ -72,6 +81,21 @@ export async function signIn(x, previous) {
       'Check your username and password.',
     )
   }
+  return issue(account)
+}
+// Pair a second device without transferring Whop credentials, Bilt access or
+// an existing session cookie. A conditional account save consumes the code.
+export function deviceCode(account,auth) {
+  check(account.username.startsWith('whop~') && authenticated(account,auth), 'Sign in with Whop first.')
+  const code = account.username + '.' + id()
+  account.pairing = {digest:hash(code), until:Date.now()+120000, issuer:auth.token}
+  return code
+}
+export function redeemDevice(account, code) {
+  const p = account?.pairing
+  check(p && code.startsWith(account.username + '.') && account.username.startsWith('whop~') && p.until > Date.now() &&
+    authenticated(account,{token:p.issuer}) && p.digest === hash(code), 'Code invalid or expired. Request another device code.')
+  delete account.pairing
   return issue(account)
 }
 export function whopSignIn(identity, previous) {
@@ -134,6 +158,8 @@ export async function dashboard(account, read) {
           approvals: v.host && !v.booked ? v.requests.length : 0,
           reopened: !!v.reopened,
           declined: v.me?.declined,
+          excluded: !!v.me?.excluded,
+          version: v.version,
           needsReply: !!v.me?.needsReply,
           address: v.booked && v.places.find((p) => p.id === v.booked.pid)?.name,
         }

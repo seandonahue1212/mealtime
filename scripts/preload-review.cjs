@@ -44,6 +44,8 @@ async function review(engine, executablePath) {
     await page.locator('#app .venue-menu li').first().waitFor()
     await tap('explore')
     await tap('new')
+    await page.fill('#plan [name=area]', 'Tribeca')
+    await tap('saveplan')
     await signup(page, 'Preload review')
     await tap('newplace')
     const input = page.locator('#restaurant-query')

@@ -45,6 +45,8 @@ export function purpose(name) {
       return 'search'
   }
 }
+const credentials = new WeakMap()
+export const snapshot = member => credentials.get(member)?.()
 export async function connect(code, code_verifier) {
   const r = await fetch(base + 'token', {
     signal: AbortSignal.timeout(12000),
@@ -61,9 +63,13 @@ export async function connect(code, code_verifier) {
   if (!r.ok) throw Error('Sign in again with Bilt.')
   const { access_token, expires_in } = await r.json()
   if (!access_token) throw Error('Missing member token')
-  let session,
-    seq = 0,
-    lastCalls = []
+  const until = Date.now() + Math.min(900, expires_in || 900) * 1000
+  return resumeMember({ access_token, until })
+}
+export async function resumeMember(saved) {
+  const { access_token, until } = saved
+  if (!access_token || !(until > Date.now())) throw Error('Connect Bilt again.')
+  let { session, seq = 0, version = '2025-06-18', tools, booking, lastCalls = [] } = saved
   async function rpc(method, params = {}, notify = false) {
     const body = { jsonrpc: '2.0', method, params, ...(notify ? {} : { id: ++seq }) }
     const result = await fetch(resource, {
@@ -78,6 +84,7 @@ export async function connect(code, code_verifier) {
         ...(seq > 1 || notify ? { 'MCP-Protocol-Version': version } : {}),
       },
     })
+    if ([401, 403, 404].includes(result.status)) throw Error('Connect Bilt again.')
     if (!result.ok)
       throw Error('Member MCP returned ' + result.status + '. Reconnect or continue without Bilt.')
     session = result.headers.get('mcp-session-id') || session
@@ -113,28 +120,28 @@ export async function connect(code, code_verifier) {
     }
     return parse(await result.json())
   }
-  let version = '2025-06-18'
-  const init = await rpc('initialize', {
-    protocolVersion: version,
-    capabilities: {},
-    clientInfo: { name: 'Mealtime', version: '1.0' },
-  })
-  version = init.protocolVersion
-  await rpc('notifications/initialized', {}, true)
-  let tools = [],
-    cursor
-  do {
-    const page = await rpc('tools/list', cursor ? { cursor } : {})
-    tools.push(...page.tools)
-    cursor = page.nextCursor
-  } while (cursor && tools.length < 500)
-  const booking = tools.find(
-    (t) => t.name === 'make_reservation' && t.annotations?.readOnlyHint !== true,
-  )
-  tools = tools
-    .filter((t) => purpose(t.name) && t.annotations?.readOnlyHint !== false)
-    .map(({ name, inputSchema }) => ({ name, inputSchema, purpose: purpose(name) }))
-  const until = Date.now() + Math.min(900, expires_in || 900) * 1000
+  if (!tools) {
+    const init = await rpc('initialize', {
+      protocolVersion: version,
+      capabilities: {},
+      clientInfo: { name: 'Mealtime', version: '1.0' },
+    })
+    version = init.protocolVersion
+    await rpc('notifications/initialized', {}, true)
+    let cursor
+    tools = []
+    do {
+      const page = await rpc('tools/list', cursor ? { cursor } : {})
+      tools.push(...page.tools)
+      cursor = page.nextCursor
+    } while (cursor && tools.length < 500)
+    booking = tools.find(
+      (t) => t.name === 'make_reservation' && t.annotations?.readOnlyHint !== true,
+    )
+    tools = tools
+      .filter((t) => purpose(t.name) && t.annotations?.readOnlyHint !== false)
+      .map(({ name, inputSchema }) => ({ name, inputSchema, purpose: purpose(name) }))
+  }
   async function call(name, args) {
     if (Date.now() >= until) throw Error('Connect Bilt again.')
     const now = Date.now()
@@ -155,7 +162,7 @@ export async function connect(code, code_verifier) {
         })
     )
   }
-  return {
+  const member = {
     tools,
     until,
     booking,
@@ -169,4 +176,6 @@ export async function connect(code, code_verifier) {
       return call('make_reservation', args)
     },
   }
+  credentials.set(member, () => ({ access_token, until, session, version, seq, tools, booking, lastCalls }))
+  return member
 }

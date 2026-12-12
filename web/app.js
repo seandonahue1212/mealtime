@@ -1,11 +1,14 @@
-import { futureSeating, futureMessage, nyClock } from './meal-time.js'
+import { neighborhood } from './districts.js'
+import { menuGuide, pricedItems } from './menu-guide.js'
+import { allergens } from './allergens.js'
+import { seatingInstant, futureSeating, futureMessage, nyClock } from './meal-time.js'
 import { agendaWatch } from './agenda.js'
 import { findMenuUrl } from './menu-link.js'
 import { menuSectionTitle } from './menu-title.js'
 import { nycMenu } from './nyc-menus.js'
 import { directory, searchCity, sameVenue } from './nyc.js'
 import { mountCityMap } from './city-map.js'
-import { featuredKey } from './neighborhoods.js'
+import { featuredKey, period } from './neighborhoods.js'
 import {createExplorer,exploreHero,publicPlace,photo,hasPhoto} from './explore.js'
 import { mountArea, areaLabel, distance, nearby, defaultRadius } from './area.js'
 import {recommend,benefitFor,validateProfile,merchant} from './dining.js'
@@ -152,6 +155,22 @@ const field = (i, t, v) =>
   `<div class="between line"><span class=row>${ic(i, 18)}${t}</span><b>${e(v)}</b></div>`
 const linkout = (href, label) =>
   `<a class=link target=_blank rel="noopener noreferrer" href="${e(href)}">${label} ${ic('ArrowUpRight', 16)}</a>`
+function decision(message, label) {
+  return new Promise(resolve => {
+    const dialog = document.createElement('dialog')
+    dialog.className = 'pref-menu'
+    dialog.setAttribute('aria-label',label)
+    dialog.innerHTML = `<form method=dialog class=stack style="flex-direction:column"><p class=copy>${e(message)}</p>
+      <button class=link value=cancel autofocus>Cancel</button>
+      <button class=btn value=yes>${e(label)}</button></form>`
+    dialog.onclose = () => {
+      dialog.remove()
+      resolve(dialog.returnValue === 'yes')
+    }
+    document.body.append(dialog)
+    dialog.showModal()
+  })
+}
 function toast(s) {
   document.getElementById('toast').textContent = s
   clearTimeout(snack)
@@ -179,7 +198,8 @@ const explore=createExplorer({b,ic,e,draw,bar,accountButton,app,go,toast,watchVe
 const onAgenda = () => !!account && !mid && ['explore','home'].includes(screen)
 const watchAgenda = agendaWatch(onAgenda, async () => {
   const before = meals, owner = account
-  const data = await api('session')
+  const data = await api('session').catch(error => { syncStatus(true); throw error })
+  syncStatus(false)
   if (!onAgenda() || owner !== account || meals !== before) return
   if (data.account?.username !== account.username) return location.reload()
   if (JSON.stringify(data.meals) === JSON.stringify(before)) return
@@ -187,14 +207,21 @@ const watchAgenda = agendaWatch(onAgenda, async () => {
   if (screen === 'home' && !$('.meal-item.revealed') && !$('.plate-button.opening')) homePage()
   else updateAlert()
 })
+const planKey = v => 'seen:' + account.username + ':' + v.id
+function unseenPlan(v) {
+  if (!account || v.pending || v.host) return false
+  const last = storage.getItem(planKey(v))
+  return last ? last !== v.version : !!(v.done || v.reopened)
+}
 function updateAlert() {
   const target = $('.agenda-alert')
   if (!target) return
-  const next = meals.filter(v => !v.done && !v.declined && v.date >= today() &&
-    (v.needsReply || v.ask != null || v.approvals > 0)).sort((a,b) => a.date.localeCompare(b.date) || a.time-b.time)[0]
+  const next = meals.filter(v => !v.declined && v.date >= today() &&
+    (v.needsReply || v.ask != null || v.approvals > 0 || unseenPlan(v))).sort((a,b) => a.date.localeCompare(b.date) || a.time-b.time)[0]
   if (!next) { target.replaceChildren(); return }
   const question = next.ask != null
   const label = next.needsReply ? 'New date · Please reply' : question ? 'Can you do ' + fmt(next.ask) + '?' :
+    !next.approvals ? next.done ? 'Reservation confirmed' : next.reopened ? 'Planning again' : 'Plan updated' :
     next.approvals + (next.approvals === 1 ? ' guest needs approval' : ' guests need approval')
   target.innerHTML = b('open:' + next.id, ic(question ? 'LockKeyhole' : 'UsersRound',19) +
     '<span><strong>' + e(label) + '</strong><small>' + e(next.title) + ' · ' + when(next.date) +
@@ -252,13 +279,8 @@ function draw(html, css = '') {
 }
 installFeedback(app, () => loading)
 installMealSwipes(app, () => loading)
-// Safari can ignore viewport limits. Other browsers report trackpad pinches as Ctrl+wheel.
-document.addEventListener('gesturestart', (event) => event.preventDefault(), { passive: false })
-document.addEventListener('wheel', (event) => {
-  if (event.ctrlKey) event.preventDefault()
-}, { passive: false })
-
 function saveMeal(added = false) {
+  if (account && m.me && m.version) storage.setItem(planKey(m),m.version)
   if (!account || (!added && !meals.some(v => v.id === mid))) return
   const list = meals.filter((v) => v.id !== mid)
   if (m.closed) meals = list
@@ -274,6 +296,7 @@ function saveMeal(added = false) {
     date: m.date,
     time: m.booked?.time ?? m.open?.[0]?.time ?? m.time,
     done: !!m.booked,
+    version: m.version,
     guests: m.guests,
     host: m.host,
     address: m.booked && m.places.find((p) => p.id === m.booked.pid)?.name,
@@ -282,6 +305,7 @@ function saveMeal(added = false) {
     approvals: m.host && !m.booked ? m.requests.length : 0,
     reopened: !!m.reopened,
     declined: m.me.declined,
+    excluded: !!m.me.excluded,
     needsReply: !!m.me.needsReply,
   })
   meals = list.slice(-60)
@@ -329,10 +353,13 @@ function disconnect() {
 }
 function connect() {
   disconnect()
-  if (!mid) return
+  if (!mid || document.hidden || !navigator.onLine) return
   const s = new WebSocket(location.origin.replace(/^http/, 'ws') + '/live')
   websocket = s
-  s.onopen = () => s.send(JSON.stringify({ mid, code }))
+  s.onopen = () => {
+    s.send(JSON.stringify({ mid, code }))
+    void refresh()
+  }
   s.onmessage = (event) => {
     if (s !== websocket || !m || JSON.parse(event.data).revision <= m.rev) return
     if (loading) missedUpdate = true
@@ -342,21 +369,33 @@ function connect() {
     retry = setTimeout(connect, 4000)
   }
 }
-let missedUpdate = false
+let missedUpdate = false, readingMeal = false, syncFailed = false
+function syncStatus(failed) {
+  if (syncFailed === failed) return
+  syncFailed = failed
+  toast(failed ? 'Connection lost. Showing the last update. Retrying…' : 'Back online. Plan refreshed.')
+}
 async function refresh() {
   if (!mid || !m || loading || document.hidden) return
+  if (readingMeal) { missedUpdate = true; return }
+  readingMeal = true
   const last = m,
     token = account
   try {
     const v = await api('read')
     if (last !== m || token !== account || !v.rev || v.rev < m.rev) return
-    const expired = v.places?.some(p => find(p.id)?.times?.some(time => !p.times?.includes(time)))
+    syncStatus(false)
+    const expired = v.places?.some(p => {
+      const previous = find(p.id)?.times
+      return previous && (!p.times || previous.some(time => !p.times.includes(time)))
+    })
     if (v.rev === m.rev && !expired) return
-    const chatOnly = !expired && v.bookingRev != null && v.bookingRev === last.bookingRev
-    if (!chatOnly) pages.clear()
+    if (expired && !v.booked) toast('Availability changed. Recheck before booking.')
+    const sameReview = !expired && v.bookingRev != null && v.bookingRev === last.bookingRev
+    if (!sameReview) pages.clear()
     m = v
     saveMeal()
-    if (chatOnly && ['review','reserve','manageBooking'].includes(screen)) return
+    if (sameReview && ['review','reserve','manageBooking'].includes(screen)) return
     if (v.closed) return go('closed')
     if (v.dateVersion !== last.dateVersion && ['rsvp','receipt','checkout','edit'].includes(screen)) {
       toast('The date changed. Review the new date before continuing.')
@@ -370,6 +409,8 @@ async function refresh() {
       history.replaceState(null, '', '#meal/' + mid)
       return go(v.ask ? 'ask' : 'table')
     }
+    if (v.me && v.version !== last.version && !v.booked && !last.pending) toast('The plan changed. Check the latest details.')
+    if (v.me?.declined && !last.me?.declined) return go('table')
     if (last.booked && !v.booked && v.me) return go('table')
     if (v.booked && !last.booked && v.me) return go('table')
     if (v.reserving && v.me) return go('table')
@@ -388,20 +429,37 @@ async function refresh() {
     if (!last.ask && m.ask && screen === 'table') return go('ask')
     if (screen === 'ask' && !m.ask) return go('table')
     if (screen === 'ask' && m.ask?.key !== last.ask?.key) return go('ask')
+    if (screen === 'slots' && v.reservationNote !== last.reservationNote) {
+      toast('The allergy note changed. Review it before reserving.')
+      return go('detail')
+    }
     if (!modalPages.includes(screen) && !document.activeElement?.matches('input,textarea')) {
       let y = scrollY
       render()
       scrollTo(0, y)
     }
-  } catch {}
+  } catch {
+    if (m === last) syncStatus(true)
+  } finally {
+    readingMeal = false
+    if (!loading && missedUpdate) { missedUpdate = false; void refresh() }
+  }
 }
-setInterval(refresh, 14000)
+setInterval(refresh, 5500)
+window.addEventListener('offline', () => { disconnect(); syncStatus(true) })
+window.addEventListener('online', () => {
+  if (!catalog.length) return run(boot)
+  connect()
+  if (mid) void refresh()
+  else { syncStatus(false); watchAgenda() }
+})
+window.addEventListener('pageshow', () => { if (mid) void refresh() })
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
     refresh()
     pageState?.previews?.pump()
-    if (websocket?.readyState > 1) connect()
-  }
+    if (!websocket || websocket.readyState > 1) connect()
+  } else disconnect()
 })
 // Only forward navigation keeps a page. Saves, redirects and live updates
 // replace the affected screens instead of making them reachable by swiping.
@@ -528,8 +586,12 @@ const refreshAt = new Map()
 const pendingMenus = new Map()
 const previewMisses = new Set()
 const menuPanel = '<div class="venue-menu" role="region" aria-label="Menu"></div>'
-function menuSections(sections, opened = []) {
-  return sections.map(({ title, items }, index) =>
+function menuSections(menu, opened = []) {
+  if (!menu?.sections?.length) return ''
+  const guide = menuGuide(menu, m?.me || account)
+  const origin = menu.shared ? 'Brand menu · Branch details can vary' :
+    menu.updatedAt ? 'Menu retrieved ' + new Date(menu.updatedAt).toLocaleDateString() : 'Saved menu · Update date unknown'
+  return '<p class=sm>' + e(origin) + '</p>' + (guide ? '<p class=soft>' + e(guide) + '</p>' : '') + menu.sections.map(({ title, items }, index) =>
     `<details class=menu-section ${(opened[index] ?? index === 0) ? 'open' : ''}>
       <summary>${e(menuSectionTitle(title))}${ic('ChevronDown', 16)}</summary>
       <ul>${items.map(item => `<li><div><strong>${e(item.name)}</strong>
@@ -538,7 +600,7 @@ function menuSections(sections, opened = []) {
     </details>`).join('')
 }
 function menuContent(p, menu, opened) {
-  return menuSections(menu?.sections || [], opened) +
+  return menuSections(menu, opened) +
     '<div class=menu-access>' + linkout(findMenuUrl(p, menu), 'View menu') +
     '<span class=sm role=status></span></div>'
 }
@@ -649,7 +711,7 @@ async function fillMenu(p) {
     status.textContent = menu?.sections?.length ? '' : emptyMessage
     if (menu?.source) panel.querySelector('a').href = findMenuUrl(p, menu)
     // Keep the link focused when dishes arrive above it.
-    if (menu?.sections?.length) panel.insertAdjacentHTML('afterbegin', menuSections(menu.sections))
+    if (menu?.sections?.length) panel.insertAdjacentHTML('afterbegin', menuSections(menu))
     return
   }
   if (!menu?.sections?.length || (menu.updatedAt || 0) <= (previous.updatedAt || 0)) return
@@ -712,7 +774,7 @@ function showPick(){
   draw(`${bar(previewBack,'<strong>Restaurant</strong>',null)}<div class=pad>
   ${p.id?.startsWith('nyc-') && !hasPhoto(p) ? '' : exploreHero(p)}<h1>${e(p.name)}</h1>
   <p class=copy>${e(p.kind)} · ${e(p.address)}</p>
-  ${previewBack !== 'cityMap' && ['add','explore'].includes(previewBack) && Number.isFinite(p.lat) && (p.photo || p.id) ? b('branchMap',ic('Map',17) + 'Show on map','link') : ''}
+  ${previewBack !== 'cityMap' && ['add','explore','browse'].includes(previewBack) && Number.isFinite(p.lat) && (p.photo || p.id) ? b('branchMap',ic('Map',17) + 'Show on map','link') : ''}
   ${benefit(p,day>=today()?day:today())}
   ${termsPanel}${menuPanel}
   ${linkout('https://maps.apple.com/?q='+encodeURIComponent(p.coordinates||p.name+' '+p.address),'Directions')}
@@ -792,7 +854,7 @@ function homePage() {
       .map((x) => {
         const [h, ampm] = fmt(x.time).split(' ')
         const status = x.needsReply ? 'New date · Reply again' : x.pending ? 'Awaiting approval' : x.declined
-          ? 'Declined'
+          ? x.excluded ? 'Not included' : 'Declined'
           : x.done
             ? 'Confirmed'
             : x.ask != null
@@ -810,8 +872,8 @@ function homePage() {
         )
         return `<div class=meal-item><div class=meal-track>${row}
           <button type=button class=meal-actions aria-expanded=false aria-label="Actions for ${e(x.title)}">${ic('Ellipsis', 20)}</button>
-          ${b('removeMeal:' + x.id, ic('Trash2', 21) + '<span class=btn-label>Delete</span><small>from my list</small>',
-            'delete-meal', `disabled aria-label="Delete ${e(x.title)} from my list"`)}
+          ${b('removeMeal:' + x.id, ic('Trash2', 21) + '<span class=btn-label>Hide</span><small>from my list</small>',
+            'delete-meal', `disabled aria-label="Hide ${e(x.title)} from my list"`)}
         </div></div>`
       })
       .join('')
@@ -838,7 +900,7 @@ function homePage() {
         ${accountButton()}
       </div>
     </div>
-    <div class="between agenda-heading"><h1>Bon appetite</h1></div>
+    <div class="between agenda-heading"><h1>My meals</h1></div>
     <div class="agenda-alert" aria-live="polite"></div>
     <div class="between calendar-head">
     <label class=month>${when(day, { month: 'long', year: 'numeric' })}${ic('ChevronDown', 17)}<input name="jump" aria-label="Jump to date" type="date" value="${day}"></label>
@@ -897,8 +959,8 @@ function createPage(edit = false) {
   }
   </div>
   ${!edit && d.places.length===1?`<div id=chosen-benefit>${benefit(d.places[0],d.date)}</div>`:''}
-  ${edit ? '' : `<h2>Guests can</h2>${toggle('invite', 'Invite more friends', d.invite)}${toggle('suggest', 'Suggest restaurants', d.suggest)}`}
-  </form>${foot(b('saveplan', edit ? 'Update plan' : 'Create invitation'))}`)
+  ${edit ? '' : `${account ? preference('diet','Dietary needs',d.diet ?? account.diet,'Optional') + sharing(d.diet == null ? account : d) : '<p class=sm>Sign in to review dietary needs before sending invitations.</p>'}<h2>Guests can</h2>${toggle('invite', 'Invite more friends', d.invite)}${toggle('suggest', 'Suggest restaurants', d.suggest)}`}
+  </form>${foot(b('saveplan', edit ? 'Update plan' : account ? 'Create invitation' : 'Sign in to continue'))}`)
 }
 const mapCanvas =
   '<div class=area-canvas><div class=area-map role=region aria-label="Meal area"></div><div class=map-note role=status></div></div>'
@@ -958,13 +1020,25 @@ function cityMapPage() {
   reset.onclick = () => update(visible)
   activeMap = mountCityMap(app, catalog, cityView, update)
 }
+const districts = new WeakMap()
+function browsePage() {
+  draw(bar('explore','<b>Find restaurants</b>',null) + `<div class=pad>
+    <input id=restaurant-query type=search aria-label="Restaurant or address" placeholder="Restaurant or address">
+    <div class=stack>${input('kind','Cuisine','','search') + input('district','Neighborhood or borough','','search') +
+      input('limit','Max listed item price ($)','','number','min=1 max=100000')}</div>
+    <p class=sm>Price uses available branch menus only. An item price may not cover a full meal.</p>
+    <div id=restaurant-results aria-live=polite></div></div>`)
+  restaurantSearch({ places: [], zone: explore.center() })
+}
 function restaurantSearch(plan) {
   const input = $('#restaurant-query'), target = $('#restaurant-results')
   const page = pageState
+  const filters = screen === 'browse' ? [...app.querySelectorAll('.stack input')] : []
   let timer, preview, generation = 0
   async function search() {
     const query = input.value, id = generation
-    if (!query.trim()) {
+    const [kind, area, max] = filters.map(el => el.value.trim().toLowerCase())
+    if (!query.trim() && !kind && !area && !max) {
       input.value = ''
       target.replaceChildren()
       return
@@ -973,7 +1047,17 @@ function restaurantSearch(plan) {
     try {
       const places = await directory(catalog)
       if (!input.isConnected || generation !== id) return
-      const matches = searchCity(places, query, plan.zone)
+      const candidates = query.trim() ? searchCity(places, query, plan.zone) : places
+      const matches = !filters.length ? candidates : candidates.filter(p => {
+        if (kind && !p.kind.toLowerCase().includes(kind)) return false
+        if (area && ![p.area,p.address].join(' ').toLowerCase().includes(area)) {
+          if (!districts.has(p)) districts.set(p, neighborhood(p) || '')
+          if (!districts.get(p).toLowerCase().includes(area)) return false
+        }
+        if (!max) return true
+        const menu = menus.get(featuredKey(p) || p.id) || (p.id?.startsWith('nyc-') && nycMenu(p))
+        return pricedItems(menu).some(item => item.amount <= Number(max))
+      })
       const results = matches.filter(p => !plan.places.some(v => sameVenue(v, p)))
       const previews = menuPreviews(target, page)
       cityRows(target, results, false, (batch, first) => {
@@ -981,6 +1065,7 @@ function restaurantSearch(plan) {
         if (first) preview = setTimeout(() => previews.add(batch), 280)
         else previews.add(batch)
       })
+      if (!results.length && filters.length) target.textContent = 'No matching listings. Try fewer filters.'
       if (!results.length && matches.length) target.textContent = 'Already on the shortlist.'
     } catch {
       if (input.isConnected && generation === id) target.textContent = 'Directory unavailable. Clear your search to add a place manually.'
@@ -991,13 +1076,16 @@ function restaurantSearch(plan) {
     clearTimeout(preview)
     generation++
     page.previews?.clear()
-    restaurantQuery = input.value
+    if (!filters.length) restaurantQuery = input.value
     target.replaceChildren()
     timer = setTimeout(() => { if (input.isConnected) search() }, 130)
   }
   input.addEventListener('focus', () => { void directory(catalog).catch(() => {}) }, {once:true})
-  input.value = restaurantQuery
-  if (restaurantQuery) search()
+  for (const filter of filters) filter.oninput = input.oninput
+  if (!filters.length) {
+    input.value = restaurantQuery
+    if (restaurantQuery) search()
+  }
 }
 function addPage() {
   const plan = returnTo === 'create' ? draft : m
@@ -1027,6 +1115,26 @@ function preference(name, title, value, empty) {
     'pref-trigger' + (value ? '' : ' empty'), 'aria-haspopup="dialog" aria-expanded="false"')
   return `<label>${title}<input type=hidden name="${name}" value="${e(value)}">${trigger}</label>`
 }
+function sharing(u) {
+  const names = allergens(u.diet)
+  return '<div data-sharing>' + (names.length ?
+    '<label>Reservation allergies · ' + e(names.join(', ')) +
+    '<select required name=sharing><option value="">Choose how to notify the restaurant</option>' +
+    '<option value="share"' + (u.shareAllergies === true ? ' selected' : '') + '>Share with host and booking provider</option>' +
+    '<option value="private"' + (u.shareAllergies === false ? ' selected' : '') + '>Keep private · I’ll tell the restaurant</option></select></label>' +
+    '<p class=sm>Shared allergies go into the group note for the restaurant without names. Confirm directly with staff.</p>' : '') + '</div>'
+}
+function notePanel(mode) {
+  const note = m.reservationNote
+  if (!note) return ''
+  const manual = mode === 'manual'
+  return `<h2>Reservation allergies</h2><p class=copy>${e(note)}</p>
+    <p class=sm>${manual || mode === 'copy' ? 'For external bookings, paste this in Special requests or tell the restaurant directly.' :
+      mode === 'api' ? 'Bilt will receive this note with the reservation.' : 'Confirm that the restaurant received the full note.'}
+      Only shared allergies are included. Verify with staff.</p>
+    ${b('copyNote','Copy allergy note','link')}
+    ${manual ? toggle('relayed','I added the full note or told the restaurant',false) : ''}`
+}
 function diningFields(u) {
   return input('budget', 'Max per person before tax and tip ($)', u.budget || '', 'number', 'min=1 max=100000 placeholder="No limit"') +
     preference('cuisine', 'Favorite cuisine', u.cuisine, 'Any cuisine') +
@@ -1048,7 +1156,11 @@ function loginPage() {
     ${signup && get('meals', []).length ? '<p class=sm>Meals saved on this device will move to your new account.</p>' : ''}
     <button type=submit data-a=authenticate class="btn pill"><span class=btn-label>${signup ? 'Create account' : 'Sign in'}</span></button>
     ${signup ? b('login', 'Already have an account? Sign in', 'link') : ''}
-    </form>`)
+    </form>
+    ${whopEnabled ? `<details class=pad><summary>Use my Whop account on this device</summary>
+      <p class=sm>On your signed-in browser, open My profile and choose Sign in on another device. Paste the one-time code here to open the same meals.</p>
+      <form id=pair class=stack>${input('device','Device code','','password','autocomplete=off required maxlength=90')}
+      <button class="btn pill" type=submit>Sign in with code</button></form></details>` : ''}`)
 }
 
 function profilePage() {
@@ -1057,6 +1169,7 @@ function profilePage() {
       <div class="between profile-heading">
         ${plate}<h1>${account.username.startsWith('whop~') ? 'My profile' : '@' + e(account.username)}</h1>${b('signout', 'Sign out', 'link')}
       </div>
+      ${account.username.startsWith('whop~') ? b('pairDevice','Sign in on another device','link') : ''}
       <form id=profileForm>
         ${firstName(account.name)}
         <p class=sm>${account.username.startsWith('whop~') ? 'Review your display name after signing in with Whop. ' : ''}Friends see this name on invitations and replies.</p>
@@ -1064,7 +1177,7 @@ function profilePage() {
         ${input('defaultArea', 'Usual area', account.defaultArea, 'text', 'maxlength=60 placeholder="City or area"')}
         <h2>Dining preferences</h2>
         <div class=stack>${diningFields(account)}</div>
-        <p class=sm>Only you see these. Edit them for any meal.</p>
+        <p class=sm>Defaults for future meals. Edit My reply for existing plans. You choose which meals share allergies.</p>
         <button type=submit data-a=profileSave class="btn pill"><span class=btn-label>Save profile</span></button>
       </form>
       ${biltState.member && (connected() || isHostComputer()) ? b('connection', ic('CalendarDays', 18) + (connected() ? 'Bilt connection' : 'Connect Bilt'), 'link mid-link') : ''}
@@ -1085,7 +1198,8 @@ function rsvp() {
  ${toggle('flex', 'Ask me about a small shift', u.flex ?? proposal === 'flex')}
  <div class=soft>${ic('LockKeyhole', 17)}<span>Only you see these limits. We’ll ask before changing a flexible time.</span></div><details><summary>Dining preferences ${ic('ChevronDown', 18)}</summary><div class=stack>
  ${diningFields(u)}
- <p class=sm>Menus can change. Confirm any dietary needs directly with the restaurant.</p></div></details>`
+ ${m.me && account.diet && m.me.diet !== account.diet ? b('useProfileDiet','Use profile needs · ' + e(account.diet),'link') : ''}
+ <p class=sm>Menus can change. Confirm any dietary needs directly with the restaurant.</p></div></details>${sharing(u)}`
      : `<p>Send your reply as ${e(account.name)}?</p>`
  }</form></div>
  ${foot(b('reply', decline ? 'Send decline' : m.me?.needsReply ? 'Confirm new date' : m.me ? 'Save changes' : m.invite ? 'Join meal' : 'Request to join') + (m.me && !m.host && !decline ? b('decline', 'Decline instead', 'link') : ''))}`)
@@ -1095,6 +1209,7 @@ const find = (pid) => m.places.find((v) => v.id === pid)
 const fit = (p) => m.open.find((v) => v.pid === p.id)
 const status = (p) => {
   if (m.awaiting) return 'Waiting for new replies'
+  if (p.checked && !p.times && m.statuses[p.id] === 'unknown') return 'Availability expired or party changed · Recheck'
   if (m.statuses[p.id] === 'review') return 'Check required group pricing'
   if (fit(p)) return (p.source === 'Bilt' ? 'Bilt · ' : '') + fmt(fit(p).time) + ' works for all ' + m.guests.length
   return (
@@ -1153,13 +1268,22 @@ function mealChecks(p) {
   return '<p class=sm>' + price + e(terms || 'Check menu prices with the restaurant.') +
     '</p><p class=sm>' + note + 'Confirm dietary needs directly with the restaurant.</p>'
 }
+function recovery() {
+  if (!m.host || m.awaiting || m.waiting || !m.places.length || m.open.length) return ''
+  const values = Object.values(m.statuses)
+  if (values.every(x => x === 'unknown')) return '<p class=sm>Check current times for this guest count. No seats are held.</p>'
+  const reason = values.includes('review') ? 'A required menu is over budget. Try a place without a group minimum.' :
+    values.includes('conflict') ? 'No shared time yet. Try a different date or check another restaurant.' :
+    'No seats found. Check a different time or area.'
+  return '<p class=sm>' + reason + '</p>' + b('editplan','Change the plan','link')
+}
 function table() {
+  if (m.me.declined || m.closedForMe)
+    return draw(
+      `${bar('home', '', null)}<div class="mid pad"><img src=house.svg width="80%" alt=""><h1>Maybe next time</h1><p class=copy>${m.me.excluded || m.closedForMe ? 'You’re not included in' : 'You declined'} ${e(m.title)}.</p></div>${m.closedForMe ? '' : foot(b('in', 'Change my reply'))}`,
+    )
   if (m.booked) return done()
   if (m.reserving) return pendingReservation()
-  if (m.me.declined)
-    return draw(
-      `${bar('home', '', null)}<div class="mid pad"><img src=house.svg width="80%" alt=""><h1>Maybe next time</h1><p class=copy>You declined ${e(m.title)}.</p></div>${foot(b('in', 'Change my reply'))}`,
-    )
   const count = m.guests.length
   const sorted = [...m.places].sort(
     (a, b) => (fit(a) ? m.open.indexOf(fit(a)) : 50) - (fit(b) ? m.open.indexOf(fit(b)) : 50),
@@ -1177,11 +1301,13 @@ function table() {
  <div class=tools>${tool('in', 'PencilLine', 'My reply')}${tool('chat', 'MessageCircle', 'Chat')}${tool('map', 'Map', 'Map')}${sorted.length ? tool('vote', 'Heart', 'Vote') : ''}${tool('options', 'Ellipsis', 'More')}</div>
  ${m.me.needsReply ? b('in', 'New date · Confirm your availability', 'btn pill') :
    m.awaiting ? '<p class="soft mid">Date changed · Waiting for ' + m.awaiting + (m.awaiting === 1 ? ' reply' : ' replies') + ' before checking tables.</p>' : ''}
+ ${m.host && m.awaiting ? b('proceed', 'Continue with ' + count + ' confirmed', 'link') : ''}
+ ${allergens(m.me.diet).length && !m.me.shareAllergies ? b('in','Allergies private · Review sharing','link') : ''}
  ${m.reopened ? '<p class="soft mid">The host reported a cancellation at ' + e(m.reopened.name) + '. Review your availability for the new plan.</p>' : ''}
  ${m.ask ? b('ask', ic('LockKeyhole', 16) + 'A private time request', 'btn pill') : m.waiting ? '<div class="soft mid">No table fits yet. Checking a small change.</div>' : ''}
  ${m.requests.length ? b('settings', m.requests.length + ' waiting for approval', 'link') : ''}
  ${sorted.length ? `<div class=between><span class=sec>${m.open.length ? 'Times that work' : 'Our shortlist'}</span>${m.host || m.suggest ? b('add', ic('Plus', 17) + 'Add place', 'link') : ''}</div>` : emptyPlaces()}
- ${m.open.length ? '<p class=sm>Times match everyone’s availability. Check menu prices and dietary needs separately.</p>' : ''}
+ ${m.open.length ? '<p class=sm>Times fit everyone who replied. Closest times come first, then votes and cuisine preferences. Verify menu prices and dietary needs separately.</p>' : recovery()}
  ${sorted
    .map(
      (
@@ -1200,10 +1326,10 @@ function ask() {
   const p = find(a.pid),
     d = a.time - a.from
   draw(`${bar('table', `<div class="row sm">${ic('LockKeyhole', 15)}Only you can see this</div>`, 'table', 'X')}<div class=pad ><h1>Can you do<br>${Math.abs(d)} minutes ${d > 0 ? 'later' : 'earlier'}?</h1>
- <p class=copy>That time works for everyone else.</p></div>
+ <p class=copy>We’ll only use this time if everyone agrees.</p></div>
  <div class="red ctr proposed-time">${fmt(a.time).split(' ')[0]}<span style="font-size:20px;letter-spacing:0">${fmt(a.time).split(' ')[1]}</span></div>
  <div style="margin:0 14px;position:relative;height:81px;background:repeating-linear-gradient(90deg,#aaa 0 1px,transparent 1px calc(100% / 36)) 0 0 /100% 14px no-repeat,repeating-linear-gradient(90deg,#aaa 0 1px,transparent 1px calc(100% / 12)) 0 0 /100% 29px no-repeat"><div style="width:3px;height:44px;margin:auto;background:var(--r)"></div><div class="between sm">${[-30, -15, 0, 15, 30].map((n) => (n ? '<span>' + fmt((a.time + n + 1440) % 1440).split(' ')[0] + '</span>' : `<span class=red>${d > 0 ? '+' : ''}${d} min</span>`)).join('')}</div></div>
- <div class=pad><hr>${place(p, 'detail:' + p.id, when(m.date) + ' · ' + m.area)}<hr>${sp}<div class=between>${faces(m.guests.filter((g) => g.id !== m.me.id))}<span class=sm>${m.guests.length === 2 ? 'Also free at ' : m.guests.length - 1 + ' can do '}${fmt(a.time)}</span></div></div>
+ <div class=pad><hr>${place(p, 'detail:' + p.id, when(m.date) + ' · ' + m.area)}<hr>${sp}<p class=sm>Your answer is private and applies to this time on this date.</p></div>
  ${foot(`<div class=stack>${b('yes', 'Yes, ' + fmt(a.time).split(' ')[0] + ' works', 'btn pill')}${b('no', 'Keep ' + fmt(a.from).split(' ')[0], 'btn pill ghost')}</div>`)}`)
 }
 
@@ -1259,7 +1385,7 @@ function detail() {
   const p = find(focused),
     v = fit(p)
   draw(`${bar('table', '<b>Restaurant</b>', null)}<div class=pad>${p.id.startsWith('nyc-') && !hasPhoto(p) ? '' : `<img src=${photo(p)} alt="" class=hero-photo>`}<h1>${e(p.name)}</h1><p class=copy>${e(p.kind)} · ${e(p.address || m.area)}</p>
- ${benefit(p,m.date)}<h2>For ${m.guests.length} diners</h2><div class=soft>${e(status(p))}</div>${mealChecks(p)}
+ ${benefit(p,m.date)}<h2>For ${m.guests.length} diners</h2><div class=soft>${e(status(p))}</div>${mealChecks(p)}${notePanel('copy')}
  ${termsPanel}
  ${p.id === 'gran' ? b('menu', 'Family-style estimate · $95 each', 'link') : ''}
  ${p.checked ? `<p class=sm>${e(p.source)} checked for ${p.count} at ${new Date(p.checked).toLocaleTimeString()}.</p>` : ''}
@@ -1281,7 +1407,7 @@ function dest(p) {
 function slots() {
   const p = find(focused)
   draw(`${bar('detail:' + p.id, '<b>Availability</b>', null)}<div class=pad><h1>${e(p.name)}</h1><p class=copy>${when(m.date)} · ${m.guests.length} guests</p>
- <div class=pop>Check the restaurant for your exact group. Enter only available seating times. We’ll match them against private replies for 15 minutes.${linkout(dest(p), 'Check restaurant')}</div>
+ ${notePanel('copy')}<div class=pop>Check the restaurant for your exact group. Enter only available seating times. We’ll match them against private replies for 15 minutes.${linkout(dest(p), 'Check restaurant')}</div>
  <form id=slots class=stack>${[0, 1, 2, 3].map((i) => input('time', 'Time ' + (i + 1), p.source === 'Host' && p.times?.[i] != null ? hm(p.times[i]) : '', 'time')).join('')}</form></div>
  ${foot(b('times', 'Save available times') + b('none', 'No tables available', 'link'))}`)
 }
@@ -1292,16 +1418,19 @@ function review() {
   const route = p.routes?.[t]
   const live = p.source === 'Bilt' && connected() && route?.method==='api' && biltState.booking
   const redirect = p.source === 'Bilt' && connected() && route?.method==='redirect'
+  const handoff = redirect && bookingPreview?.mid === mid && bookingPreview.pid === p.id &&
+    bookingPreview.time === t && bookingPreview.rev === m.bookingRev && bookingPreview.url
   lastReview = { pid: p.id, count: m.guests.length, time: t, rev: m.bookingRev ?? m.rev }
   draw(`${bar('table', '<b>Review table</b>', null)}
  <div class=pad><img class=hero-photo src=${photo(p)} alt=""><h1>${e(p.name)}</h1><p class=copy>${e(p.address || m.area)}</p>${sp}
  ${benefit(p,m.date)}${field('CalendarDays', 'Date', when(m.date))}${field('Clock', 'Local time', fmt(t))}${field('UsersRound', 'Party size', m.guests.length)}
  ${sp}<div class=soft>${route?.payment ? 'This seating may require a card or deposit. Review the cancellation terms and complete payment only with ' + e(route.platform || 'the restaurant') + '. Return after the booking is confirmed.' : redirect ? 'Bilt found this seating. Finish on ' + e(route.platform) + ' and return after confirmation.' : live ? 'Bilt found this table. Check the latest terms before confirming a real reservation.' : 'Recheck the table and terms, then reserve directly. Mark it booked only after receiving confirmation.'}</div>${sp}
- ${mealChecks(p)}${termsPanel}${menuPanel}
- ${linkout(dest(p), p.book?.startsWith('https://www.opentable.com/') ? 'Book on OpenTable' : p.book ? 'Book at restaurant' : 'Find restaurant booking page')}
+ <p class=sm>Recheck by ${new Date(p.checked + (p.source === 'Bilt' ? 5 : 15) * 60000).toLocaleTimeString()}. No seat is held.</p>
+ ${notePanel('manual')}${mealChecks(p)}${termsPanel}${menuPanel}
+ ${handoff ? linkout(handoff, 'Open ' + e(route.platform)) : linkout(dest(p), p.book?.startsWith('https://www.opentable.com/') ? 'Book on OpenTable' : p.book ? 'Book at restaurant' : 'Find restaurant booking page')}
  ${p.id === 'gran' ? b('receipt', ic('ReceiptText', 17) + 'Review group menu', 'link') : ''}
  ${b('bilt', 'Bilt dining options', 'link')}</div>
- ${foot((live ? b('previewBooking', 'Review reservation with Bilt') : redirect ? b('previewBooking','Continue to ' + e(route.platform)) : '') + b('confirm', 'I have a confirmed booking', live || redirect ? 'link' : 'btn'))}`)
+ ${foot((live ? b('previewBooking', 'Review reservation with Bilt') : handoff ? linkout(handoff, 'Open ' + e(route.platform)) : redirect ? b('previewBooking','Review ' + e(route.platform) + ' link') : '') + b('confirm', 'I have a confirmed booking', live || redirect ? 'link' : 'btn'))}`)
   fillMenu(p)
   fillTerms(p)
 }
@@ -1315,9 +1444,8 @@ function receipt() {
    ['Date', when(m.date)],
    ['Seating', fmt(m.booked?.time ?? pickedTime ?? fit(find('gran'))?.time ?? m.time)],
    ['Guests', count + ' people'],
-   [count + ' × Family style', '$' + 95 * count + '.00'],
    ['Full table estimate', '$' + 95 * count + '.00'],
-   ['Interested · ' + m.menuAgree + ' of ' + count, '$' + 95 * m.menuAgree + '.00'],
+   ['Test subtotal · ' + m.menuAgree + ' of ' + count, '$' + 95 * m.menuAgree + '.00'],
  ]
    .map(
      ([t, v]) =>
@@ -1327,7 +1455,7 @@ function receipt() {
  <div class=sm>Before tax and tip · $95 per guest</div>${sp}
  <div class=between>${faces()}<b class=red style="transform:rotate(-8deg);border:4px double;padding:5px;font:800 17px var(--t)">${count} GOING</b></div>
  <div style="width:200px;margin:24px auto 6px;height:35px;background:repeating-linear-gradient(90deg,#222 0 2px,white 2px 4px,black 4px 5px,white 5px 7px,black 7px 11px,white 11px 14px,black 14px 15px,white 15px 17px)"></div></div></div>
- <div class="pad mid"><p class=sm>${m.menuAgree} of ${count} interested. The estimate covers everyone at the table. No order or payment.</p>${b('agree', m.me.menu ? 'Withdraw menu choice' : 'I’m in for family style', 'link')}</div>
+ <div class="pad mid"><p class=sm>${m.menuAgree} of ${count} opted in. Only opted-in diners count toward checkout. Parties of 12 or more need everyone. No order or payment.</p>${b('agree', m.me.menu ? 'Withdraw menu choice' : 'I’m in for family style', 'link')}</div>
  ${foot(m.host && !m.awaiting ? b('checkout', 'Test Bilt Checkout') : b('table', 'Back to table'))}`,
     'background:#f6f5f3',
   )
@@ -1348,7 +1476,7 @@ function manageBooking() {
 }
 function done() {
   const p = find(m.booked.pid)
-  draw(`${bar('home', '', 'options', 'Ellipsis')}<div class="mid pad">${sp}<div class="ctr red">${ic('CircleCheck', 18)}${m.booked.source === 'Bilt' ? 'Reserved through Bilt' : 'Confirmed by host'}</div><h1>${e(p.name)}</h1>${tableArt()}
+  draw(`${bar('home', '', 'options', 'Ellipsis')}<div class="mid pad">${sp}<div class="ctr red">${ic('CircleCheck', 18)}${m.booked.source === 'Bilt' ? 'Reserved through Bilt' : 'Confirmed by host'}</div><h1>${e(p.name)}</h1>${tableArt()}${notePanel('done')}
  <div style="font-size:17px;line-height:1.7">${when(m.date)} · ${fmt(m.booked.time)}<br>${e(p.address || m.area)}</div>
  ${benefit(p,m.date)}${menuPanel}
  ${linkout('https://maps.apple.com/?q=' + encodeURIComponent(p.name + ' ' + (p.address || m.area)), 'Directions')}
@@ -1415,7 +1543,13 @@ function sharedMap(invited = false) {
 }
 function vote() {
   const p = m.places[viewVote]
-  if (!p) return go('table')
+  if (!p) {
+    const liked = m.places.filter(v => m.votes[v.id] === 1)
+    return draw(`${bar('table','<b>Your votes</b>',null)}<div class=pad><h1>Votes saved privately</h1>
+      <p class=copy>${liked.length} liked · ${m.places.filter(v => m.votes[v.id] === -1).length} passed</p>
+      ${liked.map(v => place(v, 'detail:' + v.id, status(v))).join('')}
+      ${b('undo','Undo last vote','link') + b('restartVotes','Review all votes','link')}</div>${foot(b('table','Back to table'))}`)
+  }
   const author = m.guests.find((g) => g.name === (p.by || m.organizer))
   draw(`${bar('table', '<b>Pick a place</b>', null)}<div class=pad>
  <div class="between line">${when(m.date)} · ${fmt(fit(p)?.time ?? currentTime())}<span class=sm>${viewVote + 1} of ${m.places.length}</span></div>
@@ -1470,6 +1604,8 @@ function render() {
       return explore.show(catalog,localDining(),today(), account?.cuisine, account?.defaultArea)
     case 'cityMap':
       return cityMapPage()
+    case 'browse':
+      return browsePage()
     case 'around':
       return explore.locationPage()
     case 'home':
@@ -1585,6 +1721,7 @@ function keep() {
   Object.assign(draft, {
     ...v,
     time: v.time ? mins(v.time) : 1170,
+    shareAllergies: v.sharing ? v.sharing === 'share' : undefined,
     invite: !!v.invite,
     suggest: !!v.suggest,
   })
@@ -1597,7 +1734,7 @@ async function shareText(text, url) {
   toast('Copied')
 }
 function calendar() {
-  const dt = new Date(m.date + 'T' + hm(m.booked.time) + ':00Z'),
+  const dt = new Date(seatingInstant(m.date, m.booked.time)),
     str = (d) => d.toISOString().replace(/[-:]/g, '').slice(0, 15)
   const p = find(m.booked.pid),
     safe = (s) => s.replace(/[\\;,]/g, '\\$&')
@@ -1608,8 +1745,8 @@ function calendar() {
     'BEGIN:VEVENT',
     'UID:' + m.id + '@mealtime',
     'DTSTAMP:' + str(new Date()) + 'Z',
-    'DTSTART:' + str(dt),
-    'DTEND:' + str(new Date(+dt + 5400000)),
+    'DTSTART:' + str(dt) + 'Z',
+    'DTEND:' + str(new Date(+dt + 5400000)) + 'Z',
     'SUMMARY:' + safe(m.title + ' at ' + p.name),
     'LOCATION:' + safe(p.address || m.area),
     'END:VEVENT',
@@ -1639,7 +1776,12 @@ function loadAccount(data) {
   if (account) storage.removeItem('dining:' + account.username)
   meals = data.meals || []
 }
-async function authenticate() {
+async function authenticate(device) {
+  if (device) {
+    const details = form('#pair')
+    loadAccount(await api('redeemDevice', {device:details.device.trim()}))
+    return signedIn(false)
+  }
   const { display, username, password } = form('#credentials')
   const signup = screen === 'signup'
   const details = { username: username.trim(), password }
@@ -1647,6 +1789,9 @@ async function authenticate() {
     name: display, legacyKey: get('identity'), meals: get('meals', []).map(v => v.id),
   })
   loadAccount(await api(signup ? 'signup' : 'signin', details))
+  return signedIn(signup)
+}
+async function signedIn(signup) {
   pages.clear()
   if (signup) {
     for (const k of ['identity', 'name', 'meals', 'dining']) storage.removeItem(k)
@@ -1656,29 +1801,32 @@ async function authenticate() {
     await openMeal(mid, code)
     if (!m.invited) return
   }
-  return action(afterLogin)
+  return action(afterLogin || 'home')
 }
 
 async function action(cmd) {
   const [a, i] = cmd.split(':')
   if(screen==='explore'||screen==='home') pageBack=screen
+  if (screen === 'create' && a === pageBack) sessionStorage.removeItem('pendingPlan')
   if (screen === 'preview') return pages.backTo('share') || go('share')
   if ((!i || (a === 'detail' && i === focused)) && pages.backTo(a)) return
   if ((a === 'signup' && screen === 'login') || (a === 'login' && screen === 'signup'))
     return showPage(a)
   if (!account && a === 'profile') return requireAccount('profile', pageBack, 'login')
-  if (!account && ['new', 'planPick', 'in', 'flex', 'decline', 'connection'].includes(a))
+  if (!account && ['in', 'flex', 'decline', 'connection'].includes(a))
     return requireAccount(cmd)
   if (a === 'login' && screen !== 'signup') return requireAccount('home', 'home', 'login')
   switch (a) {
     case 'explore':
       return screen === 'home' ? push('explore') : go('explore')
+    case 'browse':
+      return push('browse')
     case 'neighborhood':
       return explore.select(Number(i))
     case 'locate':
       return explore.locate()
     case 'branchMap':
-      cityBack = previewBack
+      cityBack = 'pick'
       cityView = {lat:previewPlace.lat, lon:previewPlace.lon, zoom:18, focus:previewPlace}
       return push('cityMap')
     case 'cityMap': {
@@ -1715,6 +1863,8 @@ async function action(cmd) {
       if (!item || item.querySelector('.delete-meal').dataset.a !== cmd) return
       const keyboard = item.querySelector(':focus-visible')
       const meal = meals.find(v => v.id === i)
+      if (!await decision('Hide this meal from My meals? This keeps your RSVP and any reservation. ' +
+        (meal.done ? 'Manage bookings through the restaurant or provider.' : meal.host ? 'Keep the invite link to reopen it.' : 'To leave, open My reply and decline.'), 'Hide meal')) return
       await api('removeMeal', { mid: i })
       feedback('success')
       await collapseMeal(item, meals.length === 1)
@@ -1735,6 +1885,25 @@ async function action(cmd) {
     case 'whop':
       sessionStorage.whopReturn = JSON.stringify({ mid, code, afterLogin, day, pick: afterLogin === 'planPick' ? previewPlace : null })
       return location.assign('/auth/whop')
+    case 'pairDevice': {
+      if (!await decision('This code grants access to all your Mealtime meals and private replies. Use only on your own device. Never send it to anyone.', 'Show one-time code')) return
+      const {code} = await api('deviceCode')
+      const dialog = document.createElement('dialog')
+      dialog.className = 'pref-menu'
+      dialog.setAttribute('aria-label','One-time device code')
+      dialog.innerHTML = '<p>Paste on your own device within two minutes. Keep this code private.</p>' +
+        '<input aria-label="Device code" readonly autocomplete=off><button class=btn>Close</button>'
+      dialog.querySelector('input').value = code
+      dialog.querySelector('button').onclick = () => dialog.close()
+      const timer = setTimeout(() => dialog.close(),120000)
+      dialog.onclose = () => { clearTimeout(timer); dialog.remove() }
+      document.body.append(dialog)
+      dialog.showModal()
+      dialog.querySelector('input').select()
+      return
+    }
+    case 'redeemDevice':
+      return authenticate(true)
     case 'authenticate':
       return authenticate()
     case 'profile':
@@ -1750,6 +1919,8 @@ async function action(cmd) {
     }
     case 'signout':
       await api('signout')
+      sessionStorage.removeItem('pendingPlan')
+      sessionStorage.removeItem('whopReturn')
       resetDining()
       storage.setItem('accountChange', String(Date.now()))
       location.reload()
@@ -1758,13 +1929,26 @@ async function action(cmd) {
       previewPlace=displayedPicks[Number(i)]
       previewBack=screen
       return push('pick')
+    case 'useProfileDiet': {
+      const input = $('#reply [name=diet]')
+      input.value = account.diet
+      input.dispatchEvent(new Event('change', {bubbles:true}))
+      $('[data-a="preference:diet"] span').textContent = account.diet
+      $('[data-a=useProfileDiet]').remove()
+      return
+    }
     case 'preference':
       return openPreference($('[data-a="preference:' + i + '"]'), ic)
+    case 'resumePlan':
+      if (!draft) return home()
+      pages.clear()
+      return go('create')
     case 'planPick':
     case 'new':
+      sessionStorage.removeItem('pendingPlan')
       draft = {
-        title: 'Saturday supper',
-        area: account.defaultArea || '',
+        title: '',
+        area: account?.defaultArea || '',
         date: day >= today() ? day : today(),
         time: 1170,
         places: [],
@@ -1775,7 +1959,7 @@ async function action(cmd) {
         draft.area = (p.area && p.area!=='Nearby' ? p.area : p.id ? (p.id==='nobu'?'Financial District, NYC':'Tribeca, NYC') : p.address.split(',').slice(1).join(',').trim()||p.address).slice(0,60)
         draft.places=[publicPlace(p)]
       }
-      draft.title = when(draft.date, { weekday: 'long' }) + ' supper'
+      draft.title = autoTitle(draft)
       return push('create')
     case 'pickarea':
       keep()
@@ -1841,6 +2025,11 @@ async function action(cmd) {
         draft = null
         return go('table')
       }
+      if (!account) {
+        const {title,date,time,area,places,zone,invite,suggest} = draft
+        sessionStorage.pendingPlan = JSON.stringify({title,date,time,area,places,zone,invite,suggest})
+        return requireAccount('resumePlan', 'create')
+      }
       day = draft.date
       await change('create', {
         ...draft,
@@ -1848,6 +2037,7 @@ async function action(cmd) {
         end: Math.min(1439, draft.time + 60),
       })
       draft = null
+      sessionStorage.removeItem('pendingPlan')
       selected = null
       pickedTime = null
       connect()
@@ -1883,6 +2073,8 @@ async function action(cmd) {
       )
     case 'calendar':
       return calendar()
+    case 'reload':
+      return boot()
     case 'retry':
       return openMeal(mid, code)
     case 'in':
@@ -1900,6 +2092,7 @@ async function action(cmd) {
         start: o.start ? mins(o.start) : m.time,
         end: o.end ? mins(o.end) : m.time,
         flex: !!o.flex,
+        shareAllergies: o.sharing === 'share',
         declined: decline,
       })
       if (m.me) history.replaceState(null, '', '#meal/' + mid)
@@ -1943,21 +2136,44 @@ async function action(cmd) {
       selected = focused
       pickedTime = +i
       return m.host ? push('review') : go('table')
-    case 'confirm':
+    case 'copyNote':
+      if (!m.host || !m.reservationNote) return
+      if (document.querySelector('[data-screen=review]') && lastReview?.rev !== m.bookingRev)
+        return go('table')
       try {
-        await change('confirm', { ...lastReview, confirmed: true })
+        await navigator.clipboard.writeText(m.reservationNote)
+        return toast('Copied. Paste the full note into the reservation.')
+      } catch {
+        return toast('Select the full allergy note above and copy it manually.')
+      }
+    case 'proceed': {
+      const count = m.guests.length, rev = m.bookingRev
+      if (!await decision('Continue with ' + count + ' confirmed? Exclude ' + m.awaiting + ' unanswered guests from this date. They can rejoin before booking.', 'Continue')) return
+      await change('proceed', { count, rev })
+      return go('table')
+    }
+    case 'confirm': {
+      const relayed = !!$('[name=relayed]')?.checked
+      if (m.reservationNote && !relayed) return toast('Add the note or tell the restaurant, then check the box.')
+      try {
+        await change('confirm', { ...lastReview, confirmed: true, relayed })
       } catch (err) {
         await openMeal(mid, code)
         throw err
       }
       return go('table')
-    case 'vote':
+    }
+    case 'vote': {
+      const first = m.places.findIndex(p => !m.votes[p.id])
+      viewVote = first < 0 ? m.places.length : first
+      return push('vote')
+    }
+    case 'restartVotes':
       viewVote = 0
       return push('vote')
     case 'cast':
       await change('vote', { pid: m.places[viewVote].id, vote: +i })
       viewVote++
-      if (viewVote === m.places.length) toast('Votes saved privately')
       return go('vote')
     case 'undo':
       if (viewVote > 0) {
@@ -2012,6 +2228,7 @@ async function action(cmd) {
       day = tableQuery.date
       await action('planPick')
       draft.time = Number(i)
+      draft.title = autoTitle(draft)
       return render()
     case 'liveTable':
       return checkTables(i)
@@ -2024,8 +2241,8 @@ async function action(cmd) {
       pickedTime = null
       return push('review')
     case 'previewBooking':
-      bookingPreview = await api('biltPreview', lastReview)
-      if (bookingPreview.url) return location.assign(bookingPreview.url)
+      bookingPreview = { ...lastReview, mid, ...await api('biltPreview', lastReview) }
+      if (bookingPreview.url) return review()
       return push('reserve')
     case 'reserveNow':
       if ($('#seat') && !$('#seat').reportValidity()) return
@@ -2087,7 +2304,9 @@ async function run(f, button) {
     if (err.name === 'TimeoutError' || err.name === 'TypeError')
       toast('Connection interrupted. Check the latest plan before trying again.')
     else if (err.name !== 'AbortError') toast(err.message)
-    if (!app.textContent.trim()) home()
+    if (!catalog.length) {
+      draw('<div class=pad><h1>Couldn’t load meals</h1><p class=copy>Check your connection and try again.</p>' + b('reload','Try again') + '</div>')
+    } else if (!app.textContent.trim()) home()
   } finally {
     clearTimeout(busy)
     restore?.()
@@ -2095,8 +2314,12 @@ async function run(f, button) {
     if (missedUpdate) { missedUpdate = false; void refresh() }
   }
 }
+const autoTitle = d => when(d.date, {weekday:'long'}) + ' ' + period(d.time / 60)[1].toLowerCase()
 app.addEventListener('change', (event) => {
   const input = event.target
+  if (input.name === 'diet' && $('[data-sharing]')) {
+    $('[data-sharing]').outerHTML = sharing({diet:input.value})
+  }
   if (input.type === 'checkbox') feedback()
   if (input.name === 'jump' && input.value) {
     day = input.value
@@ -2105,12 +2328,12 @@ app.addEventListener('change', (event) => {
   }
   if (!input.matches('#plan [name=date], #plan [name=time]') || !input.value) return
   if (document.getElementById('toast').textContent === futureMessage) toast('')
-  if (input.name === 'date') {
-    const title = $('#plan [name=title]')
-    if (screen === 'create' && title.value === when(draft.date, { weekday: 'long' }) + ' supper') {
-      title.value = when(input.value, { weekday: 'long' }) + ' supper'
-    }
-    draft.date = input.value
+  const title = $('#plan [name=title]')
+  const automatic = screen === 'create' && title.value === autoTitle(draft)
+  draft[input.name] = input.name === 'date' ? input.value : mins(input.value)
+  if (automatic) {
+    title.value = autoTitle(draft)
+    title.style.setProperty('--length', title.value.length)
   }
   input.parentElement.firstChild.textContent =
     input.name === 'date'
@@ -2143,6 +2366,7 @@ app.addEventListener('submit', (event) => {
   event.preventDefault()
   const a = {
     credentials: 'authenticate',
+    pair: 'redeemDevice',
     profileForm: 'profileSave',
     message: 'message',
     reply: 'reply',
@@ -2156,9 +2380,14 @@ app.addEventListener('submit', (event) => {
 async function boot() {
   pages.clear()
   let [kind, i, c] = location.hash.slice(1).split('/')
+  if (!draft && sessionStorage.pendingPlan) {
+    try { draft = JSON.parse(sessionStorage.pendingPlan) }
+    catch { sessionStorage.removeItem('pendingPlan') }
+  }
   if (!catalog.length) {
     const [opening, data] = await Promise.all([
-      Promise.resolve(window.openingPlaces).then(value => value || fetch('/places?menus=1&v=3').then(r => r.json())),
+      Promise.resolve(window.openingPlaces).catch(() => null).then(value =>
+        value || fetch('/places?menus=1&v=3', {signal:AbortSignal.timeout(15000)}).then(r => r.json())),
       api('session'),
     ])
     // Older servers can still return the inline menu array during a rolling update.
@@ -2227,6 +2456,7 @@ async function boot() {
   if (kind === 'meal' && !account) return requireAccount('open:' + i, 'home', 'login')
   if (kind === 'meal' || kind === 'join') return openMeal(i, c)
   if(kind==='meals'||kind==='demo')return home()
+  if (!kind && draft && sessionStorage.pendingPlan) return go('create')
   disconnect()
   mid=code=''
   m=null
@@ -2316,7 +2546,7 @@ function reservationPage() {
     ${r.platform ? field('Utensils','Provider',r.platform) : ''}
     ${r.seats?.length ? '<label>Seating<select id=seat required><option value="">Choose a seating type</option>' +
       r.seats.map(v=>'<option value="'+e(v)+'">'+e(({indoor:'Indoor',bar:'Bar',highTop:'High top',outdoor:'Outdoor'})[v] || v)+'</option>').join('') + '</select></label>' : ''}
-    ${reservationTerms(p, r.terms)}
+    ${notePanel('api')}${reservationTerms(p, r.terms)}
     ${sp}<div class=soft>This makes a real reservation on your Bilt account. Check the details carefully. Test checkout is separate.</div>
     </div>${foot(b('reserveNow','Confirm real reservation') + b('table','Cancel','link'))}`)
 }
@@ -2333,11 +2563,12 @@ function pendingReservation() {
 
 function checkoutPage() {
   const cart = m.checkout
-  const count = m.guests.length
+  const count = m.menuAgree
+  const eligible = count > 0 && (m.guests.length < 12 || count === m.guests.length)
   const labels = {OPEN:'Bilt verified the cart · Open', PROCESSING:'Waiting for payment confirmation',
     COMPLETED:'Test payment verified', REVERSED:'Test payment reversed', FAILED:'Test payment failed', CANCELLED:'Checkout cancelled',
     EXPIRED:'Session expired', STARTING:'Waiting for a session'}
-  const changed = cart && (cart.date !== m.date || cart.count !== count)
+  const changed = cart && (cart.partyChanged || cart.date !== m.date || cart.count !== count)
   const expired = cart?.status === 'OPEN' && cart.expiresAt && cart.expiresAt < Date.now()
   const open = cart?.status === 'OPEN' && !expired
   const locked = ['COMPLETED','PROCESSING'].includes(cart?.status) || (changed && open)
@@ -2349,11 +2580,11 @@ function checkoutPage() {
   draw(`${bar('receipt','<b>Bilt Checkout</b>',null)}<div class=pad><h1>Test checkout</h1>
     <p class=copy>Gran Morsi · Family style · ${when(m.date)}</p>${sp}
     ${field('UsersRound','Guests',count + ' × $95')}${field('ReceiptText','Subtotal','$' + 95 * count + '.00')}
-    <p class=sm>Full-table estimate · ${m.menuAgree} of ${count} interested. Before tax and tip. Staging only. No real charge, restaurant order or reservation.</p>
+    <p class=sm>${count} of ${m.guests.length} opted in. ${eligible ? '' : 'Return to the menu to opt in. Parties of 12 or more need everyone.'} Before tax and tip. Staging only. No real charge, restaurant order or reservation.</p>
     ${cart ? `<div class=dining-note role=status><strong>${e(expired ? 'Cart needs a refresh' : labels[cart.status] || 'Status unavailable')}</strong>
       <p>${when(cart.date)} · ${cart.count} ${cart.count===1?'guest':'guests'} · $${95 * cart.count} subtotal</p>
       ${cart.verifiedAt ? '<p>Verified at ' + asTime(cart.verifiedAt) + (open && cart.expiresAt ? ' · Expires ' + asTime(cart.expiresAt) : '') + '</p>' : ''}
-      ${changed ? '<p>This cart belongs to an earlier guest count or date. It does not cover the new plan.</p>' : ''}</div>` : ''}
+      ${changed ? '<p>This cart belongs to an earlier group or date. It does not cover the new plan.</p>' : ''}</div>` : ''}
     ${!biltState.staging ? '<p class=copy>Staging checkout is unavailable on this server.</p>' :
       open && !changed ? '<p class=copy>Your cart is verified and unpaid. ' +
         (accessible ? 'The Bilt test page is available.' : cart.access === 'protected' ?
@@ -2361,7 +2592,7 @@ function checkoutPage() {
           'Couldn’t verify access to the Bilt test page. Try again or return to the meal.') + '</p>' :
       !locked ? '<p class=copy>Check the guest count and subtotal with Bilt before opening the test payment form.</p>' : ''}
     ${termsPanel}
-    </div>${foot((biltState.staging && !locked ? action : '') +
+    </div>${foot((biltState.staging && eligible && !locked ? action : '') +
       (cart && biltState.staging ? b('refreshCart','Refresh payment status','link') : '') + b('receipt','Back to menu',open || locked ? 'btn pill' : 'link'))}`)
   fillTerms(find('gran'))
 }
@@ -2370,7 +2601,7 @@ async function checkCart(create, retries = 5) {
   const action = create === 'prepare' ? 'biltPrepare' : create ? 'biltCheckout' : 'biltStatus'
   let result
   try {
-    result = await api(action, {rev:m.bookingRev ?? m.rev,count:m.guests.length})
+    result = await api(action, {rev:m.bookingRev ?? m.rev,count:m.menuAgree})
   } catch (err) {
     const meal = await api('read').catch(() => null)
     if (meal && mid === meal.id && screen === 'checkout') {

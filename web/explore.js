@@ -268,7 +268,7 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
         center,
         district,
         profile,
-        remaining: locating ? [] : feedOrder(exploreCatalog(catalog), center, district, hour, profile, day, cuisine),
+        remaining: feedOrder(exploreCatalog(catalog), center, district, hour, profile, day, cuisine),
         shown: [],
         scroll: 0,
       }
@@ -278,6 +278,7 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     const heading = locating ? 'Choose area' : slot[1] + ' ' + label
     draw(
       '<header class="pad explore-head"><div class="between masthead"><span class=word>mealtime</span><div class=row>' +
+        b('browse', ic('Search', 23), 'ball', 'aria-label="Search restaurants"') +
         b('home', ic('CalendarDays', 23), 'ball', 'aria-label="My meals"') +
         accountButton() +
         '</div></div>' +
@@ -300,7 +301,6 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     if (locating) {
       s.status.dataset.locating = ''
       s.status.textContent = 'Finding your neighborhood…'
-      return
     }
     previews = watchVenues(s.shown, s.list)
 

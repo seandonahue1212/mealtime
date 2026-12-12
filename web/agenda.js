@@ -21,6 +21,7 @@ export function agendaWatch(enabled, update) {
       }
       return
     }
+    if (Date.now() - last > 9000) refresh()
     if (socket) return
     const s = socket = new WebSocket(location.origin.replace(/^http/, 'ws') + '/live')
     s.onopen = () => s.send(JSON.stringify({agenda:true}))
@@ -34,6 +35,6 @@ export function agendaWatch(enabled, update) {
   document.addEventListener('visibilitychange', sync)
   window.addEventListener('pageshow', sync)
   window.addEventListener('online', refresh)
-  setInterval(() => { if (Date.now() - last > 55000) refresh() }, 15000)
+  setInterval(() => { if (Date.now() - last > 9000) refresh() }, 5000)
   return sync
 }

@@ -1,9 +1,10 @@
 import { futureSeating } from '../../web/meal-time.js'
 import { checkPolicy } from './string.mjs'
-import { start, connect } from './member.mjs'
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
+import { start, connect, snapshot, resumeMember } from './member.mjs'
 import { checkout, sessionInfo, verifySession, hostedAccess } from './checkout.mjs'
 import {
-  argumentsFor,
+  argumentsFor, noteRequest,
   findTables,
   bookingResult,
   bookingRoute,
@@ -11,7 +12,7 @@ import {
   providerLink,
   localWindow,
 } from './tables.mjs'
-import { check, id, match, people, bookingRevision, awaitingReplies } from './meal.mjs'
+import { check, id, menuParty, reservationNote, match, people, bookingRevision, awaitingReplies } from './meal.mjs'
 import { recommendations } from '../../scripts/personalize.mjs'
 
 const sessions = new Map(),
@@ -34,6 +35,51 @@ setInterval(() => {
   for (const store of [sessions, logins, previews]) for (const token of store.keys()) get(store, token)
 }, 30000).unref()
 
+// The account store holds only authenticated ciphertext. Session revocation
+// removes the box. The login, member and one-use review expire independently.
+export function sealBilt(auth, account) {
+  const token = auth.token
+  const row = account.sessions.find(s => s.token === token)
+  const member = get(sessions, token)
+  const data = {
+    login: get(logins, token),
+    member: member && { ...snapshot(member), scope: member.scope, connection: member.connection },
+    preview: member && get(previews, token),
+  }
+  if (!data.login && !member) {
+    delete row.bilt
+    return
+  }
+  const iv = randomBytes(12)
+  const cipher = createCipheriv('aes-256-gcm', auth.vaultKey, iv)
+  cipher.setAAD(Buffer.from(auth.store))
+  const body = Buffer.concat([cipher.update(JSON.stringify(data)), cipher.final()])
+  row.bilt = Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64')
+}
+export async function restoreBilt(auth, account) {
+  const token = auth.token
+  const row = account.sessions.find(s => s.token === token && s.until > Date.now())
+  if (!row?.bilt) return disconnectBilt(token)
+  try {
+    const bytes = Buffer.from(row.bilt, 'base64')
+    const cipher = createDecipheriv('aes-256-gcm', auth.vaultKey, bytes.subarray(0, 12))
+    cipher.setAAD(Buffer.from(auth.store))
+    cipher.setAuthTag(bytes.subarray(12, 28))
+    const data = JSON.parse(Buffer.concat([cipher.update(bytes.subarray(28)), cipher.final()]))
+    const prior = get(sessions, token)
+    disconnectBilt(token)
+    if (data.login?.until > Date.now()) logins.set(token, data.login)
+    if (data.member?.until > Date.now()) {
+      const member = prior?.connection === data.member.connection ? prior : await resumeMember(data.member)
+      member.connection = data.member.connection
+      member.scope = data.member.scope
+      sessions.set(token, member)
+      if (data.preview?.until > Date.now()) previews.set(token, data.preview)
+    }
+  } catch {
+    disconnectBilt(token)
+  }
+}
 export function disconnectBilt(token) {
   for (const store of [sessions, logins, previews]) store.delete(token)
 }
@@ -66,6 +112,7 @@ export async function finishLogin(token, params) {
     const member = await connect(params.get('code'), login.verifier)
     previews.delete(token)
     member.scope = login.scope
+    member.connection = id()
     sessions.set(token, member)
     return '/#bilt-connected/' + login.mid
   } catch {
@@ -94,7 +141,8 @@ export async function availability(member, plan, place, revision) {
   let result
   try {
     result = await findTables(member, plan, place, place.biltId)
-  } catch {
+  } catch (error) {
+    if (error.message === 'Connect Bilt again.') throw error
     check(false, 'Bilt could not check this restaurant. Try again or check directly.')
   }
   check(result, 'No exact Bilt listing or supported availability result. Check directly.')
@@ -152,7 +200,9 @@ async function recheck(member, m, x, verify) {
   let found
   try {
     found = await findTables(member, plan, place, place.biltId)
-  } catch {}
+  } catch (error) {
+    if (error.message === 'Connect Bilt again.') throw error
+  }
   const slot = found?.slots.get(x.time)
   check(slot, 'That exact seating is no longer available. Check again.')
   const route = bookingRoute(slot)
@@ -180,7 +230,10 @@ async function recheck(member, m, x, verify) {
       (!seats.length || member.booking?.inputSchema.properties.reservation_attribute),
     'Choose your seating directly with the restaurant.',
   )
-  const args = argumentsFor(member.booking, plan, place, found.match, slot)
+  const note = reservationNote(m)
+  const field = noteRequest(member.booking, note)?.name
+  check(!note || field, 'Bilt cannot send the full allergy note for this table. Copy it and book directly with the restaurant.')
+  const args = argumentsFor(member.booking, plan, place, found.match, slot, note)
   check(args, 'This table needs additional information. Reserve directly.')
   const terms = []
   for (const obj of [found.match.row, ...slotTerms(slot)]) {
@@ -204,6 +257,7 @@ async function recheck(member, m, x, verify) {
   }
   return {
     args,
+    ...(note ? { note, field } : {}),
     seating: JSON.stringify([slot.row.type_id, slot.row.duration, slot.row.table,
       slot.row.experience_id, slot.row.merchant_id]),
     terms,
@@ -265,13 +319,16 @@ export async function reserve(member, token, m, x, persist, verify = checkPolicy
   check(outcome === 'confirmed', 'Bilt declined this reservation. Check available times again.')
 }
 export async function cartFor(m, x, persist, provider = { checkout, sessionInfo, hostedAccess }) {
-  const count = people(m).length
+  const diners = people(m)
+  const count = diners.filter(u => u.menu).length
   check(
     !m.reserving && !awaitingReplies(m) && m.places.some((p) => p.id === 'gran') && (!m.booked || m.booked.pid === 'gran'),
     'Choose Gran Morsi for this test menu.',
   )
   const launch = x.action === 'biltCheckout'
   const create = launch || x.action === 'biltPrepare'
+  if (create) check(count > 0 && (diners.length < 12 || count === diners.length),
+    'Choose family style first. Parties of 12 or more need everyone to opt in.')
   if (create) check(bookingRevision(m) === x.rev && x.count === count, 'The meal changed. Review the subtotal again.')
   let cart = m.staging
   const verify = async () => {
@@ -293,21 +350,22 @@ export async function cartFor(m, x, persist, provider = { checkout, sessionInfo,
     }
     return state === 'available'
   }
-  const sameMeal = () => cart.count === count && cart.date === m.date
+  const sameMeal = () => cart.count === count && cart.date === m.date &&
+    (!cart.party || cart.party === menuParty(m))
   if (cart?.sessionId) {
     const status = await verify()
     if (!create || status === 'COMPLETED' || status === 'PROCESSING')
       return { status, count: cart.count }
     if (status !== 'OPEN') cart = null
     else {
-      check(sameMeal(), 'The open test cart has a different date or headcount. Wait for it to expire.')
+      check(sameMeal(), 'The open test cart has a different date or headcount, or different participants. Wait for it to expire.')
       const available = await access()
       if (!launch || !available) return { status, count }
     }
   }
   if (!create) return { status: cart?.status || 'NONE' }
   if (!cart) {
-    cart = m.staging = { order: 'meal-' + id(), count, date: m.date, status: 'STARTING' }
+    cart = m.staging = { order: 'meal-' + id(), count, party: menuParty(m), date: m.date, status: 'STARTING' }
     await persist()
   }
   // A timed-out first POST may have succeeded. Recover that exact order even if

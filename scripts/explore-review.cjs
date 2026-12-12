@@ -75,7 +75,7 @@ async function run() {
     await at('openLink').waitFor()
     await tap('explore')
     await tap('home')
-    await page.getByText('Bon appetite', { exact: true }).waitFor()
+    await page.getByRole('heading', { name:'My meals', exact:true }).waitFor()
     await shot('calendar')
     await tap('explore')
     await page.getByRole('button', { name: 'Sign in / Sign up' }).click()

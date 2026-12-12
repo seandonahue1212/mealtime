@@ -54,6 +54,8 @@ async function review(engine, executablePath) {
     }
     await page.goto(url)
     await tap('new')
+    await page.fill('#plan [name=area]', 'Tribeca')
+    await tap('saveplan')
     await signup(page,'Menu review')
     await tap('newplace')
     await search('Katzs deli')

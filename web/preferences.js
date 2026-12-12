@@ -112,6 +112,7 @@ export function openPreference(trigger, icon) {
     other = find('.other-pref')
   const save = (value) => {
     input.value = value
+    input.dispatchEvent(new Event("change", { bubbles: true }))
     trigger.querySelector('span').textContent = value || empty
     trigger.classList.toggle('empty', !value)
     dialog.close()

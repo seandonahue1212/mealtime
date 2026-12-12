@@ -97,7 +97,24 @@ export function localWindow(plan, place, now = new Date()) {
   }
   return start < end ? { start, end } : undefined
 }
-export function argumentsFor(tool, plan, place, match, slot) {
+// Never put guest information in discovery, inventory requests or redirect URLs.
+export function noteRequest(tool, note) {
+  if (!note || tool?.name !== 'make_reservation') return
+  const supported = /^(specialrequests?|specialinstructions?|reservationnotes?|guestrequests?|guestnotes?|restaurantnotes?|notetorestaurant|notes?|allergies|allergynotes?|dietaryrestrictions)$/i
+  const plain = schema => schema && !schema.readOnly && schema.const === undefined &&
+    !schema.enum && !schema.pattern && !schema.format && !schema.allOf && !schema.not
+  const fits = schema => plain(schema) && !(note.length > schema.maxLength || note.length < schema.minLength)
+  const accepts = schema => fits(schema) && [schema.type].flat().includes('string')
+  for (const [name, spec] of Object.entries(tool.inputSchema?.properties || {})) {
+    if (!supported.test(name.replaceAll('_', '')) || !fits(spec)) continue
+    for (const schema of spec.anyOf || spec.oneOf || [spec]) {
+      if (accepts(schema)) return { name, value: note }
+      if (plain(schema) && schema.type === 'array' && accepts(schema.items) &&
+          !(schema.maxItems < 1 || schema.minItems > 1)) return { name, value: [note] }
+    }
+  }
+}
+export function argumentsFor(tool, plan, place, match, slot, note = '') {
   const spec = tool?.inputSchema
   if (!spec?.properties) return
   const args = {},
@@ -224,6 +241,8 @@ export function argumentsFor(tool, plan, place, match, slot) {
     if (schema.enum && !schema.enum.includes(value)) return
     args[name] = value
   }
+  const request = slot && noteRequest(tool, note)
+  if (request) args[request.name] = request.value
   if ((spec.required || []).some((k) => args[k] == null)) return
   if (tool.purpose === 'search') return Object.keys(args).length ? args : undefined
   if (slot && bound.has('slot')) return args

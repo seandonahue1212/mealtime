@@ -231,7 +231,7 @@
   display: block;
   cursor: pointer;
   margin: 0;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   background: linear-gradient(to right, var(--r) var(--progress), var(--l) var(--progress)) center /
     100% 6px no-repeat;
 }

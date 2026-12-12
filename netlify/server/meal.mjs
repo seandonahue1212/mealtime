@@ -1,3 +1,4 @@
+import { allergens } from '../../web/allergens.js'
 import { futureSeating, futureMessage } from '../../web/meal-time.js'
 import { sameVenue } from '../../web/nyc.js'
 import { cuisineMatches } from '../../web/dining.js'
@@ -105,6 +106,7 @@ export function venue(x) {
 function reply(x) {
   const start = num(x.start),
     end = num(x.end)
+  check(typeof (x.diet ?? '') === 'string' && (x.diet || '').length <= 500, 'Review dietary needs before saving.')
   check(start <= end, 'Choose an end time after the start.')
   return {
     name: clean(x.name, 22) || 'Guest',
@@ -114,6 +116,7 @@ function reply(x) {
     budget: num(x.budget || 0, 0, 100000),
     cuisine: clean(x.cuisine, 45),
     diet: clean(x.diet, 500),
+    shareAllergies: x.shareAllergies === true,
     declined: !!x.declined,
   }
 }
@@ -168,11 +171,27 @@ export function create(x, key) {
   return m
 }
 export const people = (m) => Object.values(m.members).filter((a) => !a.declined && !a.needsReply)
+export const menuParty = m => hash(people(m).filter(u => u.menu).map(u => u.id).sort().join(','))
 export const awaitingReplies = m => Object.values(m.members).filter(u => u.needsReply).length
-// The stream cursor advances on every save. Only non-chat saves invalidate a review.
+// No diner identity, unshared needs, budgets or free-form profile fields leave the meal.
+export function reservationNote(m) {
+  const counts = new Map()
+  for (const u of people(m)) {
+    if (u.shareAllergies !== true) continue
+    for (const name of allergens(u.diet)) {
+      const key = name.toLowerCase()
+      const entry = counts.get(key) || { name, count: 0 }
+      entry.count++
+      counts.set(key, entry)
+    }
+  }
+  const items = [...counts.values()].map(({ name, count }) => name + (count > 1 ? ' (' + count + ' diners)' : ''))
+  return items.length ? 'Food allergies: ' + items.join(', ') + '. Please discuss with diners before serving.' : ''
+}
+// Votes and chat change the stream cursor without changing a reviewed booking.
 export const bookingRevision = m => m.bookingRev ?? m.rev
 export function advanceRevision(m, action) {
-  if (action === 'message') m.bookingRev = bookingRevision(m)
+  if (action === 'message' || action === 'vote') m.bookingRev = bookingRevision(m)
   else delete m.bookingRev
   m.rev++
 }
@@ -220,18 +239,22 @@ export function match(m) {
       if (!missing.length) {
         open.push({ pid: p.id, time: t, pref })
         statuses[p.id] = 'fit'
-      } else if (missing.length === 1 && missing[0].flex) {
-        const u = missing[0],
-          from = t < u.start ? u.start : u.end
-        if (Math.abs(t - from) <= 30)
-          asks.push({ id: u.id, time: t, pid: p.id, from, delta: Math.abs(t - from), key: k })
+      } else if (missing.every(u => u.flex)) {
+        const requests = missing.map(u => {
+          const from = t < u.start ? u.start : u.end
+          return { id: u.id, time: t, pid: p.id, from, delta: Math.abs(t - from), key: k }
+        })
+        const peak = Math.max(...requests.map(r => r.delta))
+        if (peak <= 30) asks.push({ requests, peak, time: t, pref,
+          total: requests.reduce((sum, r) => sum + r.delta, 0) })
       }
     }
   }
   const rank = (a, b) => Math.abs(a.time - m.time) - Math.abs(b.time - m.time) || b.pref - a.pref
   open.sort(rank)
-  asks.sort((a, b) => a.delta - b.delta)
-  return { open, ask: !open.length ? (asks[0] ?? null) : null, statuses }
+  asks.sort((a, b) => a.total - b.total || a.peak - b.peak || rank(a, b))
+  const requests = open.length ? [] : (asks[0]?.requests || [])
+  return { open, ask: requests[0] ?? null, requests, statuses }
 }
 export const member = (m, key) => m.members[hash(key)]
 export function getView(m, key, code) {
@@ -273,16 +296,20 @@ export function getView(m, key, code) {
       places: m.places.map(({ name, id, img }) => ({ name, id, img })),
     }
   }
-  const { open, ask, statuses } = match(m)
+  const { open, ask, requests, statuses } = match(m)
   return {
     ...meta,
     host,
     me: u,
+    version: [m.plan, m.booked?.at || 0, m.reopened?.at || 0].join('-'),
+    ...(host ? { reservationNote: reservationNote(m) } : {}),
+    booked: u.declined || u.needsReply ? undefined : booked,
+    closedForMe: !!booked && (u.declined || !!u.needsReply),
     awaiting: awaitingReplies(m),
     acceptedTimes: m.accept.filter(a => a.id === u.id && a.plan === m.plan).map(a => a.time),
     reopened: !m.booked && m.reopened,
     reserving: m.reserving,
-    ...(host && m.staging ? { checkout: { access:m.staging.access, status:m.staging.status, count:m.staging.count, date:m.staging.date, verifiedAt:m.staging.verifiedAt, expiresAt:m.staging.expiresAt } } : {}),
+    ...(host && m.staging ? { checkout: { partyChanged: !!m.staging.party && m.staging.party !== menuParty(m), access:m.staging.access, status:m.staging.status, count:m.staging.count, date:m.staging.date, verifiedAt:m.staging.verifiedAt, expiresAt:m.staging.expiresAt } } : {}),
     places: m.places.map(place => {
       // Check freshness before stripping private provider data. Only the host
       // needs the remaining inventory and provider-specific booking options.
@@ -301,8 +328,8 @@ export function getView(m, key, code) {
       ...(host ? { pref: pref === open[0].pref ? 1 : 0 } : {}),
     })),
     statuses,
-    ask: ask?.id === u.id ? ask : null,
-    waiting: !!ask,
+    ask: requests.find(r => r.id === u.id) || null,
+    waiting: !!ask && !u.declined,
     requests: host ? Object.values(m.pending).map(({ name, id }) => ({ name, id })) : [],
     votes: m.votes[u.id] || {},
     menuAgree: people(m).filter((g) => g.menu).length,
@@ -353,6 +380,7 @@ export function mutate(m, key, x) {
       check(['message', 'menu', 'checkout'].includes(a), 'This meal has already been confirmed.')
     if (['settings', 'permit', 'remove', 'slots', 'confirm', 'checkout', 'edit'].includes(a))
       check(host, 'Host only.')
+    if (u.declined || u.needsReply) check(a === 'reply', 'Please confirm attendance first.')
     const p = m.places.find((z) => z.id === x.pid)
     switch (a) {
       case 'link': {
@@ -370,6 +398,16 @@ export function mutate(m, key, x) {
         delete m.pending[entry[0]]
         break
       }
+      case 'proceed':
+        check(host && x.rev === bookingRevision(m) && awaitingReplies(m) > 0 &&
+          x.count === people(m).length, 'Review the current guest list before proceeding.')
+        for (const diner of Object.values(m.members)) {
+          if (!diner.needsReply) continue
+          delete diner.needsReply
+          diner.declined = true
+          diner.excluded = true
+        }
+        break
       case 'settings':
         m.invite = !!x.invite
         m.suggest = !!x.suggest
@@ -416,6 +454,7 @@ export function mutate(m, key, x) {
         }
         if (next.declined) delete u.menu
         Object.assign(u, next)
+        delete u.excluded
         delete u.needsReply
         break
       }
@@ -452,7 +491,7 @@ export function mutate(m, key, x) {
         })
         break
       case 'respond': {
-        const { ask } = match(m)
+        const ask = match(m).requests.find(r => r.id === u.id)
         check(
           ask && ask.key === x.keyReply && ask.id === u.id,
           'That proposal has changed. Review the latest options.',
@@ -485,6 +524,8 @@ export function mutate(m, key, x) {
             match(m).open.some((y) => y.pid === x.pid && y.time === x.time),
           'The group or table changed. Please recheck it.',
         )
+        check(!reservationNote(m) || x.relayed === true,
+          'Add the allergy note to the reservation or contact the restaurant first.')
         check(x.confirmed === true, 'Confirm the booking first.')
         m.booked = { pid: p.id, time: x.time, count: x.count, at: Date.now() }
         return

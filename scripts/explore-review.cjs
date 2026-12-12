@@ -65,6 +65,7 @@ async function run() {
     await page.goto(root)
     await ready()
     await page.locator('.feed-location', { hasText: 'SoHo' }).waitFor()
+    assert.ok(await rows.count() >= 35)
     console.log('First picks', await page.locator('.venue-copy strong').allTextContents())
     await shot('feed')
     assert.equal(await page.locator('[data-screen=explore] .word').count(), 1)
@@ -125,13 +126,17 @@ async function run() {
       labels => labels.map(label => label.textContent.split(' · ')[1]),
     )
     assert.equal((await districts())[0], 'Chinatown')
-    const { localCatalog, areas } = await import('../web/neighborhoods.js')
+    const { areas } = await import('../web/neighborhoods.js')
     const { venues } = await import('../netlify/server/meal.mjs')
     const { distance } = await import('../web/area.js')
-    const { photo } = await import('../web/explore.js')
-    const available = localCatalog(venues).filter(p =>
+    const { photo, exploreCatalog } = await import('../web/explore.js')
+    const available = exploreCatalog(venues).filter(p =>
       photo(p) !== broken && (p.area === 'Chinatown' || distance(areas[3], p) < 3.2))
-    while (await rows.count() < available.length) await scrollNext()
+    const localCount = available.filter(p => p.area === 'Chinatown').length
+    assert.ok(localCount >= 35)
+    assert.equal(await rows.count(), localCount)
+    assert.ok((await districts()).every(label => label === 'Chinatown'))
+    await scrollNext()
     await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
     await noFooter()
     await page.waitForFunction(() =>
@@ -143,7 +148,7 @@ async function run() {
     assert.ok(labels.every(Boolean), JSON.stringify(labels))
     const next = labels.findIndex(area => area !== 'Chinatown')
     assert.equal(next, available.filter(p => p.area === 'Chinatown').length)
-    assert.equal(labels.length, available.length)
+    assert.ok(labels.length > localCount && labels.length <= available.length)
     assert.ok(!labels.slice(next).includes('Chinatown'))
     assert.doesNotMatch(await page.locator('main .feed-list').innerText(), /At 43 Bayard/i)
     assert.equal(await rows.count(), await page.locator('main .venue-row > img[src^="venue-"]').count())

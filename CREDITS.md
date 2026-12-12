@@ -35,3 +35,5 @@ Area maps use [MapLibre GL JS](https://maplibre.org/) under its BSD license, [Op
 
 - [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) provide place and street data via [OpenFreeMap](https://openfreemap.org/).
 - [String Web Access](https://docs.usestring.ai/fetch/response-formats) was used to locate venue photography. [Photo sources](scripts/venue-photos.mjs) lists each restaurant website and the corresponding image URL. Photos belong to their respective photographers and venues. Check reuse rights before commercial distribution.
+
+- Additional [Explore photo sources](scripts/explore-sources.json) pair each NYC permit with its restaurant website and the image used for the optimized preview. Website links were identified in part through [The Infatuation’s New York guides](https://www.theinfatuation.com/new-york). Photo rights remain with their owners.

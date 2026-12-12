@@ -1,3 +1,5 @@
+import listings from './explore-list.js'
+import { nycPlace } from './nyc.js'
 import { neighborhood } from './districts.js'
 import { featuredKey, areas, localCatalog, period, serviceScore } from './neighborhoods.js'
 import { distance, searchForm } from './area.js'
@@ -11,7 +13,16 @@ const geoOK = (p) =>
   Math.abs(p.lon) <= 180
 const known = ['gran', 'white', 'odeon', 'bubby', 'pep', 'nobu', 'tamarind']
 const unavailable = new Set()
-const photoKey = (p) => (known.includes(p.id) ? p.id : featuredKey(p))
+// Keep directory IDs for maps, menus and shortlists. Only these reviewed
+// branches can resolve a venue photo, even when a chain shares a name.
+const branches = new Map(listings.map(([row, area]) => {
+  const place = { ...nycPlace(row), area, photo: 'ny' + row[0] }
+  return [place.id, place]
+}))
+const photoKey = (p) => branches.get(p.id)?.photo || (known.includes(p.id) ? p.id : featuredKey(p))
+export function exploreCatalog(catalog) {
+  return [...localCatalog(catalog), ...branches.values()]
+}
 // Directory pins and generic meal artwork are never restaurant photos.
 export function hasPhoto(p) {
   const key = photoKey(p)
@@ -189,9 +200,9 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
       '<img width=864 height=560 src="' +
       photo(p) +
       '" alt="" decoding=async loading="' +
-      (i < 4 ? 'eager' : 'lazy') +
+      (i < 4 || (s.district && i < 35 && !navigator.connection?.saveData) ? 'eager' : 'lazy') +
       '" fetchpriority="' +
-      (i === 0 ? 'high' : 'auto') +
+      (i === 0 ? 'high' : i < 4 ? 'auto' : 'low') +
       '">'
     return b(
       'venue:' + i,
@@ -209,7 +220,12 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     if (s !== state || !s.list.isConnected) return
     watch.disconnect()
     const start = s.shown.length
-    const items = s.remaining.splice(0, 8).filter(hasPhoto)
+    // Load every local card immediately. Only append other neighborhoods on scroll.
+    let count = 0
+    if (!start && s.district) {
+      while (count < s.remaining.length && s.remaining[count].area === s.district) count++
+    }
+    const items = s.remaining.splice(0, count || 8).filter(hasPhoto)
     s.shown.push(...items)
     if (items.length) {
       const before = s.list.childElementCount
@@ -238,7 +254,7 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
         center,
         district,
         profile,
-        remaining: feedOrder(localCatalog(catalog), center, district, hour, profile, day, cuisine),
+        remaining: locating ? [] : feedOrder(exploreCatalog(catalog), center, district, hour, profile, day, cuisine),
         shown: [],
         scroll: 0,
       }

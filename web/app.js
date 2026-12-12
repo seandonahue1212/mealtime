@@ -701,7 +701,7 @@ function showPick(){
   const adding = previewBack === 'add' || (previewBack === 'cityMap' && cityBack === 'add')
   const action = adding ? b('addBranch',returnTo === 'create' ? 'Add to meal' : 'Add to shortlist') : b('planPick','Plan a meal here')
   draw(`${bar(previewBack,'<strong>Restaurant</strong>',null)}<div class=pad>
-  ${p.id?.startsWith('nyc-') ? '' : exploreHero(p)}<h1>${e(p.name)}</h1>
+  ${p.id?.startsWith('nyc-') && !hasPhoto(p) ? '' : exploreHero(p)}<h1>${e(p.name)}</h1>
   <p class=copy>${e(p.kind)} · ${e(p.address)}</p>
   ${previewBack !== 'cityMap' && ['add','explore'].includes(previewBack) && Number.isFinite(p.lat) && (p.photo || p.id) ? b('branchMap',ic('Map',17) + 'Show on map','link') : ''}
   ${benefit(p,day>=today()?day:today())}
@@ -1232,7 +1232,7 @@ function options() {
 function detail() {
   const p = find(focused),
     v = fit(p)
-  draw(`${bar('table', '<b>Restaurant</b>', null)}<div class=pad>${p.id.startsWith('nyc-') ? '' : `<img src=${photo(p)} alt="" class=hero-photo>`}<h1>${e(p.name)}</h1><p class=copy>${e(p.kind)} · ${e(p.address || m.area)}</p>
+  draw(`${bar('table', '<b>Restaurant</b>', null)}<div class=pad>${p.id.startsWith('nyc-') && !hasPhoto(p) ? '' : `<img src=${photo(p)} alt="" class=hero-photo>`}<h1>${e(p.name)}</h1><p class=copy>${e(p.kind)} · ${e(p.address || m.area)}</p>
  ${benefit(p,m.date)}<h2>For ${m.guests.length} diners</h2><div class=soft>${e(status(p))}</div>
  ${termsPanel}
  ${p.id === 'gran' ? b('menu', 'Family-style estimate · $95 each', 'link') : ''}

@@ -118,3 +118,40 @@ test('Explore never substitutes distant restaurants or generic photos for empty 
   const missing = { ...boston, name: 'No photo', img: 13 }
   assert.deepEqual(feedOrder([...all, missing], boston, undefined, 12, null, day, ''), [])
 })
+
+test('every picker area starts with 35+ distinct local venues before nearby results', async () => {
+  const { exploreCatalog } = await import('../web/explore.js')
+  const { directoryVenue } = await import('../netlify/server/nyc.mjs')
+  const { readFile } = await import('node:fs/promises')
+  const { createHash } = await import('node:crypto')
+  const sharp = (await import('sharp')).default
+  const catalog = exploreCatalog(venues)
+  const photos = new Set()
+  for (const p of catalog) {
+    assert.ok(hasPhoto(p), p.name)
+    if (p.id?.startsWith('nyc-')) {
+      const original = directoryVenue(p.id)
+      assert.equal(original.address, p.address)
+      assert.equal(neighborhood(original), p.area)
+      assert.equal(photo(original), photo(p))
+    }
+    const bytes = await readFile(new URL('../web/' + photo(p), import.meta.url))
+    const hash = createHash('sha256').update(bytes).digest('hex')
+    assert.ok(!photos.has(hash), 'Duplicate photo at ' + p.name)
+    photos.add(hash)
+    const { format, width, height } = await sharp(bytes).metadata()
+    assert.deepEqual([format, width, height], ['webp', 864, 560])
+    assert.ok(bytes.length <= 150 * 1024, p.name)
+  }
+  for (const area of areas) {
+    const local = catalog.filter(p => p.area === area.label)
+    assert.ok(local.length >= 35, area.label)
+    assert.equal(new Set(local.map(p => p.name.toLowerCase())).size, local.length)
+    for (const hour of [8, 12, 18, 23]) {
+      const feed = feedOrder(catalog, area, area.label, hour, null, day, 'Italian')
+      assert.deepEqual(new Set(feed.slice(0, local.length)), new Set(local))
+      assert.ok(feed.length > local.length)
+      assert.ok(feed.slice(local.length).every(p => p.area !== area.label))
+    }
+  }
+})

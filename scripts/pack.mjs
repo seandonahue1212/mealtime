@@ -20,3 +20,5 @@ for (const name of [
 }
 
 await import('./cache-photos.mjs')
+
+await import('./build-explore.mjs')

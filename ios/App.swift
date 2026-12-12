@@ -111,7 +111,8 @@ final class MealController: UIViewController, WKNavigationDelegate, WKScriptMess
             launchLogo.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 22),
             launchLogo.centerYAnchor.constraint(equalTo: guide.topAnchor, constant: 36),
             web.topAnchor.constraint(equalTo: guide.topAnchor),
-            web.bottomAnchor.constraint(equalTo: guide.bottomAnchor),
+            // The page paints to the edge and insets its controls above the home indicator.
+            web.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             web.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
             web.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
             state.centerYAnchor.constraint(equalTo: guide.centerYAnchor),

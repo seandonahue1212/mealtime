@@ -28,6 +28,12 @@ async function review(engine, width, height) {
     const measure = () => dock.evaluate(el => {
       const buttons = [...el.querySelectorAll('button')]
       const [left, right] = buttons.map(b => b.getBoundingClientRect())
+      const edge = el.getBoundingClientRect().bottom
+      const inset = parseFloat(getComputedStyle(el).paddingBottom)
+      const gingham = getComputedStyle(el, '::before')
+      if (edge !== innerHeight || gingham.bottom !== '0px' ||
+          [left, right].some(r => r.bottom !== edge - inset))
+        throw Error('Explore dock must reach the screen edge and inset both buttons once')
       const badge = document.querySelector('#nl-badge-frame')?.getBoundingClientRect()
       const hit = (x, y) => document.elementFromPoint(x, y)
       return {
@@ -44,7 +50,15 @@ async function review(engine, width, height) {
       }
     })
     const before = await measure()
-    assert.ok(before.bottom >= 12 && before.bottom < 60)
+    assert.equal(before.bottom, 12)
+    if (width < 500) {
+      // Simulate a phone with a home indicator and a changing browser toolbar.
+      await page.evaluate(() => document.body.style.setProperty('--action-bottom', '34px'))
+      await page.setViewportSize({ width, height: height + 60 })
+      assert.deepEqual(await measure(), { ...before, bottom: 34 })
+      await page.setViewportSize({ width, height })
+      await page.evaluate(() => document.body.style.removeProperty('--action-bottom'))
+    }
     for (let i = 0; i < 3; i++) {
       const count = await rows.count()
       await page.evaluate(() => scrollTo(0, document.body.scrollHeight - innerHeight - 100))

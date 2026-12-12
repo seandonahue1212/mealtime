@@ -524,7 +524,7 @@ main.sliding {
 }
 /* A transform makes main the containing block for its fixed descendants. */
 main.sliding .explore-dock {
-  bottom: calc(100% - 100dvh - var(--page-y) + var(--action-bottom));
+  bottom: calc(100% - 100dvh - var(--page-y));
 }
 @media (max-width: 840px) {
   main.sliding [data-screen='pick'] .foot {

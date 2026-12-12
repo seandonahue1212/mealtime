@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { create, mutate, getView, match, id, member } from '../netlify/server/meal.mjs'
+import { distance, nearby } from '../web/area.js'
 import { rank, tied } from '../web/rank.js'
 import { purpose, start } from '../scripts/member.mjs'
 const h = id(),
@@ -156,14 +157,15 @@ test('a declined join request closes without exposing meal details', () => {
   assert.equal(getView(m, g).guests, undefined)
   assert.throws(join)
 })
-test('only a host can remove a place and the last place must stay', () => {
+test('only a host can remove a place, including the last one', () => {
   const { m, act, join } = setup({})
   join()
   assert.throws(() => act(g, 'remove', { pid: 'gran' }))
   act(h, 'remove', { pid: 'pep' })
   act(h, 'remove', { pid: 'white' })
-  assert.throws(() => act(h, 'remove', { pid: 'gran' }))
-  assert.equal(m.places.length, 1)
+  act(h, 'remove', { pid: 'gran' })
+  assert.equal(m.places.length, 0)
+  assert.deepEqual(getView(m, g).open, [])
 })
 test('new invitations use gingham and changing guest permissions preserves existing artwork', () => {
   const { m, act } = setup({ style: 'photo' })
@@ -186,4 +188,56 @@ test('no request can seed a meal with guests or sample times', () => {
   assert.ok(v.places.every((p) => p.times === null))
   assert.equal(v.demo, undefined)
   assert.throws(() => getView({ ...m, demo: true }, h))
+})
+
+test('an area is enough to invite and collect replies, while suggestions follow host settings', () => {
+  const { m, act, join } = setup({ places: undefined, suggest: false })
+  join()
+  assert.deepEqual(getView(m, g).places, [])
+  assert.throws(() => act(h, 'confirm', { pid: 'gran', time: m.time }))
+  assert.throws(() => act(g, 'add', { place: { id: 'pep' } }), /closed/)
+  act(h, 'settings', { suggest: true })
+  act(g, 'add', { place: { id: 'pep' } })
+  assert.equal(getView(m, h).places[0].name, 'Pepolino')
+})
+test('a map circle alone is shared, editable only by the host and removable', () => {
+  const zone = { lat: 40.72, lon: -74, radius: 0.4 }
+  const { m, act, join } = setup({ area: '', zone, places: [] })
+  assert.deepEqual(getView(m, g, act(h, 'link').code).zone, zone)
+  join()
+  const edit = {
+    title: m.title,
+    date: m.date,
+    time: m.time,
+    area: 'Downtown',
+    zone: { ...zone, radius: 2 },
+  }
+  assert.throws(() => act(g, 'edit', edit), /Host only/)
+  act(h, 'edit', edit)
+  assert.deepEqual(getView(m, g).zone, edit.zone)
+  act(h, 'edit', { ...edit, zone: null })
+  assert.equal(getView(m, g).zone, null)
+  assert.equal(m.area, 'Downtown')
+  assert.throws(() => setup({ area: '  ', places: [] }), /location/)
+  for (const change of [
+    { lat: 86 },
+    { lon: -185 },
+    { radius: 0 },
+    { radius: 11 },
+    { radius: '4' },
+    { lon: NaN },
+  ]) {
+    assert.throws(() => setup({ zone: { ...zone, ...change } }), /valid map/)
+  }
+})
+
+test('the radius filters and orders known places by straight-line miles', () => {
+  const center = { lat: 40.717, lon: -74.007, radius: 0.5 }
+  const close = { lat: 40.722, lon: -74.007 }
+  const far = { lat: 40.73, lon: -74.007 }
+  const list = [far, {}, close, center]
+  assert.ok(Math.abs(distance(center, close) - 0.3455) < 0.001)
+  assert.deepEqual(nearby(list, center), [center, close])
+  assert.deepEqual(nearby(list, { ...center, radius: 1 }), [center, close, far])
+  assert.equal(nearby(list, null), list)
 })

@@ -11,7 +11,9 @@ const active = new Map(),
   rate = new Map()
 async function read(k) {
   if (cloud)
-    return await getStore({ name: 'meals', consistency: 'strong' }).getWithMetadata(k, { type: 'json' })
+    return await getStore({ name: 'meals', consistency: 'strong' }).getWithMetadata(k, {
+      type: 'json',
+    })
   try {
     return { data: JSON.parse(await readFile('.data/' + k)) }
   } catch {
@@ -38,6 +40,32 @@ function notify(m) {
   for (const c of active.get(m.id) || [])
     if (c.readyState === 1) c.send(JSON.stringify({ revision: m.rev }))
 }
+// Only explicit map searches go to Photon. Never forward the meal, invite or identity.
+const searches = new Map()
+async function locations(input, ip) {
+  const q = typeof input === 'string' && input.trim()
+  check(q && q.length <= 140, 'Enter a location.')
+  const key = q.toLowerCase()
+  if (searches.has(key)) return searches.get(key)
+  const perIp = 'search:' + ip
+  const count = rate.get(perIp) || 0
+  check(count < 12 && (rate.get('search') || 0) < 45, 'Please wait a minute.')
+  rate.set(perIp, count + 1)
+  rate.set('search', (rate.get('search') || 0) + 1)
+  const query = new URLSearchParams({ q, limit: 4, lang: 'en' })
+  const response = await fetch('https://photon.komoot.io/api/?' + query, {
+    headers: { 'User-Agent': 'Mealtime/1.0 (+https://mealtime-supper.netlify.app/)' },
+    signal: AbortSignal.timeout(7000),
+  })
+  check(response.ok, 'Location search unavailable.')
+  const { features } = await response.json()
+  check(Array.isArray(features))
+  const result = { features: features.slice(0, 4) }
+  if (searches.size >= 150) searches.delete(searches.keys().next().value)
+  searches.set(key, result)
+  return result
+}
+setInterval(() => searches.clear(), 900000).unref()
 async function api(x) {
   check(/^[a-f0-9]{40}$/.test(x.key), 'Open the invitation again.')
   if (x.action === 'create') {
@@ -102,6 +130,10 @@ const server = createServer(async (req, res) => {
         check(raw.length < 24000)
       }
       let x = JSON.parse(raw)
+      if (x.action === 'locations') {
+        res.end(JSON.stringify(await locations(x.q, ip)))
+        return
+      }
       const k = x.mid || id()
       const task = (queues.get(k) || Promise.resolve()).catch(() => {}).then(() => api(x))
       queues.set(k, task)
@@ -114,7 +146,8 @@ const server = createServer(async (req, res) => {
     }
     if (!cloud && /^\/(?:fonts\/)?[a-zA-Z0-9_.-]*$/.test(path) && !path.includes('..')) {
       let file = path === '/' ? 'index.html' : path.slice(1)
-      const data = await readFile('web/' + file)
+      const root = /^leaflet\.(js|css)$/.test(file) ? 'node_modules/leaflet/dist/' : 'web/'
+      const data = await readFile(root + file)
       res.setHeader(
         'Content-Type',
         {

@@ -1,4 +1,8 @@
 import { mkdir, cp, readFile, writeFile } from "node:fs/promises";
+for (const ext of ['js', 'css']) {
+  await cp('node_modules/leaflet/dist/leaflet.' + ext, 'web/leaflet.' + ext)
+}
+await cp('node_modules/leaflet/LICENSE', 'web/LEAFLET-LICENSE.txt')
 // Publish only presentation deliverables, never working notes, credentials or logs.
 await mkdir("web/show", { recursive: true });
 const viewer = await readFile("output/index.html", "utf8");

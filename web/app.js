@@ -1,3 +1,4 @@
+import { mountArea, areaLabel, distance, nearby } from './area.js'
 import { tied } from './rank.js'
 import icons from './icons.js'
 import { feedback, installFeedback, pending, settleSelection } from './feedback.js'
@@ -11,6 +12,7 @@ const uid = () =>
   ).join('')
 const get = (k, d) => JSON.parse(storage.getItem(k) || 'null') ?? d,
   set = (k, v) => storage.setItem(k, JSON.stringify(v))
+let activeMap, pickerBack
 let lastReview
 // Discard only the retired sample entries. Real meal links and identities stay intact.
 const saved = get('meals', [])
@@ -127,6 +129,7 @@ function toast(s) {
   snack = setTimeout(() => ($('#toast').textContent = ''), 3800)
 }
 const modalPages = [
+  'areaPicker',
   'rsvp',
   'edit',
   'settings',
@@ -141,6 +144,8 @@ const modalPages = [
 ]
 
 function draw(html, css = '') {
+  activeMap?.destroy()
+  activeMap = null
   const pageName = m?.booked && screen === 'table' ? 'done' : screen
   const previous = app.firstElementChild?.dataset.screen
   const focus = app.querySelector('button:focus-visible')?.dataset.a
@@ -375,16 +380,18 @@ function homePage() {
     ${
       list.length
         ? `<div class="pad agenda">${agenda}</div>`
-        : `<div class="mid pad empty"><img src="house.svg" alt="Mealtime trattoria"><h2>Who’s at the table?</h2><p class=copy>Pick a time and a few places.<br>Let your friends fill the table.</p></div>`
+        : `<div class="mid pad empty"><img src="house.svg" alt="Mealtime trattoria"><h2>Who’s at the table?</h2><p class=copy>Pick a time and an area.<br>Let your friends fill the table.</p></div>`
     }
     ${foot(b('new', ic('Plus') + 'Plan a meal', 'btn pill'))}`)
 }
 
+// The built-in list is in Tribeca. Elsewhere, start with a blank list for local picks.
+const showCatalog = (area) => /\b(tribeca|new york|nyc|manhattan)\b/i.test(area)
 function createPage(edit = false) {
   const d = draft
   const textLine = (i, label, name, value, placeholder, n) =>
     `<label class="form-line">${ic(i, 18)}<span>${label}</span><input name="${name}" required maxlength="${n}" value="${e(value)}" placeholder="${placeholder}" autocomplete="${name === 'name' ? 'given-name' : 'off'}"></label>`
-  const quick = catalog.slice(0, 3)
+  const quick = nearby(catalog, d.zone).slice(0, 3)
   draw(`${bar(edit ? 'settings' : 'home', `<strong>${edit ? 'Edit meal' : 'New meal'}</strong>`, null, null, 'X')}
   <form id=plan class=pad>
   <div class=plan-hero><img src=house.svg alt=""><label class=title-field><input name=title aria-label="Meal title" required maxlength=40 value="${e(d.title)}" style="--length:${Math.max(1, d.title.length)}">${ic('PencilLine', 17)}</label></div>
@@ -392,12 +399,15 @@ function createPage(edit = false) {
   <div class="form-line when-line">${ic('CalendarDays', 18)}<span>When</span>
   <label>${when(d.date, { month: 'short', day: 'numeric' })}<input aria-label="Date" name=date type=date value="${d.date}" min="${today()}" required></label>
   <label>${fmt(d.time)}<input aria-label="Start time" name=time type=time value="${hm(d.time)}" required></label></div>
-  ${textLine('MapPin', 'Where', 'area', d.area, 'Neighborhood or city', 60)}
+  <div class="form-line area-line">${ic('MapPin', 18)}<label for="where">Where</label>
+  <input name=area id=where ${d.zone ? '' : 'required'} maxlength=60 autocomplete=off value="${e(d.area)}" placeholder="${d.zone ? 'Pinned area' : 'City or area'}">
+  ${b('pickarea', ic('Map', 17) + (d.zone ? d.zone.radius + ' mi' : 'Map'), 'link map-link', 'aria-label="Choose area on map"')}</div>
+  ${d.zone ? `<div class="between pin-summary"><span class=sm>Edit the pin name above</span>${b('unpin', 'Remove pin', 'link')}</div>` : ''}
   ${
     edit
       ? '<p class=copy>Changing the plan clears previous table checks.</p>'
-      : `<div class="form-line restaurant-line">${ic('Utensils', 18)}<span>Restaurants</span>${b('newplace', ic('Plus', 17) + 'Add place', 'link')}</div>
-  <div class=quick-list>${
+      : `<div class="form-line restaurant-line">${ic('Utensils', 18)}<span>Restaurants <small>Optional</small></span>${b('newplace', ic('Plus', 17) + 'Add place', 'link')}</div>
+  <div class=quick-list ${!d.zone && !d.places.length && !showCatalog(d.area) ? 'hidden' : ''}>${
     d.places
       .map((p, i) =>
         b(
@@ -425,24 +435,43 @@ function createPage(edit = false) {
   ${edit ? '' : `<h2>Guests can</h2>${toggle('invite', 'Invite more friends', d.invite)}${toggle('suggest', 'Suggest restaurants', d.suggest)}`}
   </form>${foot(b('saveplan', edit ? 'Update plan' : 'Create invitation'))}`)
 }
+const mapCanvas =
+  '<div class=area-canvas><div class=area-map role=region aria-label="Meal area"></div><div class=map-note role=status></div></div>'
+function areaPicker() {
+  draw(`${bar(pickerBack, '<strong>Choose an area</strong>', null, null, 'X')}
+  <form id=area-search class=pad><div class=row>${ic('Search', 19)}
+    <input type=search aria-label="Search locations" name=q value="${e(draft.zone ? '' : draft.area)}" placeholder="Search for a location" required maxlength=140 enterkeyhint=search autocomplete=off>
+    <button type=submit class=link>Find</button></div><div class=area-results aria-live=polite></div></form>
+  ${mapCanvas}
+  <div class="pad radius"><div class="row sm">${ic('MapPin', 16, red)}<span class=pin-title></span></div>
+  <div class=between><label for=range>Radius</label><output for=range></output></div>
+  <input type=range id=range min=0.1 max=10 step=0.1 value="${draft.zone?.radius ?? 0.5}">
+  <div class="between sm"><span>0.1 mi</span><span>10 mi</span></div></div>
+  ${foot(b('usearea', 'Use this area', 'btn', 'disabled'))}`)
+  activeMap = mountArea(app, draft)
+}
 function addPage() {
-  draw(`${bar(returnTo, '<strong>Add a place</strong>', null)}<div class=pad><h1>Where to eat?</h1><p class=copy>${e(draft?.area || m?.area || 'New York')}</p>
- ${catalog.map((p) => place(p, 'addid:' + p.id, p.address, ic('Plus', 20, red))).join('')}
- <h2>Somewhere else</h2><form id=custom class=stack>${input('name', 'Restaurant name', '', 'text', 'required maxlength=60')}${input('address', 'Address or area', '', 'text', 'maxlength=100')}${input('kind', 'Cuisine', '', 'text', 'placeholder="Optional"')}${input('book', 'Menu or booking link', '', 'url', 'placeholder="https://"')}</form></div>${foot(b('custom', 'Add restaurant'))}`)
+  const plan = returnTo === 'create' ? draft : m
+  const choices = (plan.zone || showCatalog(plan.area) ? nearby(catalog, plan.zone) : []).filter(
+    (p) => !plan.places.some((v) => v.id === p.id),
+  )
+  draw(`${bar(returnTo, '<strong>Add a place</strong>', null)}<div class=pad><h1>Where to eat?</h1><p class=copy>${e(areaLabel(plan))}</p>
+ ${choices.map((p) => place(p, 'addid:' + p.id, plan.zone ? distance(plan.zone, p).toFixed(2) + ' mi · ' + p.address : p.address, ic('Plus', 20, red))).join('')}
+ <h2>${choices.length ? 'Somewhere else' : 'Add a restaurant'}</h2><form id=custom class=stack>${input('name', 'Restaurant name', '', 'text', 'required maxlength=60')}${input('address', 'Address or area', '', 'text', 'maxlength=100')}${input('kind', 'Cuisine', '', 'text', 'placeholder="Optional"')}${input('book', 'Menu or booking link', '', 'url', 'placeholder="https://"')}</form></div>${foot(b('custom', 'Add restaurant'))}`)
 }
 const red = '#c5263c'
 function invitation() {
   const d = when(m.date, { month: 'long', day: 'numeric' }) + ' at ' + fmt(m.time)
   const img = m.places[0]?.img || 12
-  draw(`${bar('home', word, null, '', 'X')}${m.style === 'card' ? `<div class=gingham><div class=paper><i style="font-size:21px">${e(m.organizer)} invites you to</i><h1>${e(m.title)}</h1><img width="80%" src=cheers.svg alt=""><div class=sp></div><b>${d}</b><div style="margin-top:7px">${e(m.area)}</div></div></div>` : `<div class=mid><h1>${e(m.title)}</h1><div class=sm>${e(m.organizer)} invited you</div><div style="position:relative;width:90%;margin:auto;aspect-ratio:1.08"><div class=pol><img src=p${img}.jpg alt="">Dinner</div><div class=pol><img src=p14.jpg alt="">${when(m.date, { weekday: 'long' })}!</div><span style="position:absolute;top:62%;left:42%;color:var(--r);font-size:64px;transform:rotate(-12deg)">♥</span></div><b style="font-size:19px">${d}</b><p>${e(m.area)}</p></div>`}
- <div class="pad mid"><div class=ctr style="margin:22px 0 14px">${faces()}<span>${m.guests.length} going</span></div><p class="invite-places${m.places.length === 1 ? ' single' : ''}">${m.places.map((v) => e(v.name)).join(' · ')}</p></div>
+  draw(`${bar('home', word, null, '', 'X')}${m.style === 'card' ? `<div class=gingham><div class=paper><i style="font-size:21px">${e(m.organizer)} invites you to</i><h1>${e(m.title)}</h1><img width="80%" src=cheers.svg alt=""><div class=sp></div><b>${d}</b><div style="margin-top:7px">${e(areaLabel(m))}</div></div></div>` : `<div class=mid><h1>${e(m.title)}</h1><div class=sm>${e(m.organizer)} invited you</div><div style="position:relative;width:90%;margin:auto;aspect-ratio:1.08"><div class=pol><img src=p${img}.jpg alt="">Dinner</div><div class=pol><img src=p14.jpg alt="">${when(m.date, { weekday: 'long' })}!</div><span style="position:absolute;top:62%;left:42%;color:var(--r);font-size:64px;transform:rotate(-12deg)">♥</span></div><b style="font-size:19px">${d}</b><p>${e(m.area)}</p></div>`}
+ <div class="pad mid"><div class=ctr style="margin:22px 0 14px">${faces()}<span>${m.guests.length} going</span></div><p class="invite-places${m.places.length === 1 ? ' single' : ''}">${m.places.map((v) => e(v.name)).join(' · ') || (m.suggest ? 'Suggest a place after you join.' : 'Restaurant undecided.')}</p>${m.zone && screen === 'invitation' ? b('inviteMap', ic('Map', 17) + 'View area', 'link mid-link') : ''}</div>
  ${foot(b('in', 'Count me in', 'btn pill') + `<div class=between style="padding:12px 12px 0">${b('flex', 'Suggest a time', 'link')}${b('decline', 'Can’t make it', 'link')}</div>`)}`)
 }
 function rsvp() {
   const u = m.me || {},
     t = m.time
   draw(`${bar(m.me ? 'table' : 'invitation', '<strong>Your reply</strong>', null)}<div class=pad>
- <h1>${decline ? 'Can’t make it?' : 'What works for you?'}</h1><p class=copy>${when(m.date)} · ${fmt(t)} · ${e(m.area)}</p>${sp}
+ <h1>${decline ? 'Can’t make it?' : 'What works for you?'}</h1><p class=copy>${when(m.date)} · ${fmt(t)} · ${e(areaLabel(m))}</p>${sp}
  <form class=stack id=reply>${input('name', 'First name', u.name || get('name', ''), 'text', 'required maxlength=22')}${
    !decline
      ? `
@@ -520,11 +549,12 @@ function table() {
   const canShare = m.host || m.invite
   draw(`${bar('home', word, canShare ? 'share' : 'options', canShare ? 'Share' : 'Ellipsis')}<div class="pad">
  <div class=mid><h1>${e(m.title)}</h1><div class=sm style="font-size:15px">${when(m.date)} &nbsp;·&nbsp; ${fmt(t)} &nbsp;·&nbsp; ${count} going</div></div>
+ ${m.zone || !sorted.length ? b('map', ic('MapPin', 16) + e(areaLabel(m)), 'link mid-link') : ''}
  ${tableArt()}
- <div class=tools>${tool('in', 'PencilLine', 'My reply')}${tool('chat', 'MessageCircle', 'Chat')}${tool('map', 'Map', 'Map')}${tool('vote', 'Heart', 'Vote')}${tool('options', 'Ellipsis', 'More')}</div>
+ <div class=tools>${tool('in', 'PencilLine', 'My reply')}${tool('chat', 'MessageCircle', 'Chat')}${tool('map', 'Map', 'Map')}${sorted.length ? tool('vote', 'Heart', 'Vote') : ''}${tool('options', 'Ellipsis', 'More')}</div>
  ${m.ask ? b('ask', ic('LockKeyhole', 16) + 'A private time request', 'btn pill') : m.waiting ? '<div class="soft mid">No table fits yet. Checking a small change.</div>' : ''}
  ${m.requests.length ? b('settings', m.requests.length + ' waiting for approval', 'link') : ''}
- <div class=between><span class=sec>${m.open.length ? 'Places that fit' : 'Our shortlist'}</span>${m.host || m.suggest ? b('add', ic('Plus', 17) + 'Add place', 'link') : ''}</div>
+ ${sorted.length ? `<div class=between><span class=sec>${m.open.length ? 'Places that fit' : 'Our shortlist'}</span>${m.host || m.suggest ? b('add', ic('Plus', 17) + 'Add place', 'link') : ''}</div>` : emptyPlaces()}
  ${sorted
    .map(
      (
@@ -535,7 +565,7 @@ function table() {
    )
    .join('')}
  ${m.host && m.open.length ? '<div class="sm mid">Tap a restaurant for times and menu rules.</div>' : ''}</div>
- ${m.host ? foot(m.open.length ? b('review', 'Review plan') : b('check', 'Check tables')) : ''}`)
+ ${m.host ? foot(!sorted.length ? b('share', ic('Share', 18) + 'Invite friends') : m.open.length ? b('review', 'Review plan') : b('check', 'Check tables')) : ''}`)
 }
 function ask() {
   let a = m.ask
@@ -554,7 +584,7 @@ function share() {
   const can = m.host || m.invite
   draw(`${bar('table', '<strong>Invite friends</strong>', null)}
  <div class="pad mid">
- <h1>${e(m.title)}</h1><p class=copy>${when(m.date)} · ${fmt(m.time)} · ${e(m.area)}</p>
+ <h1>${e(m.title)}</h1><p class=copy>${when(m.date)} · ${fmt(m.time)} · ${e(areaLabel(m))}</p>
  ${
    can && link
      ? `<div class="gingham qr"><div class=paper><img src="/qr?url=${encodeURIComponent(link)}" alt="Invitation QR code"></div></div>
@@ -567,19 +597,23 @@ function share() {
 function settings() {
   draw(`${bar('table', '<strong>Host settings</strong>', null)}
  <div class=pad>${m.requests.map((v) => `<div class="between pop"><b>${e(v.name)}</b>${b('permit:' + v.id, 'Admit', 'link')}${b('deny:' + v.id, 'Decline', 'link')}</div>`).join('')}
- ${place(m.places[0], 'editplan', when(m.date) + ' · ' + fmt(m.time), ic('PencilLine', 18))}
+ ${b('editplan', ic('MapPin') + '<div class=short><div class=name>' + e(areaLabel(m)) + '</div><div class=sm>' + when(m.date) + ' · ' + fmt(m.time) + '</div></div>' + ic('PencilLine', 18), 'place')}
  <h2>Guests can</h2><form id=options>${toggle('invite', 'Invite more friends', m.invite)}${toggle('suggest', 'Suggest restaurants', m.suggest)}
  <p class=sm>When invitations are restricted, you approve new diners. Existing guests stay.</p></form><h2>Guest list</h2>
  ${m.guests.map((v) => `<div class="row line">${ava(v)}${e(v.name)}</div>`).join('')}</div>${foot(b('settingsSave', 'Save settings'))}`)
 }
 function options() {
-  draw(`${bar('table', '<b>Meal details</b>', null)}<div class=pad><h1>${e(m.title)}</h1><p class=copy>${e(m.area)} · ${when(m.date)} · ${fmt(currentTime())}</p>
+  draw(`${bar('table', '<b>Meal details</b>', null)}<div class=pad><h1>${e(m.title)}</h1><p class=copy>${e(areaLabel(m))} · ${when(m.date)} · ${fmt(currentTime())}</p>
  ${[
    ...(m.host && !m.booked
      ? [
          ['settings', 'Settings2', 'Host settings'],
-         ['check', 'Clock', 'Check tables'],
-         ['bilt', 'TicketPercent', 'Bilt dining'],
+         ...(m.places.length
+           ? [
+               ['check', 'Clock', 'Check tables'],
+               ['bilt', 'TicketPercent', 'Bilt dining'],
+             ]
+           : []),
        ]
      : []),
    ...(!m.booked && (m.host || m.invite) ? [['share', 'Share', 'Invite friends']] : []),
@@ -603,7 +637,7 @@ function detail() {
  ${p.id === 'gran' ? b('menu', 'See family-style menu · $95 each', 'link') : ''}
  ${rule?.live ? '<div class=soft>' + e(rule.evidence.join(' · ')) + '</div>' : ''}${p.checked ? `<p class=sm>${e(p.source)} checked for ${p.count} at ${new Date(p.checked).toLocaleTimeString()}.</p>` : ''}
  ${p.times?.length ? `<h2>Table times</h2><div class=row style="flex-wrap:wrap">${p.times.map((t) => (m.open.some((s) => s.time === t && s.pid === p.id) ? b('time:' + t, fmt(t), 'tag') : `<span class=sm>${fmt(t)} · Conflict</span>`)).join('')}</div>` : ''}
- ${m.host ? b('slots', 'Enter checked times', 'link') : ''}${m.host && m.places.length > 1 ? b('drop', 'Remove from shortlist', 'link') : ''}${linkout(dest(p), 'Restaurant booking page')}${linkout('https://maps.apple.com/?q=' + encodeURIComponent(p.name + ' ' + (p.address || m.area)), 'Directions')}</div>${foot(v ? b('select:' + p.id, 'Choose ' + e(p.name)) : b('table', 'Back to the table', 'btn ghost'))}`)
+ ${m.host ? b('slots', 'Enter checked times', 'link') : ''}${m.host ? b('drop', 'Remove from shortlist', 'link') : ''}${linkout(dest(p), 'Restaurant booking page')}${linkout('https://maps.apple.com/?q=' + encodeURIComponent(p.name + ' ' + (p.address || m.area)), 'Directions')}</div>${foot(v ? b('select:' + p.id, 'Choose ' + e(p.name)) : b('table', 'Back to the table', 'btn ghost'))}`)
 }
 function dest(p) {
   return (
@@ -679,7 +713,52 @@ function chat() {
   window.scrollTo(0, document.body.scrollHeight)
 }
 
+function emptyPlaces() {
+  return `<div class="open-list"><strong>Restaurant undecided</strong>
+  <p class=sm>${m.host ? (m.suggest ? 'You and your guests can suggest places.' : 'Add a place whenever you’re ready.') : m.suggest ? 'Have a place in mind?' : e(m.organizer) + ' will choose a place.'}</p>
+  ${m.host || m.suggest ? b('add', ic('Plus', 17) + 'Suggest the first place', 'link mid-link') : ''}</div>`
+}
+function sharedMap(invited = false) {
+  const back = invited ? 'invitation' : 'table'
+  const query = m.zone
+    ? 'll=' + m.zone.lat + ',' + m.zone.lon + '&q=Restaurants'
+    : 'q=' + encodeURIComponent(m.area + ' restaurants')
+  draw(`${bar(back, '<b>Meal area</b>', !invited && (m.suggest || m.host) ? 'add' : null, 'Plus')}
+    ${m.zone ? mapCanvas : '<div class="mid"><img src=house.svg width="64%" alt=""></div>'}
+    <div class="pad area-details"><h2>${e(areaLabel(m))}</h2>
+    ${linkout('https://maps.apple.com/?' + query, 'Open area in Maps')}
+    ${
+      invited
+        ? ''
+        : m.places.length
+          ? m.places
+              .map((p, i) => {
+                const miles = distance(m.zone, p)
+                const info =
+                  miles === null
+                    ? 'Distance unknown'
+                    : miles.toFixed(2) + ' mi' + (miles > m.zone.radius ? ' · Outside area' : '')
+                return b(
+                  'detail:' + p.id,
+                  '<span class=ball>' +
+                    (i + 1) +
+                    '</span><div class=short><b>' +
+                    e(p.name) +
+                    '</b><div class=sm>' +
+                    info +
+                    '</div></div>' +
+                    ic('ChevronRight', 16),
+                  'between line',
+                )
+              })
+              .join('')
+          : emptyPlaces()
+    }</div>
+    ${foot(b(back, invited ? 'Back to invitation' : 'Back to table'))}`)
+  if (m.zone) activeMap = mountArea(app, m)
+}
 function map() {
+  if (m.zone || !m.places.length) return sharedMap()
   const pins = [
     [24, 66],
     [64, 32],
@@ -762,6 +841,10 @@ function render() {
   switch (screen) {
     case 'home':
       return homePage()
+    case 'areaPicker':
+      return areaPicker()
+    case 'inviteMap':
+      return sharedMap(true)
     case 'joinLink':
       return draw(
         bar('home', '<b>Join a meal</b>', null) +
@@ -929,6 +1012,19 @@ async function action(cmd) {
       }
       draft.title = when(draft.date, { weekday: 'long' }) + ' supper'
       return go('create')
+    case 'pickarea':
+      keep()
+      pickerBack = screen
+      return go('areaPicker')
+    case 'usearea':
+      Object.assign(draft, activeMap.selection())
+      return go(pickerBack)
+    case 'unpin':
+      keep()
+      draft.zone = null
+      if (draft.area === 'Pinned area') draft.area = ''
+      render()
+      return $('#where').focus()
     case 'newplace':
       keep()
       returnTo = 'create'
@@ -964,10 +1060,11 @@ async function action(cmd) {
     case 'saveplan': {
       form('#plan')
       keep()
-      if (!draft.places.length) throw Error('Add a restaurant first.')
+      draft.area = draft.area.trim() || (draft.zone ? 'Pinned area' : '')
+      if (!draft.area) throw Error('Enter a location or choose an area on the map.')
       if (screen === 'edit') {
-        const { date, time, area, title } = draft
-        await change('edit', { date, time, area, title })
+        const { date, time, area, zone, title } = draft
+        await change('edit', { date, time, area, zone: zone ?? null, title })
         draft = null
         return go('table')
       }
@@ -1171,6 +1268,9 @@ app.addEventListener('change', (event) => {
       : fmt(mins(input.value))
 })
 app.addEventListener('input', (event) => {
+  if (screen === 'create' && event.target.name === 'area' && !draft.zone && !draft.places.length) {
+    $('.quick-list').hidden = !showCatalog(event.target.value)
+  }
   if (event.target.name === 'title')
     event.target.style.setProperty('--length', Math.max(event.target.value.length, 1))
 })

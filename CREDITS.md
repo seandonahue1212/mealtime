@@ -6,6 +6,8 @@ Interface icons use [Lucide](https://lucide.dev/) under its [included license](w
 
 The typefaces are bundled locally under the SIL Open Font License. [DM Sans](web/fonts/OFL-dmsans.txt) is used for controls, [Instrument Serif](web/fonts/OFL-instrumentserif.txt) for dinner details and [Fraunces](web/fonts/OFL-fraunces.txt) for the wordmark.
 
+Area maps use [Leaflet](https://leafletjs.com/) under its BSD license, [OpenStreetMap](https://www.openstreetmap.org/copyright) tiles and data, and [Photon](https://photon.komoot.io/) place search.
+
 ## Unsplash photographs
 
 - [Photo 9](https://images.unsplash.com/photo-1414235077428-338989a2e8c0)

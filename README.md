@@ -2,7 +2,7 @@
 
 Pick a restaurant and a time that work for your group.
 
-Mealtime is a mobile group meal planner. The host picks a time, neighborhood and restaurants. Friends reply privately. If moving dinner by 15 minutes would make room for everyone, only the person who needs to shift gets asked.
+Mealtime is a mobile group meal planner. The host picks a time and an area. Restaurants can come later. Friends reply privately. If moving dinner by 15 minutes would make room for everyone, only the person who needs to shift gets asked.
 
 [Open Mealtime](https://mealtime-supper.netlify.app/) · [Slides and three-minute demo](https://mealtime-supper.netlify.app/show/) · [Solo presentation guide](PRESENT.md)
 
@@ -12,7 +12,7 @@ See [ten screens from the live app](output/Mealtime-mobile.png) and the [design 
 
 ## What works
 
-- Start a meal with one or more restaurants. Share a gingham invitation. Add a custom venue and booking link anywhere.
+- Start with a time and a location. Type an area or set a 0.1–10 mile radius on the map. Restaurants are optional. The circle filters built-in suggestions. Custom entries without coordinates remain available. Share a gingham invitation. Add a custom venue and booking link anywhere.
 - Share by link, QR or the iOS share sheet. Enable guest invitations and restaurant suggestions independently. With invitations restricted, the host admits each new guest.
 - Reply with a private time range, budget and preferences, suggest places, vote by swiping or tapping, undo votes and chat. The illustrated shortlist links out to Maps for directions. Dietary notes are private reminders. Confirm any restrictions with the venue.
 - Enter seating times checked directly with the restaurant. Mealtime matches those times against replies and known mandatory pricing. Checks last 15 minutes for the same party size and date. If one flexible guest is within 30 minutes, only that guest can accept the change. A refusal skips that time.
@@ -49,12 +49,13 @@ Only staging Checkout needs BILT_CLIENT_ID and BILT_CLIENT_SECRET in a local, un
 - `npm test` covers permissions, private responses, consent, party changes, budget constraints, history and offer ranking.
 - With Playwright, Chromium, WebKit and axe-core installed, start the local app and run `node scripts/mobile-review.cjs`. It saves screenshots at four viewport sizes and a layout report under output/playwright. The large phone run includes automated accessibility checks. Use AUDIT_ALL=1 to include the other sizes.
 - With Playwright, Chromium and WebKit installed, run `node scripts/touch-review.cjs` against the local app. It tests contact, cancellation, double taps, keyboard retry, failure recovery, and reduced motion. Network writes and the feedback bridge are simulated for this check.
+- `node scripts/area-review.cjs` checks location-only invitations and shared maps with Playwright and Chromium on localhost. Set `SEARCH=1` to include a live location search.
 - With Playwright and Chromium installed, `node scripts/walk.cjs` exercises two isolated mobile browsers against production. Use URL to override the origin. It creates sample meals and checks a restaurant page.
 - [Offline presentation](output/index.html) uses the adjacent slides, PDF and MP4. Download the whole repository to present offline. [PDF deck](output/Mealtime-pitch.pdf) · [Sponsor brief](output/pdf/Mealtime.pdf) · [Video](output/Mealtime-demo.mp4).
 - The recording uses two independent browser sessions on a local server with timed captions, sample diners and an original instrumental score. Scripts film.cjs, score.cjs and encode.cjs capture, score and encode the demo. Set OUT to a writable recording directory, render the score there as score.f32, and make FFmpeg available on PATH.
 
 ## Privacy and scope
 
-This is a solo hackathon build. Device-local random keys identify diners. Clearing site data loses access and a different browser has a separate identity. Keep invitation links private. Names and the plan are visible to invitees. The server stores replies and chat in the meal record and omits other diners’ individual limits and votes from client views. Aggregate outcomes can reveal preferences in small groups. No account recovery or automatic data deletion is provided. Use sample information for demonstrations.
+This is a solo hackathon build. Device-local random keys identify diners. Clearing site data loses access and a different browser has a separate identity. Keep invitation links private. Anyone with an invitation sees the selected area and pin. Map views request OpenStreetMap tiles and the Find button sends only the search text through Netlify Server to Photon. Results are cached in memory for up to 15 minutes. Typing a location directly needs neither service. Names and the plan are visible to invitees. The server stores replies and chat in the meal record and omits other diners’ individual limits and votes from client views. Aggregate outcomes can reveal preferences in small groups. No account recovery or automatic data deletion is provided. Use sample information for demonstrations.
 
 Restaurant and profile photos are illustrative. See [credits](CREDITS.md).

@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@netlify/blobs": "11.1.13",
+    "leaflet": "1.9.4",
     "qrcode": "1.5.4",
     "ws": "8.23.2"
   }

@@ -104,6 +104,24 @@ function reply(x) {
     declined: !!x.declined,
   }
 }
+function locationFields(x, previous) {
+  const area = clean(x.area)
+  const zone = x.zone === undefined && area === previous?.area ? previous.zone : x.zone
+  if (zone == null) {
+    check(area, 'Enter a location or choose an area on the map.')
+    return { area, zone: null }
+  }
+  const { lat, lon, radius } = zone
+  check(
+    [lat, lon, radius].every(Number.isFinite) &&
+      Math.abs(lat) <= 85 &&
+      Math.abs(lon) <= 180 &&
+      radius >= 0.1 &&
+      radius <= 10,
+    'Choose a valid map area with a radius of 0.1 to 10 miles.',
+  )
+  return { area: area || 'Pinned area', zone: { lat, lon, radius } }
+}
 export function create(x, key) {
   const host = hash(key)
   const m = {
@@ -112,7 +130,7 @@ export function create(x, key) {
     rev: 1,
     plan: 1,
     time: num(x.time),
-    area: clean(x.area),
+    ...locationFields(x),
     title: clean(x.title, 40) || 'Dinner',
     date: clean(x.date, 10),
     invite: !!x.invite,
@@ -128,16 +146,12 @@ export function create(x, key) {
     pending: {},
     seen: Date.now(),
   }
-  check(
-    m.area && /^\d{4}-\d{2}-\d{2}$/.test(m.date) && !isNaN(Date.parse(m.date)),
-    'Add a valid date and neighborhood.',
-  )
+  check(/^\d{4}-\d{2}-\d{2}$/.test(m.date) && !isNaN(Date.parse(m.date)), 'Choose a valid date.')
   m.members[host] = { ...reply(x), id: id(), declined: false }
-  for (const p of x.places.slice(0, 20)) {
+  for (const p of (x.places ?? []).slice(0, 20)) {
     let v = venue(p)
     if (!m.places.some((a) => a.id === v.id)) m.places.push(v)
   }
-  check(m.places.length, 'Pick at least one restaurant.')
   return m
 }
 export const people = (m) => Object.values(m.members).filter((a) => !a.declined)
@@ -209,6 +223,7 @@ export function getView(m, key, code) {
     id: mid,
     title,
     area,
+    zone: m.zone ?? null,
     date,
     time,
     invite,
@@ -294,13 +309,9 @@ export function mutate(m, key, x) {
         if (!m.invite)
           for (const [k, v] of Object.entries(m.invites)) if (v.byGuest) delete m.invites[k]
         return
-      case 'edit':
-        check(
-          clean(x.area) &&
-            clean(x.title) &&
-            /^\d{4}-\d{2}-\d{2}$/.test(x.date) &&
-            !isNaN(Date.parse(x.date)),
-        )
+      case 'edit': {
+        const location = locationFields(x, m)
+        check(clean(x.title) && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && !isNaN(Date.parse(x.date)))
         if (m.time !== x.time) {
           u.start = Math.max(0, x.time - 60)
           u.end = Math.min(1439, x.time + 60)
@@ -309,11 +320,12 @@ export function mutate(m, key, x) {
           time: num(x.time),
           date: x.date,
           title: clean(x.title, 40),
-          area: clean(x.area),
+          ...location,
         })
         m.places.forEach((v) => delete v.checked)
         m.denied = []
         break
+      }
       case 'reply':
         Object.assign(u, reply(x))
         if (host) u.declined = false
@@ -331,7 +343,7 @@ export function mutate(m, key, x) {
         break
       }
       case 'remove':
-        check(p && m.places.length > 1, 'Keep at least one restaurant.')
+        check(p, 'Restaurant already removed.')
         m.places = m.places.filter((v) => v.id !== p.id)
         for (const votes of Object.values(m.votes)) delete votes[p.id]
         break

@@ -65,7 +65,7 @@ label(278,266,'“Could you do 7:45 instead?”','Display',18,ink)
 label(278,289,'That time works for everyone else.','Main',10.5,muted)
 
 label(38,343,'How a meal comes together','Display',20)
-steps=[('Propose a meal','The host picks a date, time, neighborhood and one or more restaurants. The host decides separately if guests can invite friends and suggest places.'),('Collect suggestions','Friends share their time windows and vote privately. The host enters seating times checked with each restaurant.'),('Ask one person privately','If one flexible guest could make a time work, only that guest gets the question. A no stays private.'),('Book and share','The host rechecks the table, books and shares a confirmed plan. Anyone can host or join without a Bilt account.')]
+steps=[('Propose a meal','Pick a time and type a location or draw a circle on the map. Restaurants are optional. The host decides who can invite friends and suggest places.'),('Collect suggestions','Friends share their time windows and vote privately. The host enters seating times checked with each restaurant.'),('Ask one person privately','If one flexible guest could make a time work, only that guest gets the question. A no stays private.'),('Book and share','The host rechecks the table, books and shares a confirmed plan. Anyone can host or join without a Bilt account.')]
 
 for i,(h,b) in enumerate(steps):
  x=38+280*(i%2); y=369+74*(i//2)

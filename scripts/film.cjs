@@ -13,7 +13,7 @@ const scenes = [
   ['Dinner in Tribeca.', 'Mia proposes 7:30. She decides who can invite more friends and who can suggest restaurants.'],
   ['One invitation.', 'Friends follow a link or scan a code. They see the plan before they sign in. Only the host needs Bilt to search live tables.'],
   ['Dinner is open to everyone.', 'Sam can continue with Whop in the browser or use a Mealtime account. Signing in brings him back to this invitation.'],
-  ['A private reply.', 'Sam prefers to start by 7:30. He’s willing to consider a small shift. A firm limit would never trigger a request.'],
+  ['A private reply.', 'Sam prefers to start by 7:30. Only he can see his time range. A later table needs his approval.'],
   ['A table for six.', 'At six diners, One White Street has a $2,500 minimum. That puts it outside the group’s budget. Nobody sees whose limit it is.'],
   ['Read the fine print.', 'String Browser checks the restaurant’s own page. Gran Morsi recommends its $95 menu for six and requires it for twelve.'],
   ['Find a real opening.', 'The host can check live inventory with Bilt. I found nine OpenTable times for two at Gran Morsi. For this party of six we’ll use a sample time.'],
@@ -215,7 +215,6 @@ body{margin:0;background:#f7f4ef;font:34px DM,Arial;color:#221f21}aside{position
     await show(guest)
     await cue(5)
     await f.locator('[name=end]').fill('19:30')
-    await f.locator('[name=flex]').check()
     await wait(2700)
     await tap('reply')
     await el('home').waitFor()

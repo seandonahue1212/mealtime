@@ -125,7 +125,7 @@ async function run([label, engine, width, height]) {
     await signup(p, 'Sam')
     if (await p.locator('#reply [name=name]').count()) throw Error('Unexpected name field')
     await p.fill('[name=end]', '19:30')
-    await p.locator('[name=flex]').check()
+    assert.equal(await p.locator('#reply [name=flex]').count(), 0)
     await inspect('reply', 'reply')
     await p.locator('#reply summary').click()
     await tap('preference:diet')

@@ -10,7 +10,7 @@ function dinner() {
   const act = (i, action, data={}) => mutate(meal, keys[i], {action,...data})
   const {code} = act(0,'link')
   const join = i => act(i,'join',{code,name:'Diner '+i, start:1110,end:i===5?1170:1200,
-    budget:i===1?100:0,flex:i===5})
+    budget:i===1?100:0})
   const check = count => {
     for (const pid of ['gran','white']) act(0,'slots',{pid,times:[1185],count,date:meal.date})
   }

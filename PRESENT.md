@@ -12,7 +12,7 @@ Mia wants to get six friends together in Tribeca. One person is watching their s
 
 **0:30–1:00 · Joining**
 
-Friends see an invitation before they sign in. Sam can use Whop in a browser or a regular account. He prefers 7:30 and agrees to consider a small shift. A firm limit would be respected automatically.
+Friends see an invitation before they sign in. Sam can use Whop in a browser or a regular account. He prefers to start by 7:30. Only he sees his time range, and a later table needs his approval.
 
 **1:00–1:30 · Why six matters**
 

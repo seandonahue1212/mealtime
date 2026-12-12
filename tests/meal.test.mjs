@@ -30,7 +30,6 @@ const setup = (opts = {}) => {
       name: 'Sam',
       start: 1130,
       end: 1170,
-      flex: true,
       diet: 'private',
       ...data,
     })
@@ -115,11 +114,14 @@ test('a hard budget blocks a required menu but allows an optional menu', () => {
   m.places[0].threshold = 2
   assert.equal(match(m).statuses.gran, 'review')
 })
-test('a large shift or an inflexible guest never triggers a request', () => {
+test('requests are automatic up to 30 minutes, including for legacy replies', () => {
   const { m, join } = setup()
-  join({ flex: false })
-  assert.equal(match(m).ask, null)
-  Object.assign(member(m, g), { flex: true, end: 1130 })
+  join({ end: 1155 })
+  assert.equal(match(m).ask.delta, 30)
+  member(m, g).flex = false
+  assert.equal(match(m).ask.delta, 30)
+  assert.deepEqual(match(m).open, [])
+  member(m, g).end = 1154
   assert.equal(match(m).ask, null)
 })
 test('only group ties use history and only verified matching offers can break a tie', () => {
@@ -359,8 +361,8 @@ test('chat advances the stream cursor without invalidating a review', async () =
   assert.throws(()=>act(h,'confirm',choice),/group or table changed/)
 })
 
-test('Two flexible people each consent privately, choosing the least group movement', () => {
-  const {m,act,join} = setup({end:1170,flex:true})
+test('Two people each consent privately, choosing the least group movement', () => {
+  const {m,act,join} = setup({end:1170})
   join()
   act(h,'slots',{pid:'gran',count:2,date:m.date,times:[1190,1180]})
   const a = getView(m,h), b = getView(m,g)

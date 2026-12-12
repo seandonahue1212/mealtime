@@ -58,7 +58,6 @@ let account,
   snack,
   day = '',
   viewVote = 0,
-  proposal = '',
   pickedTime,
   decline = false
 const e = (s) =>
@@ -1220,13 +1219,12 @@ function rsvp() {
   draw(`${bar(m.me ? 'table' : 'invitation', '<strong>Your reply</strong>', null)}<div class=pad>
  <h1>${decline ? 'Can’t make it?' : 'What works for you?'}</h1><p class=copy>${when(m.date)} · ${fmt(t)} · ${e(areaLabel(m))}</p>${sp}
  ${m.me?.needsReply ? '<p class=soft>The date changed. Confirm your availability for ' + when(m.date) + '.</p>' : ''}
- ${m.acceptedTimes?.length && !decline ? '<p class=soft>Also accepted for this date · ' + m.acceptedTimes.map(fmt).join(', ') + '. Editing your hours or flexibility resets this choice.</p>' : ''}
+ ${m.acceptedTimes?.length && !decline ? '<p class=soft>Also accepted for this date · ' + m.acceptedTimes.map(fmt).join(', ') + '. Changing your hours resets this choice.</p>' : ''}
  <form class=stack id=reply>${
    !decline
      ? `
  <div class=duo>${input('start', 'Earliest start', hm(u.start ?? Math.max(0, t - 45)), 'time', 'required')}${input('end', 'Latest start', hm(u.end ?? Math.min(1439, t + 30)), 'time', 'required')}</div>
- ${toggle('flex', 'Ask me about a small shift', u.flex ?? proposal === 'flex')}
- <div class=soft>${ic('LockKeyhole', 17)}<span>Only you see these limits. We’ll ask before changing a flexible time.</span></div><details><summary>Dining preferences ${ic('ChevronDown', 18)}</summary><div class=stack>
+ <div class=soft>${ic('LockKeyhole', 17)}<span>Only you can see your time range.</span></div><details><summary>Dining preferences ${ic('ChevronDown', 18)}</summary><div class=stack>
  ${diningFields(u)}
  ${m.me && account.diet && m.me.diet !== account.diet ? b('useProfileDiet','Use profile needs · ' + e(account.diet),'link') : ''}
  <p class=sm>Menus can change. Confirm any dietary needs directly with the restaurant.</p></div></details>${sharing(u)}`
@@ -2117,7 +2115,6 @@ async function action(cmd, source) {
     case 'decline':
     case 'flex':
       decline = a === 'decline'
-      proposal = a
       return push('rsvp')
     case 'reply': {
       const o = form('#reply')
@@ -2127,7 +2124,6 @@ async function action(cmd, source) {
         budget: +o.budget || 0,
         start: o.start ? mins(o.start) : m.time,
         end: o.end ? mins(o.end) : m.time,
-        flex: !!o.flex,
         shareAllergies: o.sharing === 'share',
         declined: decline,
       })

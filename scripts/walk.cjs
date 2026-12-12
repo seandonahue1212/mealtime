@@ -71,7 +71,7 @@ const browserPath = process.env.BROWSER
       await tap(guest, 'in')
       await signup(guest, 'Sam')
       await guest.fill('[name=end]', '19:30')
-      await guest.locator('[name=flex]').check()
+      assert.equal(await guest.locator('#reply [name=flex]').count(), 0)
       await shot(guest, 'reply')
       await tap(guest, 'reply')
       await tap(guest, 'add')

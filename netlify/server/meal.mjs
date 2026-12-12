@@ -112,7 +112,6 @@ function reply(x) {
     name: clean(x.name, 22) || 'Guest',
     start,
     end,
-    flex: !!x.flex,
     budget: num(x.budget || 0, 0, 100000),
     cuisine: clean(x.cuisine, 45),
     diet: clean(x.diet, 500),
@@ -239,7 +238,7 @@ export function match(m) {
       if (!missing.length) {
         open.push({ pid: p.id, time: t, pref })
         statuses[p.id] = 'fit'
-      } else if (missing.every(u => u.flex)) {
+      } else {
         const requests = missing.map(u => {
           const from = t < u.start ? u.start : u.end
           return { id: u.id, time: t, pid: p.id, from, delta: Math.abs(t - from), key: k }
@@ -448,7 +447,7 @@ export function mutate(m, key, x) {
       case 'reply': {
         const next = reply(x)
         if (host) next.declined = false
-        if (['start', 'end', 'flex', 'declined'].some(k => next[k] !== u[k])) {
+        if (['start', 'end', 'declined'].some(k => next[k] !== u[k])) {
           m.accept = m.accept.filter(v => v.id !== u.id)
           m.denied = m.denied.filter(v => v.id !== u.id)
         }

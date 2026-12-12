@@ -15,6 +15,11 @@ async function review(engine, width, height) {
       reducedMotion: 'reduce',
     })
     page.setDefaultTimeout(12000)
+    // Synthetic location outside the district boundaries keeps this a long scrolling feed.
+    await page.addInitScript(() => {
+      localStorage.setItem('exploreArea', JSON.stringify({lat:40.723, lon:-74.022, label:'Hudson'}))
+      Object.defineProperty(navigator, 'geolocation', {value:undefined})
+    })
     await page.goto(url)
     const rows = page.locator('#app .feed-list .venue-row')
     await rows.first().waitFor()

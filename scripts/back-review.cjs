@@ -17,11 +17,6 @@ async function check(engine, reducedMotion) {
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
     await page.route('**/api', route => route.fulfill({ json: {} }))
-    let found = 0
-    await page.route('**/discover?*', route => route.fulfill({ json: {
-      places: Array.from({ length: 45 }, () => ['Test ' + found++, 'Cafe', 40.717, -74.007]),
-      streets: [],
-    } }))
     const button = name => page.locator('#app [data-a="' + name + '"]')
     const current = name => page.locator('#app > [data-screen="' + name + '"]').waitFor()
     const client = engine === chromium && await page.context().newCDPSession(page)
@@ -44,6 +39,11 @@ async function check(engine, reducedMotion) {
       await page.waitForFunction(() => !document.querySelector('main.sliding'))
     }
 
+    // Synthetic location outside the district boundaries keeps this a long scrolling feed.
+    await page.addInitScript(() => {
+      localStorage.setItem('exploreArea', JSON.stringify({lat:40.723, lon:-74.022, label:'Hudson'}))
+      Object.defineProperty(navigator, 'geolocation', {value:undefined})
+    })
     await page.goto(url)
     await button('venue:5').waitFor()
     await page.evaluate(async () => {
@@ -100,22 +100,19 @@ async function check(engine, reducedMotion) {
     await button('venue:12').tap()
     await button('explore').tap()
     assert.equal(await page.evaluate(() => scrollY), y)
-    const count = await page.locator('.venue-row').count()
-    await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
-    await button('venue:' + count).waitFor()
-    for (let i = 0; i < 5; i++) {
-      const next = await page.locator('.venue-row').count()
+    const deep = button('venue:36')
+    while (!(await deep.count())) {
+      const count = await page.locator('.venue-row').count()
       await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
-      await button('venue:' + next).waitFor()
+      await button('venue:' + count).waitFor()
     }
-    const deep = button('venue:50')
     await deep.evaluate(row => row.scrollIntoView({ block: 'center' }))
     await page.waitForTimeout(200)
     const position = await deep.evaluate(row => [scrollY, row.getBoundingClientRect().top])
     await deep.tap()
     await current('pick')
     await drag(195)
-    const revealed = await page.evaluate(() => feed.children[50].getBoundingClientRect().top)
+    const revealed = await page.evaluate(() => feed.children[36].getBoundingClientRect().top)
     assert.ok(Math.abs(position[1] - revealed) < 2, JSON.stringify({position, revealed}))
     await release()
     await current('explore')

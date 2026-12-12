@@ -1,22 +1,8 @@
-import { neighborhood, neighborhoodCells } from './districts.js'
-import { nycPlace } from './nyc.js'
-import {
-  featuredKey,
-  streetPlan,
-  areas,
-  cells,
-  localCatalog,
-  period,
-  serviceScore,
-} from './neighborhoods.js'
+import { neighborhood } from './districts.js'
+import { featuredKey, areas, localCatalog, period, serviceScore } from './neighborhoods.js'
 import { distance, searchForm } from './area.js'
 import { recommend } from './dining.js'
 
-const normalize = (s) =>
-  s
-    .normalize('NFKD')
-    .toLowerCase()
-    .replace(/[^\p{Letter}\p{Number}]/gu, '')
 const geoOK = (p) =>
   p &&
   Number.isFinite(p.lat) &&
@@ -24,8 +10,15 @@ const geoOK = (p) =>
   Math.abs(p.lat) < 85 &&
   Math.abs(p.lon) <= 180
 const known = ['gran', 'white', 'odeon', 'bubby', 'pep', 'nobu', 'tamarind']
+const unavailable = new Set()
+const photoKey = (p) => (known.includes(p.id) ? p.id : featuredKey(p))
+// Directory pins and generic meal artwork are never restaurant photos.
+export function hasPhoto(p) {
+  const key = photoKey(p)
+  return !!key && !unavailable.has(key)
+}
 export function photo(p) {
-  const token = known.includes(p.id) ? p.id : featuredKey(p)
+  const token = photoKey(p)
   return token ? 'venue-' + token + '.webp' : 'p' + (Number(p.img) || 13) + '.jpg'
 }
 const nearNY = (p) => distance(p, areas[0]) < 16
@@ -53,28 +46,29 @@ export function order(list, center, hour, profile, day, cuisine, limit = 10) {
     limit,
   )
 }
-function streetsAt(p) {
-  const { path, name } = streetPlan(p, p.tile)
-  p.path = path
-  p.address ||= (name ? 'Near ' + name + ', ' : '') + (nearNY(p) ? 'New York' : p.area)
-  p.coordinates = p.lat + ',' + p.lon
-  delete p.tile
-}
-const pin = (p) =>
-  '<svg class="mini-plan" viewBox="-260 -260 520 520" aria-hidden="true"><path fill="none" stroke="white" stroke-width="27" d="' +
-  p.path +
-  '"/><circle r="77" fill="var(--r)" fill-opacity=".15"/><circle r="39" stroke="white" stroke-width="15" fill="var(--r)"/></svg>'
 export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, toast, watchVenues }) {
   let state, watch, previews, cleanup, saved, selected
   let locationRequest = 0, locating = false
-  app.addEventListener(
+  // A feed can sit behind a restaurant detail screen while lazy images load.
+  // Keep data-a indices stable when dropping a failed card from either layer.
+  document.addEventListener(
     'error',
-    (ev) => {
-      const img = ev.target
-      if (img.tagName === 'IMG' && img.getAttribute('src')?.startsWith('venue-')) {
-        img.src = 'house.svg'
-        img.classList.add('missing')
+    (event) => {
+      const img = event.target
+      if (img.tagName !== 'IMG') return
+      const key = img.getAttribute('src')?.match(/^venue-([a-z0-9]+)\.webp$/)?.[1]
+      if (!key) return
+      const row = img.closest('.venue-row, [data-a^="peek:"]')
+      if (!row) {
+        img.hidden = true
+        return
       }
+      unavailable.add(key)
+      const shelf = row.closest('.pick-shelf')
+      const list = row.closest('.feed-list')
+      row.remove()
+      if (shelf && !shelf.querySelector('.pick-card')) shelf.remove()
+      if (list && list === state?.list && !list.childElementCount) more(state)
     },
     true,
   )
@@ -167,24 +161,20 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     const where = p.area || p.address.split(',')[0]
     const details = [
       p.kind,
-      p.mapRef || p.id?.startsWith('nyc-')
-        ? [s.district, p.address.split(',')[0]].filter(Boolean).join(' · ')
-        : where,
+      where,
       miles == null ? '' : (miles < 0.1 ? '<0.1' : miles.toFixed(1)) + ' mi',
     ]
       .filter(Boolean)
       .map(e)
       .join(' · ')
     const image =
-      p.path !== undefined
-        ? pin(p)
-        : '<img width=864 height=560 src="' +
-          photo(p) +
-          '" alt="" decoding=async loading="' +
-          (i < 4 ? 'eager' : 'lazy') +
-          '" fetchpriority="' +
-          (i === 0 ? 'high' : 'auto') +
-          '">'
+      '<img width=864 height=560 src="' +
+      photo(p) +
+      '" alt="" decoding=async loading="' +
+      (i < 4 ? 'eager' : 'lazy') +
+      '" fetchpriority="' +
+      (i === 0 ? 'high' : 'auto') +
+      '">'
     return b(
       'venue:' + i,
       image +
@@ -194,121 +184,31 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
         details +
         '</span></span>' +
         ic('ChevronRight', 18),
-      'venue-row' + (p.path !== undefined ? ' mapped' : ''),
+      'venue-row',
     )
   }
-  function append(s, items) {
+  function more(s) {
+    if (s !== state || !s.list.isConnected) return
+    watch.disconnect()
     const start = s.shown.length
-    for (const p of items) {
-      if (p.tile) streetsAt(p)
-      s.seen.add(normalize(p.name))
-      s.shown.push(p)
-    }
-    if (state === s && s.list.isConnected) {
+    const items = s.featured.splice(0, 8).filter(hasPhoto)
+    s.shown.push(...items)
+    if (items.length) {
+      const before = s.list.childElementCount
       s.list.insertAdjacentHTML('beforeend', items.map((p, j) => markup(p, start + j, s)).join(''))
-      for (let i = start; i < s.shown.length; i++) previews.observe(s.list.children[i])
+      for (const row of Array.from(s.list.children).slice(before)) previews.observe(row)
     }
+    tail(s)
   }
-  async function expand(s) {
-    if (s.fetching || s.exhausted) return
-    s.fetching = true
-    try {
-      for (let i = 0; i < 5 && s.pool.size < 35; i++) {
-        const next = s.next || s.grid.next().value
-        if (!next) {
-          s.exhausted = true
-          break
-        }
-        s.next = next
-        const { x, y } = next
-        const response = await fetch('/discover?x=' + x + '&y=' + y + '&v=2', {
-          signal: AbortSignal.timeout(10500),
-        })
-        if (!response.ok) throw Error()
-        const { places, streets, branches = [] } = await response.json()
-        if (state !== s) return
-        const tile = { x, y, streets }
-        s.next = null
-        for (const row of branches) {
-          const place = nycPlace(row)
-          if (s.district) {
-            if (neighborhood(place) !== s.district) continue
-            place.area = s.district
-          }
-          const k = normalize(place.name)
-          if (!k || s.reserve.has(k) || s.seen.has(k)) continue
-          if (!s.pool.has(k) || distance(s.center, place) < distance(s.center, s.pool.get(k)))
-            s.pool.set(k, {...place,tile})
-        }
-        for (const [index, [name, kind, lat, lon]] of places.entries()) {
-          if (s.district && neighborhood({ lat, lon }) !== s.district) continue
-          const k = normalize(name)
-          if (!k || s.reserve.has(k) || s.seen.has(k) || s.pool.get(k)?.id) continue
-          const place = {
-            name,
-            kind,
-            lat,
-            lon,
-            tile,
-            area: s.district || (s.center.gps ? 'Nearby' : s.center.label),
-            mapRef: { x, y, index, name },
-            img: kind === 'Bar' ? 12 : 13,
-          }
-          if (!s.pool.has(k) || distance(s.center, place) < distance(s.center, s.pool.get(k)))
-            s.pool.set(k, place)
-        }
-      }
-      s.failed = false
-    } catch {
-      s.failed = true
-    } finally {
-      s.fetching = false
-    }
-  }
-  async function more(s) {
-    if (s.loading || s !== state || !s.list.isConnected) return
-    s.loading = true
-    watch?.disconnect()
-    s.tail.innerHTML = ''
-    if ((!s.featured.length || s.localFirst) && !s.pool.size) {
-      s.tail.textContent = s.district ? 'Finding places in ' + s.district + '…' : 'Finding nearby places…'
-      await (s.pending || expand(s))
-    }
-    if (s !== state) return
-    const count = s.featured.length ? 4 : 12
-    const candidates = Array.from(s.pool.values())
-      .sort((a, b) => distance(s.center, a) - distance(s.center, b))
-      .slice(0, 100)
-    const nearby = order(candidates, s.center, s.hour, s.profile, s.day, s.cuisine, count)
-    for (const p of nearby) s.pool.delete(normalize(p.name))
-    const items = []
-    if (s.localFirst) items.push(...nearby.splice(0, 2))
-    while (s.featured.length && items.length < 8) {
-      items.push(...s.featured.splice(0, 2))
-      if (s.shown.length + items.length >= 6) items.push(...nearby.splice(0, 1))
-    }
-    items.push(...nearby)
-    append(s, items)
-    s.loading = false
-    if (!s.list.isConnected) return
-    if (!items.length) {
+  function tail(s) {
+    if (s.featured.length) {
+      s.tail.innerHTML = b('moreVenues', 'More places', 'link')
+      watch.observe(s.tail)
+    } else {
       s.tail.innerHTML =
-        '<p>' +
-        (s.failed ? 'Nearby places are temporarily unavailable.' : 'No more places in this area.') +
-        '</p>' +
-        b(
-          s.exhausted ? 'around' : 'moreVenues',
-          s.exhausted ? 'Change area' : s.failed ? 'Retry' : s.district ? 'More places' : 'Search farther',
-          'link',
-        )
-      return
+        (s.list.childElementCount ? '' : '<p>No restaurant photos in this area yet.</p>') +
+        b('around', 'Change area', 'link')
     }
-    s.tail.innerHTML = b('moreVenues', 'More places', 'link')
-    watch.observe(s.tail)
-    if (s.pool.size < 25 && !s.failed && !s.exhausted)
-      s.pending = expand(s).finally(() => {
-        s.pending = null
-      })
   }
   function show(catalog, profile, day, cuisine, area) {
     if (!locationRequest) locate(true)
@@ -321,40 +221,13 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     const slot = period(hour)
     const key = JSON.stringify([profile?.at, day, cuisine, center.label, center.lat, center.lon, slot[0], locating])
     if (!state || state.key !== key) {
-      const reviewed = localCatalog(catalog)
-      const options = reviewed.filter((p) =>
-        district ? p.area === district : distance(center, p) < 3.2)
-      // A duplicate from a map tile must not bypass the catalog classification.
-      const names = new Set((district ? reviewed : options).map((v) => normalize(v.name)))
-      // Imported suggestions have street addresses but no verified neighborhood.
-      const extras = district ? [] : profile?.extra || []
-      for (const p of extras) {
-        const k = normalize(p.name)
-        if (
-          !names.has(k) &&
-          ((nearNY(center) && /new york|nyc/i.test(p.address)) ||
-            (!center.gps &&
-              normalize(center.label) &&
-              normalize(p.address).includes(normalize(center.label))))
-        ) {
-          options.push(p)
-          names.add(k)
-        }
-      }
-      const localFirst = !options.some((p) => p.photo && distance(center, p) < 1)
+      const options = localCatalog(catalog).filter(p =>
+        hasPhoto(p) && (district ? p.area === district : distance(center, p) < 3.2))
       state = {
         key,
         center,
-        day,
-        cuisine,
-        profile,
-        hour,
-        localFirst,
         district,
-        grid: district ? neighborhoodCells(center, district) : cells(center),
-        pool: new Map(),
-        seen: new Set(),
-        reserve: names,
+        profile,
         featured: order(options, center, hour, profile, day, cuisine, options.length),
         shown: [],
         scroll: 0,
@@ -399,10 +272,9 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     )
     if (!s.shown.length) more(s)
     else {
-      s.list.innerHTML = s.shown.map((p, i) => markup(p, i, s)).join('')
+      s.list.innerHTML = s.shown.map((p, i) => (hasPhoto(p) ? markup(p, i, s) : '')).join('')
       for (const row of s.list.children) previews.observe(row)
-      s.tail.innerHTML = b('moreVenues', 'More places', 'link')
-      watch.observe(s.tail)
+      tail(s)
     }
     if (s.scroll)
       requestAnimationFrame(() => {
@@ -430,7 +302,6 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
   }
 }
 export function exploreHero(p) {
-  if (p.path !== undefined) return '<div class=hero-plan>' + pin(p) + '</div>'
   return '<img class=hero-photo src="' + photo(p) + '" alt="">'
 }
 export function publicPlace(p) {

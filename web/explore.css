@@ -105,8 +105,7 @@ body {
   margin-bottom: 24px;
   contain: layout style;
 }
-.venue-row > img,
-.venue-row > .hero-plan {
+.venue-row > img {
   grid-column: 1/-1;
   width: 100%;
   height: auto;
@@ -115,11 +114,6 @@ body {
   border-radius: 21px;
   background: #f5f3f1;
   display: block;
-}
-.venue-row > img.missing {
-  object-fit: contain;
-  padding: 12%;
-  background: var(--p);
 }
 .venue-row > svg:last-child {
   justify-self: end;
@@ -136,42 +130,8 @@ body {
 .venue-row[data-contact] {
   opacity: 0.78;
 }
-.venue-row.mapped {
-  grid-template-columns: 84px minmax(0, 1fr) 18px;
-  column-gap: 13px;
-  padding: 13px 0;
-  border-top: 1px solid var(--l);
-  margin: 0;
-}
-.mapped + .venue-row:not(.mapped) {
-  margin-top: 16px;
-}
-.venue-row.mapped strong {
-  font-size: 27px;
-}
-.mini-plan {
-  width: 100%;
-  border-radius: 16px;
-  background: #eceae8;
-  display: block;
-}
-.hero-plan {
-  overflow: hidden;
-  height: clamp(155px, 24dvh, 238px);
-  border-radius: 22px;
-  display: grid;
-  align-content: center;
-  margin-top: 8px;
-}
-.hero-plan .mini-plan {
-  width: 100%;
-  border-radius: 0;
-}
 .feed-list .venue-row:nth-child(n + 14) {
   content-visibility: auto;
-  contain-intrinsic-block-size: auto 111px;
-}
-.feed-list .venue-row:not(.mapped):nth-child(n + 14) {
   contain-intrinsic-block-size: auto 277px;
 }
 .feed-tail {

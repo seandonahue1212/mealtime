@@ -4,7 +4,7 @@ import { nycMenu } from './nyc-menus.js'
 import { directory, searchCity } from './nyc.js'
 import { mountCityMap } from './city-map.js'
 import { featuredKey } from './neighborhoods.js'
-import {createExplorer,exploreHero,publicPlace,photo} from './explore.js'
+import {createExplorer,exploreHero,publicPlace,photo,hasPhoto} from './explore.js'
 import { mountArea, areaLabel, distance, nearby, defaultRadius } from './area.js'
 import {recommend,benefitFor,validateProfile,merchant} from './dining.js'
 import {openPreference} from './preferences.js'
@@ -490,9 +490,10 @@ let displayedPicks=[]
 function suggestions(){
   const date = day >= today() ? day : today()
   const profile = localDining()
-  displayedPicks = profile && dining.date === date && dining.cuisine === account.cuisine
+  const ranked = profile && dining.date === date && dining.cuisine === account.cuisine
     ? dining.order.map(id => catalog.find(p => p.id === id)).filter(Boolean)
     : recommend(catalog, profile, date, Date.now(), account?.cuisine)
+  displayedPicks = ranked.filter(hasPhoto)
   return displayedPicks
 }
 let previewPlace, previewBack

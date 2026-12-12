@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { order, photo, publicPlace } from '../web/explore.js'
+import { order, photo, publicPlace, hasPhoto } from '../web/explore.js'
 import { areas, cells, localCatalog, period } from '../web/neighborhoods.js'
 import { neighborhood, neighborhoodCells } from '../web/districts.js'
 import { cityTile } from '../netlify/server/nyc.mjs'
@@ -11,6 +11,12 @@ import { diningProfile } from '../web/dining.js'
 
 const all = localCatalog(venues)
 const day = '2026-12-12'
+test('only dedicated venue photos qualify for recommendations', () => {
+  assert.ok(all.every(hasPhoto))
+  assert.equal(hasPhoto({id:'nyc-50112529', name:'At 43 Bayard', img:13}), false)
+  assert.equal(hasPhoto({name:'Unreviewed', photo:'unknown', img:12}), false)
+  assert.equal(hasPhoto({...all.at(-1), address:'Another branch'}), false)
+})
 test('time of day changes the opening picks and favors bars late at night', () => {
   assert.deepEqual(
     [4, 5, 10, 11, 15, 16, 20, 21].map((h) => period(h)[0]),

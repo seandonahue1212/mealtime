@@ -1,6 +1,8 @@
+import { streetStyle, installSymbols } from './map-style.js'
 const mile = 1609.344
-const center = ({ lat, lon }) => [lat, lon]
-const initial = { lat: 40.717, lon: -74.007, radius: 0.5 }
+const center = ({ lat, lon }) => [lon, lat]
+export const defaultRadius = 0.15
+const initial = { lat: 40.717, lon: -74.007, radius: defaultRadius }
 const areaLabel = ({ area, zone }) =>
   zone ? `${area || 'Pinned area'} · ${zone.radius.toFixed(2)} mi radius` : area
 function distance(zone, place) {
@@ -93,150 +95,193 @@ function searchForm(form, choose, signal) {
   )
 }
 
+// The projected world is 512 pixels wide at zoom 0. Using the same spherical
+// radius as distance() keeps the map and the restaurant filter in agreement.
+function radiusAtZoomZero(lat, pixels) {
+  return (2 * Math.PI * 6371000 * Math.cos((lat * Math.PI) / 180) * pixels) / (512 * mile)
+}
+function diameter(el) {
+  return Math.min(el.clientWidth * 0.75, el.clientHeight - 56)
+}
+
+function setupPicker(root, map, zone, name, signal) {
+  const el = map.getContainer()
+  const range = root.querySelector('#range')
+  const value = root.querySelector('output')
+  const pin = root.querySelector('.pin-title')
+  const ring = document.createElement('div')
+  ring.className = 'area-ring'
+  ring.setAttribute('aria-hidden', 'true')
+  // Keep the fixed ring completely outside the moving, clipped WebGL canvas.
+  el.after(ring)
+  const min = Number(range.min),
+    max = Number(range.max)
+  let radius = zone.radius,
+    label = name,
+    origin = map.getCenter(),
+    scale,
+    latitude,
+    positioning = false
+  function display() {
+    const miles = radius.toFixed(2)
+    value.textContent = `${miles} mi`
+    range.setAttribute('aria-valuetext', `${miles} miles`)
+    range.style.setProperty('--progress', `${(100 * (radius - min)) / (max - min)}%`)
+  }
+  function showCenter() {
+    const c = map.getCenter()
+    pin.textContent = label || 'Drag the map or tap to move the pin'
+    pin.title = `${c.lat.toFixed(6)}, ${c.lng.toFixed(6)}`
+  }
+  function frame(point = map.getCenter()) {
+    const size = diameter(el)
+    ring.style.width = `${size}px`
+    latitude = point.lat
+    scale = radiusAtZoomZero(latitude, size / 2)
+    positioning = true
+    try {
+      map.setMaxZoom(Math.log2(scale / min))
+      map.setMinZoom(Math.log2(scale / max))
+      map.jumpTo({ center: point, zoom: Math.log2(scale / radius) })
+    } finally {
+      positioning = false
+    }
+    showCenter()
+  }
+  frame()
+  display()
+  map.on('move', showCenter)
+  map.on('click', (e) => map.jumpTo({ center: e.lngLat }))
+  map.on('moveend', () => {
+    if (positioning) return
+    const c = map.getCenter()
+    if (c.distanceTo(origin) > Math.max(350, radius * mile)) {
+      label = ''
+      showCenter()
+    }
+    if (Math.abs(c.lat - latitude) > 1e-6) frame(c)
+  })
+  map.on('zoom', () => {
+    if (positioning) return
+    radius = Math.max(min, Math.min(max, scale / 2 ** map.getZoom()))
+    range.value = String(radius)
+    display()
+  })
+  map.on('resize', () => frame())
+  range.addEventListener(
+    'input',
+    () => {
+      radius = range.valueAsNumber
+      display()
+      positioning = true
+      try {
+        map.jumpTo({ zoom: Math.log2(scale / radius) })
+      } finally {
+        positioning = false
+      }
+    },
+    { signal },
+  )
+  searchForm(
+    root.querySelector('#area-search'),
+    ([lat, lng], title) => {
+      label = title
+      frame({ lat, lng })
+      origin = map.getCenter()
+    },
+    signal,
+  )
+  return () => {
+    const c = map.getCenter()
+    return {
+      area: label || 'Pinned area',
+      zone: { lat: +c.lat.toFixed(6), lon: +c.lng.toFixed(6), radius },
+    }
+  }
+}
+function showSharedArea(gl, map, plan) {
+  const zone = plan.zone
+  if (zone) {
+    const ring = document.createElement('div')
+    ring.className = 'area-ring shared-ring'
+    const scale = radiusAtZoomZero(zone.lat, 1)
+    function adjust() {
+      ring.style.width = `${(2 * zone.radius * 2 ** map.getZoom()) / scale}px`
+    }
+    adjust()
+    map.on('zoom', adjust)
+    new gl.Marker({ element: ring, subpixelPositioning: true }).setLngLat(center(zone)).addTo(map)
+  }
+  const bounds = new gl.LngLatBounds()
+  plan.places.forEach((p, i) => {
+    if (!Number.isFinite(p.lat) || !Number.isFinite(p.lon)) return
+    bounds.extend(center(p))
+    const marker = document.createElement('button')
+    marker.className = 'area-marker'
+    marker.type = 'button'
+    marker.dataset.a = 'detail:' + p.id
+    marker.setAttribute('aria-label', p.name)
+    marker.textContent = i + 1
+    new gl.Marker({ element: marker }).setLngLat(center(p)).addTo(map)
+  })
+  if (!zone && !bounds.isEmpty()) map.fitBounds(bounds, { padding: 68, maxZoom: 15, duration: 0 })
+}
+
 function mountArea(root, plan) {
   const lifetime = new AbortController()
-  const signal = lifetime.signal
   let map, resize, read
   const note = root.querySelector('.map-note')
   const save = root.querySelector('[data-a=usearea]')
   async function start() {
-    await import('./leaflet.js')
-    if (signal.aborted) return
-    const L = window.L
+    await import('./maplibre-gl.js')
+    if (lifetime.signal.aborted) return
+    const gl = window.maplibregl
     const el = root.querySelector('.area-map')
-    const zone = plan.zone || initial
-    let label = plan.zone ? plan.area : ''
-    let radius = zone.radius
-    map = L.map(el, {
-      zoomSnap: 0.25,
-      minZoom: 3,
-      maxZoom: 19,
-      zoomAnimation: false,
-      fadeAnimation: false,
-      scrollWheelZoom: !!save,
-      doubleClickZoom: !save,
-      maxBounds: [
-        [-85, -180],
-        [85, 180],
-      ],
-      maxBoundsViscosity: 1,
+    const zone =
+      plan.zone ||
+      (save ? initial : plan.places.find((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon)))
+    map = new gl.Map({
+      container: el,
+      style: streetStyle(),
+      center: center(zone),
+      zoom: zone.radius
+        ? Math.log2(radiusAtZoomZero(zone.lat, diameter(el) / 2) / zone.radius)
+        : 15,
+      minZoom: 4,
+      maxZoom: 23,
+      maxPitch: 0,
+      dragRotate: false,
+      touchPitch: false,
+      boxZoom: false,
+      doubleClickZoom: false,
+      touchZoomRotate: save ? { around: 'center' } : true,
+      scrollZoom: save ? { around: 'center' } : false,
+      attributionControl: false,
+      renderWorldCopies: false,
+      fadeDuration: 0,
     })
-    map.attributionControl.setPrefix(false)
-    map.zoomControl.setPosition('bottomleft')
-    const hint = save ? 'Drag the map or tap to move the pin' : ''
-    note.textContent = hint
-    const ring = L.circle(center(zone), {
-      radius: radius * mile,
-      color: '#bf233b',
-      weight: 2,
-      fillOpacity: 0.13,
-      interactive: false,
-    }).addTo(map)
-    const dot = L.circleMarker(center(zone), {
-      radius: 7,
-      color: 'white',
-      weight: 3,
-      fillColor: '#bf233b',
-      fillOpacity: 1,
-      interactive: false,
-    }).addTo(map)
-    function fit() {
-      map.fitBounds(ring.getBounds(), { padding: [46, 46], animate: false })
-    }
-    map.setView(center(zone), 13)
-    fit()
-    const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      referrerPolicy: 'origin',
-      attribution:
-        '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>',
+    map.touchZoomRotate.disableRotation()
+    map.addControl(new gl.NavigationControl({ showCompass: false }), 'bottom-left')
+    map.addControl(new gl.AttributionControl({ compact: false }), 'bottom-right')
+    map.once('style.load', () => installSymbols(map, !!save))
+    map.once('load', () => {
+      el.dataset.loaded = 'true'
+      note.textContent = ''
     })
-    tiles
-      .on('load', () => {
-        note.textContent = el.querySelector('img.leaflet-tile-loaded')
-          ? hint
-          : 'Map unavailable. Check your connection.'
-      })
-      .addTo(map)
-    resize = new ResizeObserver(() => map.invalidateSize({ pan: true, animate: false }))
+    map.on('error', (e) => {
+      if (!el.dataset.loaded) note.textContent = 'Map unavailable. Check your connection.'
+      console.warn('Map rendering', e.error?.message)
+    })
+    if (save) {
+      read = setupPicker(root, map, zone, plan.zone ? plan.area : '', lifetime.signal)
+      save.disabled = false
+    } else showSharedArea(gl, map, plan)
+    resize = new ResizeObserver(() => map.resize())
     resize.observe(el)
-    if (!save) {
-      plan.places.forEach((p, i) => {
-        if (distance(zone, p) === null) return
-        const marker = document.createElement('button')
-        marker.type = 'button'
-        marker.dataset.a = 'detail:' + p.id
-        marker.setAttribute('aria-label', p.name)
-        marker.textContent = i + 1
-        L.marker(center(p), {
-          keyboard: false,
-          icon: L.divIcon({ html: marker, iconSize: [36, 36], className: 'area-marker' }),
-        }).addTo(map)
-      })
-      return
-    }
-    const range = root.querySelector('#range')
-    const value = root.querySelector('output')
-    const pin = root.querySelector('.pin-title')
-    function update() {
-      const c = map.getCenter()
-      ring.setLatLng(c)
-      dot.setLatLng(c)
-      pin.textContent = label || `${c.lat.toFixed(4)}, ${c.lng.toFixed(4)}`
-    }
-    map.on('move', update)
-    map.on('click', (e) => map.panTo(e.latlng, { animate: false }))
-    let origin = map.getCenter()
-    map.on('moveend', () => {
-      if (map.getCenter().distanceTo(origin) > Math.max(350, radius * mile)) {
-        label = ''
-        update()
-      }
-    })
-    searchForm(
-      root.querySelector('#area-search'),
-      (point, title) => {
-        map.setView(point, map.getZoom(), { animate: false })
-        origin = map.getCenter()
-        label = title
-        update()
-        fit()
-      },
-      signal,
-    )
-    function change() {
-      radius = range.valueAsNumber
-      ring.setRadius(radius * mile)
-      const miles = radius.toFixed(2)
-      value.textContent = `${miles} mi`
-      range.setAttribute('aria-valuetext', `${miles} miles`)
-      const progress = (radius - range.min) / (range.max - range.min)
-      range.style.setProperty('--progress', `${100 * progress}%`)
-    }
-    // Keep the map still while dragging. Reframe only after the thumb settles.
-    function frameCircle() {
-      const bounds = ring.getBounds()
-      const diameter =
-        map.latLngToLayerPoint(bounds.getNorthEast()).x -
-        map.latLngToLayerPoint(bounds.getSouthWest()).x
-      const size = map.getSize()
-      if (diameter > Math.min(size.x, size.y) - 24 || diameter < Math.min(size.x, size.y) * 0.28)
-        fit()
-    }
-    range.addEventListener('input', change)
-    range.addEventListener('change', frameCircle)
-    update()
-    change()
-    read = () => {
-      const c = map.getCenter()
-      return {
-        area: label || 'Pinned area',
-        zone: { lat: +c.lat.toFixed(6), lon: +c.lng.toFixed(6), radius },
-      }
-    }
-    save.disabled = false
   }
-  start().catch(() => {
+  start().catch((err) => {
+    if (lifetime.signal.aborted) return
+    console.warn('Map initialization', err.message)
     note.textContent = 'Map unavailable. Go back and type a location.'
   })
   return {
@@ -249,4 +294,4 @@ function mountArea(root, plan) {
   }
 }
 
-export { areaLabel, nearby, distance, mountArea }
+export { areaLabel, nearby, distance, mountArea, radiusAtZoomZero }

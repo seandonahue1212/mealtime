@@ -8,7 +8,10 @@ async function review() {
   const engine = process.env.WEBKIT ? webkit : chromium
   const browser = await engine.launch({ executablePath: process.env.WEBKIT || process.env.BROWSER })
   const phone = {
-    viewport: { width: Number(process.env.WIDTH) || 390, height: 780 },
+    viewport: {
+      width: Number(process.env.WIDTH) || 390,
+      height: Number(process.env.HEIGHT) || 780,
+    },
     isMobile: true,
     hasTouch: true,
   }
@@ -16,7 +19,12 @@ async function review() {
     guest = await browser.newPage(phone)
   let errors = []
   for (const p of [host, guest]) {
-    p.setDefaultTimeout(10000)
+    p.setDefaultTimeout(18000)
+    p.on('console', (msg) => {
+      if (msg.text().startsWith('Map initialization')) errors.push(msg.text())
+      if (msg.type() === 'error' || msg.text().startsWith('Map '))
+        console.log(msg.text().slice(0, 280))
+    })
     p.on('pageerror', (e) => errors.push(e.message))
   }
   const shot = async (p, n) => {
@@ -48,33 +56,89 @@ async function review() {
     await tap(host, 'editplan')
     assert.equal(await host.inputValue('#where'), 'Soho')
     await tap(host, 'pickarea')
+    await host.waitForSelector('.area-map[data-loaded]')
     await tap(host, 'edit')
     assert.equal(await host.inputValue('#where'), 'Soho')
     console.log('Location-only invite, reload, edit and cancel passed')
     await host.goto(base)
     await tap(host, 'new')
     await host.fill('[name=name]', 'Mia')
+    await host.evaluate(async () => {
+      await import('/maplibre-gl.js')
+      const gl = window.maplibregl
+      gl.Map = class extends gl.Map {
+        constructor(options) {
+          super(options)
+          window.reviewMap = this
+        }
+      }
+    })
     await host.locator('[name=invite]').check()
     await host.locator('[name=suggest]').check()
     await tap(host, 'pickarea')
     await host.locator('[data-a=usearea]:enabled').waitFor()
-    await host.waitForSelector('img.leaflet-tile-loaded')
+    await host.waitForSelector('.area-map[data-loaded]')
+    assert.equal(await host.textContent('output'), '0.15 mi')
     await shot(host, 'picker')
+    await host.locator('#range').fill('0.5')
     if (process.env.SEARCH) {
       await host.fill('input[name=q]', 'Tribeca, New York')
       await host.tap('#area-search button[type=submit]')
       await host.locator('.area-results button').first().tap()
       console.log('Found', await host.textContent('.pin-title'))
     }
-    const before = await host.textContent('.pin-title')
+    const before = await host.getAttribute('.pin-title', 'title')
     await host.locator('.area-map').tap({ position: { x: 70, y: 145 } })
     await host.waitForTimeout(300)
-    if (!process.env.SEARCH) assert.notEqual(await host.textContent('.pin-title'), before)
-    const circle = host.locator('.leaflet-overlay-pane path').first()
-    const width = (await circle.boundingBox()).width
+    if (!process.env.SEARCH) assert.notEqual(await host.getAttribute('.pin-title', 'title'), before)
+    const circle = host.locator('.area-ring')
+    const map = host.locator('.area-map')
+    const checkRing = async () => {
+      const area = await map.boundingBox()
+      const ring = await circle.boundingBox()
+      assert.ok(Math.abs(ring.width - Math.min(area.width * 0.75, area.height - 56)) < 1)
+      assert.ok(Math.abs(ring.height - ring.width) < 1)
+      assert.ok(Math.abs(ring.x + ring.width / 2 - area.x - area.width / 2) < 1)
+      assert.ok(Math.abs(ring.y + ring.height / 2 - area.y - area.height / 2) < 1)
+    }
+    await checkRing()
+    const pin = await host.getAttribute('.pin-title', 'title')
+    const tileScale = () => host.evaluate(() => 512 * 2 ** window.reviewMap.getZoom())
     const range = host.locator('#range')
     assert.equal(await range.getAttribute('step'), 'any')
     assert.equal(await host.textContent('output'), '0.50 mi')
+    const initialScale = await tileScale()
+    await host.tap('.maplibregl-ctrl-zoom-in')
+    await host.waitForTimeout(450)
+    await checkRing()
+    assert.equal(await host.textContent('output'), '0.25 mi')
+    await host.tap('.maplibregl-ctrl-zoom-out')
+    await host.waitForTimeout(450)
+    assert.equal(await host.textContent('output'), '0.50 mi')
+    if (engine === chromium) {
+      const session = await host.context().newCDPSession(host)
+      const area = await map.boundingBox()
+      const pinch = async (type, offset) =>
+        session.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: offset
+            ? [-1, 1].map((side, id) => ({
+                x: area.x + area.width / 2 + side * offset,
+                y: area.y + area.height / 2,
+                id,
+              }))
+            : [],
+        })
+      await pinch('touchStart', 40)
+      await pinch('touchMove', 60)
+      await pinch('touchMove', 80)
+      await host.waitForTimeout(80)
+      await pinch('touchEnd')
+      await checkRing()
+      assert.ok(Math.abs(Number(await range.inputValue()) - 0.25) < 0.01)
+      await range.fill('0.5')
+      await session.detach()
+    }
     const box = await range.boundingBox()
     const trackX = box.x + 14
     const trackY = box.y + box.height / 2
@@ -86,14 +150,24 @@ async function review() {
       await host.mouse.move(position(0.36) + x, trackY)
       const current = Number(await range.inputValue())
       assert.equal(await host.textContent('output'), current.toFixed(2) + ' mi')
+      await checkRing()
+      assert.ok(Math.abs((await tileScale()) / initialScale - 0.5 / current) < 0.01)
       radii.push(current)
     }
     await host.mouse.up()
     assert.ok(new Set(radii).size > 10, 'Slider should respond to single-pixel movement')
-    assert.ok((await circle.boundingBox()).width > width)
+    await checkRing()
+    assert.equal(await host.getAttribute('.pin-title', 'title'), pin)
     await range.press('Home')
     assert.equal(await host.textContent('output'), '0.05 mi')
+    await checkRing()
     await shot(host, 'minimum')
+    await host.evaluate(() => window.reviewMap.jumpTo({ center: [-73.9936, 40.7237] }))
+    await range.fill('0.15')
+    await range.blur()
+    await host.waitForFunction(() => window.reviewMap.loaded())
+    await checkRing()
+    await shot(host, 'reference')
     await range.fill('0.60321')
     assert.equal(await host.textContent('output'), '0.60 mi')
     await shot(host, 'moved')
@@ -108,14 +182,14 @@ async function review() {
     await guest.locator('[data-a=inviteMap]').waitFor()
     await shot(guest, 'invitation')
     await tap(guest, 'inviteMap')
-    await guest.waitForSelector('.leaflet-overlay-pane path')
+    await guest.waitForSelector('.area-map[data-loaded] .shared-ring')
     await shot(guest, 'preview')
     await tap(guest, 'invitation')
     await tap(guest, 'in')
     await guest.fill('[name=name]', 'Sam')
     await tap(guest, 'reply')
     await tap(guest, 'map')
-    await guest.waitForSelector('.leaflet-overlay-pane path')
+    await guest.waitForSelector('.area-map[data-loaded] .shared-ring')
     assert.match(await guest.textContent('h2'), /0\.60 mi/)
     await tap(guest, 'table')
     await tap(guest, 'add')
@@ -131,6 +205,7 @@ async function review() {
     assert.ok(Math.abs(Number(await host.inputValue('#range')) - 0.60321) < 1e-6)
     await host.locator('#range').press('End')
     assert.equal(await host.textContent('output'), '1.50 mi')
+    await checkRing()
     await shot(host, 'maximum')
     await tap(host, 'usearea')
     await tap(host, 'saveplan')

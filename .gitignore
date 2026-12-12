@@ -15,6 +15,6 @@ output/playwright/
 *.f32
 *.aiff
 web/show/
-web/leaflet.js
-web/leaflet.css
-web/LEAFLET-LICENSE.txt
+web/maplibre-gl.js
+web/maplibre-gl.css
+web/MAPLIBRE-LICENSE.txt

@@ -123,6 +123,7 @@ async function run([label, engine, width, height]) {
     p = host
     await inspect('table', 'review')
     await tap('map')
+    await p.waitForSelector('.area-map[data-loaded]')
     await inspect('map', 'table')
     await tap('table')
     await tap('vote')

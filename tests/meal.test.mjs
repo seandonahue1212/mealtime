@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { create, mutate, getView, match, id, member } from '../netlify/server/meal.mjs'
-import { areaLabel, distance, nearby } from '../web/area.js'
+import { areaLabel, distance, nearby, radiusAtZoomZero } from '../web/area.js'
 import { rank, tied } from '../web/rank.js'
 import { purpose, start } from '../scripts/member.mjs'
 const h = id(),
@@ -228,6 +228,18 @@ test('a map circle alone is shared, editable only by the host and removable', ()
     { lon: NaN },
   ]) {
     assert.throws(() => setup({ zone: { ...zone, ...change } }), /valid map/)
+  }
+})
+
+test('map scale matches the radius at different latitudes and zooms', () => {
+  for (const lat of [0, 40.72, 65, -32]) {
+    for (const radius of [0.05, 0.15, 0.60321, 1.5]) {
+      const pixels = 187.5
+      const zoom = Math.log2(radiusAtZoomZero(lat, pixels) / radius)
+      const lon = (360 * pixels) / (512 * 2 ** zoom)
+      const miles = distance({ lat, lon: 0 }, { lat, lon })
+      assert.ok(Math.abs(miles - radius) < 0.00001)
+    }
   }
 })
 

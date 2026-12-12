@@ -114,7 +114,7 @@
   min-height: 255px;
   flex: 1;
   overflow: hidden;
-  background: #f4f2ee;
+  background: #eee;
 }
 .area-map {
   position: absolute;
@@ -123,31 +123,57 @@
   font-family: var(--n);
   letter-spacing: normal;
 }
-.area-map .leaflet-tile-pane {
-  filter: saturate(0.48);
+.area-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  aspect-ratio: 1;
+  border: 2px solid var(--r);
+  border-radius: 50%;
+  background: rgb(191 35 59 / 6%);
+  pointer-events: none;
+  z-index: 1;
+  display: grid;
+  place-items: center;
 }
-.area-map .leaflet-control-attribution {
-  background: #ffffffeb;
-  color: var(--b);
-  font-size: 12px;
+.area-ring::after {
+  content: '';
+  width: 11px;
+  height: 11px;
+  border: 3px solid white;
+  border-radius: 50%;
+  background: var(--r);
 }
-.area-map .leaflet-control-attribution a {
-  color: var(--b);
-  text-decoration: underline;
+.area-ring.shared-ring {
+  top: 0;
+  left: 0;
+  z-index: 0;
 }
-.area-map .leaflet-control-zoom {
-  border: none;
-  box-shadow: 0 1px 10px #25172025;
-  border-radius: 16px;
+.area-map .maplibregl-ctrl-group {
+  border-radius: 17px;
+  box-shadow: 0 1px 10px #0002;
   overflow: hidden;
 }
-.area-map .leaflet-control-zoom a {
+.area-map .maplibregl-ctrl-group button {
   width: 42px;
   height: 42px;
-  line-height: 42px;
-  font: 500 25px/42px var(--n);
+}
+.area-map .maplibregl-ctrl-bottom-right {
+  max-width: calc(100% - 60px);
+}
+.area-map .maplibregl-ctrl-attrib {
+  background: #ffffffed;
+  color: #555;
+  font: 10.5px/17px var(--n);
+  text-align: right;
+  border-top-left-radius: 6px;
+}
+.area-map .maplibregl-ctrl-attrib a {
+  color: #333;
 }
 .map-note:not(:empty) {
+  z-index: 2;
   position: absolute;
   top: 14px;
   left: 50%;
@@ -163,14 +189,15 @@
   font-size: 13px;
   font-weight: 600;
 }
-.area-marker button {
+.area-map .area-marker {
+  z-index: 1;
   background: var(--r);
   border-radius: 50%;
   border: 2px solid white;
   box-shadow: 0 1px 4px #20101136;
   color: white;
-  width: 100%;
-  height: 100%;
+  width: 40px;
+  height: 40px;
   font-size: 16px;
 }
 .radius .row {
@@ -231,6 +258,7 @@
   margin: 20px 0 0;
 }
 .area-details .between {
+  gap: 14px;
   text-align: left;
 }
 [data-screen='map'] .area-canvas {

@@ -1,8 +1,8 @@
 import { mkdir, cp, readFile, writeFile } from "node:fs/promises";
 for (const ext of ['js', 'css']) {
-  await cp('node_modules/leaflet/dist/leaflet.' + ext, 'web/leaflet.' + ext)
+  await cp('node_modules/maplibre-gl/dist/maplibre-gl.' + ext, 'web/maplibre-gl.' + ext)
 }
-await cp('node_modules/leaflet/LICENSE', 'web/LEAFLET-LICENSE.txt')
+await cp('node_modules/maplibre-gl/LICENSE.txt', 'web/MAPLIBRE-LICENSE.txt')
 // Publish only presentation deliverables, never working notes, credentials or logs.
 await mkdir("web/show", { recursive: true });
 const viewer = await readFile("output/index.html", "utf8");

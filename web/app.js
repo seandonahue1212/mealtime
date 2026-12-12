@@ -1,4 +1,4 @@
-import { mountArea, areaLabel, distance, nearby } from './area.js'
+import { mountArea, areaLabel, distance, nearby, defaultRadius } from './area.js'
 import { tied } from './rank.js'
 import icons from './icons.js'
 import { feedback, installFeedback, pending, settleSelection } from './feedback.js'
@@ -445,7 +445,7 @@ function areaPicker() {
   ${mapCanvas}
   <div class="pad radius"><div class="row sm">${ic('MapPin', 16, red)}<span class=pin-title></span></div>
   <div class=between><label for=range>Radius</label><output for=range></output></div>
-  <input type=range id=range min=0.05 max=1.50 step=any value="${draft.zone?.radius ?? 0.5}">
+  <input type=range id=range min=0.05 max=1.50 step=any value="${draft.zone?.radius ?? defaultRadius}">
   <div class="between sm"><span>0.05 mi</span><span>1.50 mi</span></div></div>
   ${foot(b('usearea', 'Use this area', 'btn', 'disabled'))}`)
   activeMap = mountArea(app, draft)
@@ -719,12 +719,13 @@ function emptyPlaces() {
   ${m.host || m.suggest ? b('add', ic('Plus', 17) + 'Suggest the first place', 'link mid-link') : ''}</div>`
 }
 function sharedMap(invited = false) {
+  const located = m.zone || m.places.some((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon))
   const back = invited ? 'invitation' : 'table'
   const query = m.zone
     ? 'll=' + m.zone.lat + ',' + m.zone.lon + '&q=Restaurants'
     : 'q=' + encodeURIComponent(m.area + ' restaurants')
   draw(`${bar(back, '<b>Meal area</b>', !invited && (m.suggest || m.host) ? 'add' : null, 'Plus')}
-    ${m.zone ? mapCanvas : '<div class="mid"><img src=house.svg width="64%" alt=""></div>'}
+    ${located ? mapCanvas : '<div class="mid"><img src=house.svg width="64%" alt=""></div>'}
     <div class="pad area-details"><h2>${e(areaLabel(m))}</h2>
     ${linkout('https://maps.apple.com/?' + query, 'Open area in Maps')}
     ${
@@ -734,8 +735,9 @@ function sharedMap(invited = false) {
           ? m.places
               .map((p, i) => {
                 const miles = distance(m.zone, p)
-                const info =
-                  miles === null
+                const info = !m.zone
+                  ? e(status(p))
+                  : miles === null
                     ? 'Distance unknown'
                     : miles.toFixed(2) + ' mi' + (miles > m.zone.radius ? ' · Outside area' : '')
                 return b(
@@ -747,7 +749,7 @@ function sharedMap(invited = false) {
                     '</b><div class=sm>' +
                     info +
                     '</div></div>' +
-                    ic('ChevronRight', 16),
+                    (selected === p.id ? ic('CircleCheck', 20, red) : ic('ChevronRight', 16)),
                   'between line',
                 )
               })
@@ -755,37 +757,8 @@ function sharedMap(invited = false) {
           : emptyPlaces()
     }</div>
     ${foot(b(back, invited ? 'Back to invitation' : 'Back to table'))}`)
-  if (m.zone) activeMap = mountArea(app, m)
+  if (located) activeMap = mountArea(app, m)
 }
-function map() {
-  if (m.zone || !m.places.length) return sharedMap()
-  const pins = [
-    [24, 66],
-    [64, 32],
-    [80, 63],
-    [15, 30],
-    [42, 46],
-  ]
-  const illustrated = m.places.every((p) => p.lat)
-  draw(`<div class="town ${illustrated ? 'located' : ''}">${bar('table', `<b class=tag>${ic('UsersRound', 17)}${m.guests.length} going</b>`, m.suggest || m.host ? 'add' : null, 'Plus')}
-  ${m.places
-    .slice(0, pins.length)
-    .map((p, i) =>
-      b(
-        'detail:' + p.id,
-        `<img src="p${p.img || 13}.jpg" alt=""><b>${i + 1}</b>`,
-        'pin ' + (selected === p.id ? 'chosen' : ''),
-        `aria-label="${e(p.name)}" style="left:${pins[i][0]}%;top:${pins[i][1]}%"`,
-      ),
-    )
-    .join('')}</div>
-  <div class="pad shortlist"><div class=between><h2>Our shortlist</h2>${faces(m.guests.slice(0, 4), 28)}</div>
-  <div class=sm>Illustration · Open a place for directions</div>
-  ${m.places.map((p, i) => b('detail:' + p.id, `<span class=ball>${i + 1}</span><div class=short><b>${e(p.name)}</b><div class=sm>${e(status(p))}</div></div>${selected === p.id ? ic('CircleCheck', 20, red) : ic('ChevronRight', 16)}`, 'between line ' + (selected === p.id ? 'chosen' : ''))).join('')}
-  ${linkout('https://maps.apple.com/?q=' + encodeURIComponent(m.area + ' restaurants'), 'Open area in Maps')}</div>
-  ${foot(b('table', 'Back to table'))}`)
-}
-
 function vote() {
   const p = m.places[viewVote]
   if (!p) return go('table')
@@ -908,7 +881,7 @@ function render() {
     case 'chat':
       return chat()
     case 'map':
-      return map()
+      return sharedMap()
     case 'vote':
       return vote()
     case 'check':

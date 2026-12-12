@@ -46,7 +46,7 @@
 .masthead button[data-a='profile'][data-contact] {
   background: #eeebec;
 }
-:where(.day.on, .pin, .tag, .picked-place, .quick-place, .invite-seat)[data-contact] {
+:where(.day.on, .area-marker, .tag, .picked-place, .quick-place, .invite-seat)[data-contact] {
   filter: brightness(0.9);
 }
 .day:not(.on)[data-contact],

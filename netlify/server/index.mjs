@@ -146,7 +146,7 @@ const server = createServer(async (req, res) => {
     }
     if (!cloud && /^\/(?:fonts\/)?[a-zA-Z0-9_.-]*$/.test(path) && !path.includes('..')) {
       let file = path === '/' ? 'index.html' : path.slice(1)
-      const root = /^leaflet\.(js|css)$/.test(file) ? 'node_modules/leaflet/dist/' : 'web/'
+      const root = /^maplibre-gl\.(js|css)$/.test(file) ? 'node_modules/maplibre-gl/dist/' : 'web/'
       const data = await readFile(root + file)
       res.setHeader(
         'Content-Type',

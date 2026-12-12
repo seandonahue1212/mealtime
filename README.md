@@ -38,6 +38,16 @@ For iPhone, open [the Xcode project](ios/Mealtime.xcodeproj), select your develo
 
 For iOS launch checks, keep the generated scene manifest enabled. `MealScene` creates the window for each connected scene. Launch the Debug build on a device and wait for `Mealtime: first interactive screen visible` in the console. Then relaunch without the debugger and verify that **My meals** stays open. A process launch message alone does not verify startup.
 
+### Personal restaurant suggestions
+
+Run `npm run host` on the Mac. Open [the dining companion](http://localhost:45454/#picks), choose **Connect Bilt**, complete member consent, then select **Prepare my picks**. In Mealtime open **Profile → Bilt dining picks** and import the 16-character code within five minutes. If a tool needs additional fields, run that read in the companion before preparing a new code.
+
+The companion discovers read-only tools for card transactions, offers and dining search. It requests up to 90 days where the tool supports a date range. It can look up three unfamiliar restaurant names through Bilt. A member sign-in and compatible structured data are required for personalized results. Without them, everyone can still browse rotating New York picks.
+
+Home favors new places serving familiar cuisines. Repeat visits and expensive checks carry no extra weight. When choices allow, the first three include at most one familiar restaurant and one with a benefit. The two boosts never stack. Open a restaurant to see a private benefit only when the member is explicitly eligible and the merchant, address and dates match. Check the current terms in Bilt before paying.
+
+The companion sends an AES-GCM encrypted summary to a temporary server relay. The single-use code stays off the server. The device keeps cuisines, recognized restaurant names, additional places and benefit details locally. Only the restaurant you add goes into the meal. Picks last up to 14 days and benefits expire here within 24 hours. Import a new code to refresh. Remove the summary in your profile.
+
 ### Optional laptop companion
 
 Run `npm run host` on the host computer. Use the deployed app on that laptop, then **More → Bilt dining → Open host companion**. The companion listens only on loopback at [localhost:45454](http://localhost:45454). Connect with an eligible Bilt event account. Select a tool and review its request fields before running it. Tools depend on account access. The app matches exact merchant names in structured results. Inspect branch, eligibility and expiry before applying any offer. Make the final selection in Mealtime. The companion does not send financial records to Netlify.
@@ -47,6 +57,7 @@ Only staging Checkout needs BILT_CLIENT_ID and BILT_CLIENT_SECRET in a local, un
 ### Testing and presentation
 
 - `npm test` covers permissions, private responses, consent, party changes, budget constraints, history and offer ranking.
+- With Playwright installed, run `node scripts/dining-review.cjs` on localhost to check private picks, expiry, invitations with synthetic data.
 - With Playwright, Chromium, WebKit and axe-core installed, start the local app and run `node scripts/mobile-review.cjs`. It saves screenshots at four viewport sizes and a layout report under output/playwright. The large phone run includes automated accessibility checks. Use AUDIT_ALL=1 to include the other sizes.
 - With Playwright, Chromium and WebKit installed, run `node scripts/touch-review.cjs` against the local app. It tests contact, cancellation, double taps, keyboard retry, failure recovery, and reduced motion. Network writes and the feedback bridge are simulated for this check.
 - `node scripts/area-review.cjs` checks location-only invitations and shared maps with Playwright and Chromium on localhost. Set `SEARCH=1` to include a live location search.

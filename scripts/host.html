@@ -273,7 +273,9 @@
       return v
     }
     const returned = location.pathname === '/result'
-    let hash = location.hash.slice(1)
+    let hash = location.hash.slice(1),
+      clearHandoff
+    if (hash === 'picks') sessionStorage.meal = JSON.stringify({ personal: true })
     if (hash.startsWith('plan=')) sessionStorage.meal = decodeURIComponent(hash.slice(5))
     history.replaceState(null, '', '/')
     let data = JSON.parse(sessionStorage.meal || '{}'),
@@ -313,7 +315,8 @@
           a.rel = 'noopener noreferrer'
         })
       }
-      if (returned && state.checkout) status.textContent = 'Staging · ' + (await post('status')).status
+      if (returned && state.checkout)
+        status.textContent = 'Staging · ' + (await post('status')).status
       button(
         panel,
         'Check session',
@@ -326,12 +329,12 @@
       node(
         panel,
         'p',
-        places.map((p) => p.name).join(' or ') || 'Start from Bilt dining in a meal on this laptop.',
+        places.map((p) => p.name).join(' or ') || 'Find restaurants for your next meal.',
       )
       node(
         panel,
         'small',
-        'Compare past visits and offers privately on this laptop. Your group never sees your transactions. The connection lasts 15 minutes.',
+        'Your dining history stays on this laptop. Only your private picks, cuisine preferences and matching benefits go to your device. The connection lasts 15 minutes.',
       )
       if (state.tools?.length === 0)
         status.textContent =
@@ -346,6 +349,32 @@
         if (hash === 'failed')
           status.textContent = 'Could not connect. Check Bilt event access or use direct booking.'
       } else {
+        const handoff = node(panel, 'div', '')
+        button(panel, 'Prepare my picks', async () => {
+          clearTimeout(clearHandoff)
+          handoff.replaceChildren()
+          const result = await post('personalize')
+          if (result.empty) {
+            status.textContent = result.succeeded.includes('history')
+              ? 'No matching dining history or eligible benefits found. You can still plan a meal.'
+              : 'No compatible results. Check the request fields below or reconnect to Bilt.'
+            return
+          }
+          node(handoff, 'h2', result.code.match(/.{4}/g).join(' '))
+          node(
+            handoff,
+            'p',
+            'In Mealtime, open Profile → Bilt dining picks and enter this code within five minutes. It works once. Keep it private.',
+          )
+          button(handoff, 'Copy private code', async () => {
+            await navigator.clipboard.writeText(result.code)
+            status.textContent = 'Code copied.'
+          })
+          clearHandoff = setTimeout(() => handoff.replaceChildren(), 300000)
+          status.textContent = result.history
+            ? 'Ready to import.'
+            : 'No matching history. Only location benefits matched.'
+        })
         button(panel, 'Disconnect', async () => {
           await post('disconnect')
           location.reload()
@@ -353,6 +382,7 @@
         const update = () => {
           const l = $('list')
           l.replaceChildren()
+          if (!places.length) return
           node(l, 'h2', 'Your dining matches')
           const options = rank(places, historyData, offers, verified)
           for (const p of options) {
@@ -371,7 +401,9 @@
               node(l, 'pre', matches.join('\n').slice(0, 2000))
               button(
                 row,
-                p.eligible ? 'Clear eligibility' : 'I verified location, dates, minimum and card terms',
+                p.eligible
+                  ? 'Clear eligibility'
+                  : 'I verified location, dates, minimum and card terms',
                 () => {
                   verified = p.eligible ? verified.filter((id) => id !== p.id) : [...verified, p.id]
                   update()
@@ -398,7 +430,8 @@
             defaults = {}
           for (const [k, p] of Object.entries(schema.properties || {})) {
             if (p.default !== undefined) defaults[k] = p.default
-            else if (/^(partySize|covers|party_size|numberOfGuests)$/i.test(k)) defaults[k] = data.count
+            else if (/^(partySize|covers|party_size|numberOfGuests)$/i.test(k))
+              defaults[k] = data.count
             else if (/^(query|restaurantName|searchTerm)$/i.test(k)) defaults[k] = places[0]?.name
             else if (/^(date|reservationDate)$/i.test(k)) defaults[k] = data.date
             else if (schema.required?.includes(k)) defaults[k] = p.type === 'number' ? 1 : ''

@@ -16,6 +16,7 @@ Area maps use [MapLibre GL JS](https://maplibre.org/) under its BSD license, [Op
 - [Photo 12](https://images.unsplash.com/photo-1552566626-52f8b828add9)
 - [Photo 13](https://images.unsplash.com/photo-1517248135467-4c7edcad34c4)
 - [Photo 14](https://images.unsplash.com/photo-1481931098730-318b6f776db0)
+- [Photo 15](https://images.unsplash.com/photo-1579871494447-9811cf80d66c)
 
 ## Public references
 
@@ -23,4 +24,5 @@ Area maps use [MapLibre GL JS](https://maplibre.org/) under its BSD license, [Op
 - [Netlify Server](https://www.netlify.com/blog/introducing-netlify-server/)
 - [String Web Access](https://docs.usestring.ai/get-started/authentication) and [String Browser](https://docs.usestring.ai/string-browser)
 - [Bilt member tools](https://mcp.bilt.com/docs) and [Checkout](https://developers.bilt.com/docs/#checkout-sdk/description/quick-start)
+- [The Odeon](https://www.theodeonrestaurant.com/), [Nobu Downtown](https://www.noburestaurants.com/downtown/) and [Tamarind Tribeca](https://www.tamarindtribeca.com/)
 - [Gran Morsi menu](https://www.granmorsi.com/menu), [One White Street FAQ](https://onewhitestreetnyc.com/faqs), [Pepolino](https://www.pepolino.com/) and [Bubby’s](https://www.bubbys.com/)

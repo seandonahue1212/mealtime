@@ -72,6 +72,36 @@ export const venues = [
     url: 'https://www.bubbys.com/',
     book: 'https://www.bubbys.com/',
   },
+  {
+    id: 'odeon',
+    name: 'The Odeon',
+    kind: 'French',
+    img: 13,
+    address: '145 W Broadway, New York',
+    lat: 40.71697,
+    lon: -74.00788,
+    book: 'https://www.theodeonrestaurant.com/',
+  },
+  {
+    id: 'tamarind',
+    name: 'Tamarind Tribeca',
+    kind: 'Indian',
+    img: 14,
+    address: '99 Hudson St, New York',
+    lat: 40.71914,
+    lon: -74.00895,
+    book: 'https://www.tamarindtribeca.com/',
+  },
+  {
+    id: 'nobu',
+    name: 'Nobu Downtown',
+    kind: 'Japanese',
+    img: 15,
+    address: '195 Broadway, New York',
+    lat: 40.71103,
+    lon: -74.00957,
+    book: 'https://www.noburestaurants.com/downtown/',
+  },
 ]
 export function venue(x) {
   const v = venues.find(

@@ -66,6 +66,32 @@ async function locations(input, ip) {
   return result
 }
 setInterval(() => searches.clear(), 900000).unref()
+// Single-use encrypted handoff. No keys, account identifiers or meals.
+const transfers = new Map()
+setInterval(() => {
+  for (const [k, v] of transfers) if (v.until <= Date.now()) transfers.delete(k)
+}, 30000).unref()
+function transfer({ action, handle, box }, ip) {
+  check(typeof handle === 'string' && /^[0-9a-f]{64}$/.test(handle))
+  const bucket = 'transfer:' + ip
+  const n = rate.get(bucket) || 0
+  check(n < 20, 'Please wait a minute.')
+  rate.set(bucket, n + 1)
+  if (action === 'publishPicks') {
+    check(
+      transfers.size < 300 &&
+        !transfers.has(handle) &&
+        typeof box === 'string' &&
+        /^[A-Za-z0-9+/=]{40,21000}$/.test(box),
+    )
+    transfers.set(handle, { box, until: Date.now() + 300000 })
+    return { ok: true }
+  }
+  const packet = transfers.get(handle)
+  check(packet && packet.until > Date.now(), 'Code unavailable. Get a fresh code on your laptop.')
+  transfers.delete(handle)
+  return { box: packet.box }
+}
 async function api(x) {
   check(/^[a-f0-9]{40}$/.test(x.key), 'Open the invitation again.')
   if (x.action === 'create') {
@@ -130,6 +156,10 @@ const server = createServer(async (req, res) => {
         check(raw.length < 24000)
       }
       let x = JSON.parse(raw)
+      if (x.action === 'publishPicks' || x.action === 'takePicks') {
+        res.end(JSON.stringify(transfer(x, ip)))
+        return
+      }
       if (x.action === 'locations') {
         res.end(JSON.stringify(await locations(x.q, ip)))
         return

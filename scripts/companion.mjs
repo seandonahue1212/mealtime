@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { checkout, status } from './checkout.mjs'
 import { connect, start } from './member.mjs'
+import { publish } from './personalize.mjs'
 const base = 'http://localhost:45454'
 let login,
   member,
@@ -101,8 +102,23 @@ createServer(async (req, res) => {
       login = null
       return send({})
     }
-    if (path === '/state') return send({ tools: valid() ? member.tools : null, checkout: !!checkoutId })
-    if (path === '/read' && valid()) return send({ data: await member.read(x.name, x.args) })
+    if (path === '/state')
+      return send({ tools: valid() ? member.tools : null, checkout: !!checkoutId })
+    if (path === '/personalize' && valid() && !active) {
+      active = true
+      try {
+        return send(await publish(member))
+      } finally {
+        active = false
+      }
+    }
+    if (path === '/read' && valid()) {
+      const session = member
+      const data = await session.read(x.name, x.args)
+      const purpose = session.tools.find((t) => t.name === x.name)?.purpose
+      if (['history', 'search', 'offers'].includes(purpose)) (session.manual ??= {})[purpose] = data
+      return send({ data })
+    }
     if (path === '/checkout' && !active) {
       active = true
       try {

@@ -27,12 +27,13 @@ export function start() {
 }
 export function purpose(name) {
   if (/^(get|list|search|find|check)_/.test(name)) {
-    if (name === 'get_offers') return 'offers'
+    if (/^(get|list)_(offers|dining_offers|restaurant_offers|dining_rewards)$/.test(name))
+      return 'offers'
     if (/transaction/.test(name) && !/(detail|dispute|payment|pending|rent|mortgage)/.test(name))
       return 'history'
     if (/(dining|restaurant)/.test(name) && /availab/.test(name)) return 'availability'
     if (
-      /(search|find|list|get)_(dining_)?(restaurants|dining_locations|dining_venues|dining_search)$/.test(
+      /^(search|find|list|get)_(restaurants|dining_restaurants|dining_locations|dining_venues|dining_search|restaurant_search|dining)$/.test(
         name,
       )
     )

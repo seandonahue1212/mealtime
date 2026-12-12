@@ -1,4 +1,6 @@
 import { mountArea, areaLabel, distance, nearby, defaultRadius } from './area.js'
+import { recommend, benefitFor, validateProfile } from './dining.js'
+import { unseal } from './transfer.js'
 import { tied } from './rank.js'
 import icons from './icons.js'
 import { feedback, installFeedback, pending, settleSelection } from './feedback.js'
@@ -326,6 +328,98 @@ async function openMeal(i, c = '', k = homeKey) {
   )
 }
 
+function localDining() {
+  const profile = get('dining')
+  if (!profile) return null
+  try {
+    return validateProfile(profile)
+  } catch {
+    storage.removeItem('dining')
+    return null
+  }
+}
+let displayedPicks = []
+function suggestions() {
+  displayedPicks = recommend(catalog, localDining(), day >= today() ? day : today())
+  return displayedPicks
+}
+let previewPlace, previewBack
+function benefit(p, date) {
+  const v = benefitFor(p, localDining(), date)
+  if (!v) return ''
+  return `<aside class=dining-note><strong>${ic('TicketPercent', 17)}Your Bilt benefit</strong>
+  <p>${e(v.text)}</p>${v.conditions ? `<p class=sm>${e(v.conditions)}</p>` : ''}
+  <p class=sm>${v.through ? 'Through ' + e(when(v.through, { month: 'short', day: 'numeric' })) + ' · ' : ''}Check current terms in Bilt before paying.</p></aside>`
+}
+function pickShelf() {
+  const items = suggestions().slice(0, 3)
+  if (!items.length) return ''
+  return `<div class=pick-shelf><div class="between pad"><h2>${localDining() ? 'Picked for you' : 'Places to try'}</h2>${b('allPicks', 'See all', 'link')}</div>
+  <div class=pick-strip>${items.map((p, index) => b('peek:' + index, `<img src=p${p.img}.jpg alt=""><strong>${e(p.name)}</strong><span class=sm>${e(p.kind)} · ${e(p.address.split(',')[0])}</span>${ic('ChevronRight', 17)}`, 'pick-card')).join('')}</div></div>`
+}
+function allPicks() {
+  draw(`${bar('home', '<strong>Places to try</strong>', null)}<div class=pad>
+   ${suggestions()
+     .map((p, i) => place(p, 'peek:' + i, `${p.kind} · ${p.address}`))
+     .join('')}
+   ${b('preferences', 'Dining preferences', 'link mid-link')}</div>`)
+}
+function showPick() {
+  const p = previewPlace
+  draw(`${bar(previewBack, '<strong>Restaurant</strong>', null)}<div class=pad>
+  <img class=hero-photo src=p${p.img}.jpg alt=""><h1>${e(p.name)}</h1>
+  <p class=copy>${e(p.kind)} · ${e(p.address)}</p>
+  ${benefit(p, day >= today() ? day : today())}${sp}
+  ${p.rule ? `<p class=copy>${e(p.rule)}</p>` : ''}
+  ${linkout('https://maps.apple.com/?q=' + encodeURIComponent(p.name + ' ' + p.address), 'Directions')}
+  ${linkout(dest(p), p.book ? 'Restaurant booking page' : 'Find reservation options')}
+  </div>${foot(b('planPick', 'Plan a meal here'))}`)
+}
+function preferences() {
+  const profile = localDining()
+  const computer =
+    !window.webkit?.messageHandlers?.share && !/iPhone|iPad|Android/.test(navigator.userAgent)
+  draw(`${bar('profile', '<strong>Bilt dining picks</strong>', null)}<div class=pad>
+  <h1>Your dining picks</h1>
+  <p class=copy>Find new places that serve the food you like. A restaurant you’ve visited counts once, no matter how often you went.</p>
+  ${
+    profile
+      ? `<div class=dining-note><strong>${ic('CircleCheck', 18)}Updated ${e(new Date(profile.at).toLocaleDateString())}</strong>
+  <p>These picks stay on this device for up to 14 days. Import again to update your preferences and any benefits, which expire here within a day.</p>${b('clearPicks', 'Remove my preferences', 'link')}</div>`
+      : ''
+  }
+  <h2>${profile ? 'Refresh' : 'Connect'} with Bilt</h2>
+  <p class=copy>On your laptop, open the Mealtime companion, connect Bilt and select <b>Prepare my picks</b>.</p>
+  ${computer ? linkout('http://localhost:45454/#picks', 'Open laptop companion') : '<p class="sm companion-address">localhost:45454/#picks</p>'}
+  ${sp}<form id=diningImport>${input('pair', 'Private code', '', 'text', 'required maxlength=24 placeholder="XXXX XXXX XXXX XXXX" autocapitalize=characters autocomplete=off spellcheck=false')}</form>
+  ${sp}<p class=sm>The code works once for five minutes. It transfers an encrypted summary of your dining preferences. Transactions and Bilt credentials stay on your laptop.</p>
+  </div>${foot(b('importPicks', profile ? 'Refresh picks' : 'Import picks'))}`)
+}
+async function importPicks() {
+  const { pair } = form('#diningImport')
+  const raw = await unseal(pair, async (handle) => {
+    const result = await fetch('/api', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'takePicks', handle }),
+      signal: AbortSignal.timeout(12000),
+    })
+    const data = await result.json()
+    if (!result.ok || !data.box) throw Error(data.error || 'Check your private code.')
+    return data.box
+  })
+  const profile = validateProfile(raw)
+  set('dining', profile)
+  feedback('success')
+  home()
+  toast('Your dining picks are ready.')
+}
+
+app.addEventListener('change', (event) => {
+  if (event.target.name === 'date' && $('#chosen-benefit')) {
+    $('#chosen-benefit').innerHTML = benefit(draft.places[0], event.target.value)
+  }
+})
 function homePage() {
   const list = get('meals', []).sort((a, b) => a.date.localeCompare(b.date) || a.time - b.time)
   day = day || list.find((t) => t.date >= today())?.date || today()
@@ -364,12 +458,10 @@ function homePage() {
     )
   }).join('')
   const dates = [...new Set(list.map((x) => x.date))]
-  const agenda = [day, ...dates.filter((d) => d > day), ...dates.filter((d) => d < day)]
-    .map(
-      (d) =>
-        `<h2>${dateName(d)}</h2>${rows(list.filter((x) => x.date === d)) || '<p class=copy>No meals planned for this day.</p>'}`,
-    )
-    .join('')
+  const agenda = [day, ...dates.filter((d) => d > day), ...dates.filter((d) => d < day)].map(
+    (d) =>
+      `<h2>${dateName(d)}</h2>${rows(list.filter((x) => x.date === d)) || '<p class=copy>No meals planned for this day.</p>'}`,
+  )
   draw(`<div class="pad datebook">
     <div class="between masthead">${word}<div class=row>${ball('joinLink', 'UserRoundPlus', 'Join with an invitation link')}${ball('profile', 'UserRound', 'Profile')}</div></div>
     <div class="between agenda-heading"><h1>My meals</h1></div>
@@ -377,11 +469,9 @@ function homePage() {
     <label class=month>${when(day, { month: 'long', year: 'numeric' })}${ic('ChevronDown', 17)}<input name="jump" aria-label="Jump to date" type="date" value="${day}"></label>
     <div class=row>${ball('day:' + nextDay(-7, day), 'ChevronLeft', 'Previous week')}${ball('day:' + nextDay(7, day), 'ChevronRight', 'Next week')}</div></div>
     <div class=week>${week}</div></div>
-    ${
-      list.length
-        ? `<div class="pad agenda">${agenda}</div>`
-        : `<div class="mid pad empty"><img src="house.svg" alt="Mealtime trattoria"><h2>Who’s at the table?</h2><p class=copy>Pick a time and an area.<br>Let your friends fill the table.</p></div>`
-    }
+    ${list.length ? `<div class="pad agenda">${agenda[0]}</div>` : ''}
+    ${pickShelf()}
+    ${agenda.length > 1 ? `<div class="pad agenda">${agenda.slice(1).join('')}</div>` : ''}
     ${foot(b('new', ic('Plus') + 'Plan a meal', 'btn pill'))}`)
 }
 
@@ -432,6 +522,7 @@ function createPage(edit = false) {
   ${textLine('UserRound', 'Your name', 'name', d.name, 'First name', 22)}`
   }
   </div>
+  ${!edit && d.places.length === 1 ? `<div id=chosen-benefit>${benefit(d.places[0], d.date)}</div>` : ''}
   ${edit ? '' : `<h2>Guests can</h2>${toggle('invite', 'Invite more friends', d.invite)}${toggle('suggest', 'Suggest restaurants', d.suggest)}`}
   </form>${foot(b('saveplan', edit ? 'Update plan' : 'Create invitation'))}`)
 }
@@ -631,7 +722,7 @@ function detail() {
   const p = find(focused),
     v = fit(p)
   draw(`${bar('table', '<b>Restaurant</b>', null)}<div class=pad><img src=p${p.img}.jpg alt="" class=hero-photo><h1>${e(p.name)}</h1><p class=copy>${e(p.kind)} · ${e(p.address || m.area)}</p>
- <h2>For ${m.guests.length} diners</h2><div class=soft>${e(status(p))}</div>
+ ${benefit(p, m.date)}<h2>For ${m.guests.length} diners</h2><div class=soft>${e(status(p))}</div>
  <p style="font-size:16px;line-height:1.5;margin-top:14px">${e(p.rule || 'Check pricing and dietary needs with the restaurant.')}</p>
  ${p.url ? `<div id=rule class=pop>${rule ? `<p class=sm>${rule.live ? 'Checked with ' + e(rule.engine) + ' · ' + new Date(rule.at).toLocaleTimeString() : 'Live check unavailable. Saved policy shown.'}</p>` : '<p class=sm>Saved restaurant policy</p>'}${b('verify', ic('RefreshCw', 16) + 'Check with String', 'link')}${linkout(p.url, 'Restaurant source')}</div>` : ''}
  ${p.id === 'gran' ? b('menu', 'See family-style menu · $95 each', 'link') : ''}
@@ -660,7 +751,7 @@ function review() {
   lastReview = { pid: p.id, count: m.guests.length, time: t, rev: m.rev }
   draw(`${bar('table', '<b>Review table</b>', null)}
  <div class=pad><img class=hero-photo src=p${p.img || 13}.jpg alt=""><h1>${e(p.name)}</h1><p class=copy>${e(p.address || m.area)}</p>${sp}
- ${field('CalendarDays', 'Date', when(m.date))}${field('Clock', 'Local time', fmt(t))}${field('UsersRound', 'Party size', m.guests.length)}
+ ${benefit(p, m.date)}${field('CalendarDays', 'Date', when(m.date))}${field('Clock', 'Local time', fmt(t))}${field('UsersRound', 'Party size', m.guests.length)}
  ${sp}<div class=soft>Recheck the table and terms, then reserve directly. Mark it booked only after receiving confirmation.</div>${sp}
  <p class=copy>${e(p.rule || 'Check menu prices and terms with the restaurant.')}</p>
  ${linkout(dest(p), 'Book at restaurant')}
@@ -698,7 +789,7 @@ function done() {
   const p = find(m.booked.pid)
   draw(`${bar('home', word, 'options', 'Ellipsis')}<div class="mid pad">${sp}<div class="ctr red">${ic('CircleCheck', 18)}Confirmed by host</div><h1>${e(p.name)}</h1>${tableArt()}
  <div style="font-size:17px;line-height:1.7">${when(m.date)} · ${fmt(m.booked.time)}<br>${e(p.address || m.area)}</div>
- ${linkout('https://maps.apple.com/?q=' + encodeURIComponent(p.name + ' ' + (p.address || m.area)), 'Directions')}
+ ${benefit(p, m.date)}${linkout('https://maps.apple.com/?q=' + encodeURIComponent(p.name + ' ' + (p.address || m.area)), 'Directions')}
  ${p.id === 'gran' ? b('receipt', 'Group menu estimate', 'link') : ''}
  </div>${foot(b('shareDone', ic('Share', 19) + 'Share meal plans', 'btn pill') + b('calendar', ic('CalendarPlus', 17) + 'Add to calendar', 'link').replace('class="link"', 'class="link" style="margin:auto"'))}`)
 }
@@ -833,9 +924,15 @@ function render() {
           '</div>' +
           foot(b('openLink', 'Open invitation')),
       )
+    case 'preferences':
+      return preferences()
+    case 'allPicks':
+      return allPicks()
+    case 'pick':
+      return showPick()
     case 'profile':
       return draw(
-        `${bar('home', '<b>My profile</b>', null)}<div class=pad><h1>About you</h1>${input('display', 'First name', get('name', ''))}${sp}<p class=sm>Meals are saved on this device. Keep your personal access private. Invite others with the Share button.</p>${sp}${b('profileSave', 'Save name')}</div>`,
+        `${bar('home', '<b>My profile</b>', null)}<div class=pad><h1>About you</h1>${input('display', 'First name', get('name', ''))}${sp}<p class=sm>Meals are saved on this device. Keep your personal access private. Invite others with the Share button.</p>${sp}${b('profileSave', 'Save name')}${sp}${b('preferences', '<span class=row>' + ic('Utensils', 18) + 'Bilt dining picks</span>' + ic('ChevronRight', 17), 'between line')}</div>`,
       )
     case 'create':
       return createPage()
@@ -974,6 +1071,18 @@ async function action(cmd) {
     case 'profileSave':
       set('name', $('[name=display]').value.trim().slice(0, 22))
       return go('home')
+    case 'peek':
+      previewPlace = displayedPicks[Number(i)]
+      previewBack = screen
+      return go('pick')
+    case 'importPicks':
+      return importPicks()
+    case 'clearPicks':
+      storage.removeItem('dining')
+      previewPlace = null
+      toast('Dining preferences removed.')
+      return go('home')
+    case 'planPick':
     case 'new':
       draft = {
         title: 'Saturday supper',
@@ -982,6 +1091,15 @@ async function action(cmd) {
         date: day >= today() ? day : today(),
         time: 1170,
         places: [],
+      }
+      if (a === 'planPick') {
+        const p = previewPlace
+        draft.area = p.id
+          ? p.id === 'nobu'
+            ? 'Financial District, NYC'
+            : 'Tribeca, NYC'
+          : p.address.split(',').slice(1).join(',').trim().slice(0, 60) || p.address.slice(0, 60)
+        draft.places = [p]
       }
       draft.title = when(draft.date, { weekday: 'long' }) + ' supper'
       return go('create')
@@ -1260,6 +1378,7 @@ app.addEventListener('submit', (event) => {
     message: 'message',
     reply: 'reply',
     plan: 'saveplan',
+    diningImport: 'importPicks',
     custom: 'custom',
     slots: 'times',
     options: 'settingsSave',

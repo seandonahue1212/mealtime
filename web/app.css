@@ -185,22 +185,126 @@
 .day.on i {
   color: white;
 }
-.empty {
+/* Private dining picks */
+.pick-shelf {
+  margin-top: clamp(10px, 2dvh, 22px);
+}
+.pick-shelf h2 {
+  margin: 0;
+}
+.pick-strip {
+  padding: 0 var(--pad);
+}
+.pick-card {
+  display: grid;
+  grid-template-columns: clamp(68px, 10.4dvh, 103px) minmax(0, 1fr) 18px;
+  grid-template-rows: auto auto;
+  gap: 3px 15px;
+  width: 100%;
+  text-align: left;
+  padding: clamp(8px, 1.5dvh, 16px) 0;
+}
+.pick-card + .pick-card {
+  border-top: 1px solid var(--l);
+}
+.pick-card img {
+  grid-row: 1/3;
+  width: 100%;
+  aspect-ratio: 1.16;
+  object-fit: cover;
+  border-radius: 17px;
+  align-self: center;
+}
+.pick-card strong {
+  align-self: end;
+  font: clamp(25px, 7vw, 32px)/1.06 var(--s);
+  letter-spacing: -0.6px;
+}
+.pick-card .sm {
+  grid-column: 2;
+}
+.pick-card svg {
+  grid-row: 1/3;
+  grid-column: 3;
+  align-self: center;
+  color: var(--m);
+}
+.pick-card[data-contact] {
+  opacity: 0.7;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pick-card {
+    transition: opacity 130ms;
+  }
+}
+@media (max-height: 680px) {
+  .pick-card {
+    grid-template-columns: 54px minmax(0, 1fr) 16px;
+    column-gap: 10px;
+  }
+  .pick-card img {
+    border-radius: 12px;
+  }
+  .pick-card .sm {
+    font-size: 13px;
+  }
+}
+@media (max-height: 620px) {
+  .masthead {
+    padding-top: 4px;
+  }
+  .datebook .agenda-heading {
+    margin-top: 4px;
+  }
+  .calendar-head {
+    margin-block: 1px;
+  }
+  .week {
+    padding-bottom: 6px;
+  }
+  .day {
+    min-height: 62px;
+    padding-block: 5px;
+  }
+  .pick-shelf {
+    margin-top: 4px;
+  }
+  [data-screen='home'] .foot {
+    padding-top: 13px;
+  }
+}
+.dining-note {
+  margin: 18px 0;
+  padding: 15px 0;
+  text-align: left;
+  border-block: 1px solid var(--l);
+  font-size: 15px;
+}
+.dining-note strong {
   display: flex;
-  flex: 1;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding-block: 28px 18px;
+  gap: 7px;
 }
-.empty img {
-  width: min(87%, 32dvh, 290px);
+.dining-note strong svg {
+  color: var(--r);
 }
-.empty h2 {
-  font: clamp(31px, 8.9vw, 40px)/1.1 var(--s);
-  margin: 21px 0 9px;
-  letter-spacing: -0.9px;
-  text-wrap: balance;
+.dining-note p {
+  margin-top: 5px;
+}
+.companion-address {
+  font: 15px var(--c);
+  margin-top: 10px;
+  color: var(--b);
+  user-select: all;
+}
+#diningImport input {
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+[data-screen='pick'] .link {
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 48px;
 }
 .agenda h2 {
   margin: 23px 0 8px;

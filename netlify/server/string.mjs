@@ -1,3 +1,4 @@
+import { menuLocation, menuResults } from './menu-match.mjs'
 import { branchMenus, publicPage, venuePage } from '../../web/menu-link.js'
 import { nycMenu } from './nyc-menus.mjs'
 import { completeMenu, parseMenu, policyEvidence, savedMenu, seedTime, sources } from './menus.mjs'
@@ -203,62 +204,6 @@ async function featuredMenu(id, source, signal) {
   return parseMenu(await page(source.url, signal), id)
 }
 
-const normalize = (s) =>
-  s
-    .normalize('NFKD')
-    .toLowerCase()
-    .replace(/\p{M}|['’]/gu, '')
-    .replace(/(\d+)(?:st|rd|th|nd)\b/g, '$1')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .replace(
-      /\b(street|avenue|west|east|road|boulevard|north|south)\b/g,
-      (w) =>
-        ({
-          street: 'st',
-          avenue: 'ave',
-          west: 'w',
-          east: 'e',
-          road: 'rd',
-          boulevard: 'blvd',
-          north: 'n',
-          south: 's',
-        })[w],
-    )
-    .trim()
-const contains = (text, value) => (' ' + normalize(text) + ' ').includes(' ' + value + ' ')
-
-// Prefer the matching branch. A brand-wide menu or homepage is useful as
-// a link, but never import another branch's prices from it.
-function menuResults(results, name, area, site) {
-  const brand = name.replaceAll(' ', '')
-  const short = name.replace(/^the /, '').replace(/ (restaurant|cafe|bar)$/, '').replaceAll(' ', '')
-  const knownHost = site && new URL(site).hostname
-  const matches = []
-  for (const r of results) {
-    const url = venuePage(r.url)
-    if (!url) continue
-    const { hostname, pathname } = new URL(url)
-    const domain = hostname.split('.').at(-2).replaceAll('-', '')
-    const official =
-      hostname === knownHost ||
-      domain === brand ||
-      (short.length >= 4 && [short, short + 'nyc', short + 'ny', short + 'newyork'].includes(domain))
-    // A map pin may have only a street or city. It cannot establish a branch's prices.
-    const branch = /^\d/.test(area) && contains([r.title, r.snippet, pathname].join(' '), area)
-    if (!contains(r.title || '', name) && !(official && branch)) continue
-    const menu = /menu|food|drinks/i.test(r.title + ' ' + pathname)
-    if (!official && !(branch && menu)) continue
-    if (!branch) {
-      if (!/^\/(?:menus?|food|drinks|dinner|lunch|brunch)?\/?$/i.test(pathname)) continue
-      const snippet = normalize([r.title, r.snippet].join(' '))
-      if (/\b\d+ (?:\w+ ){0,5}(?:st|ave|rd|blvd|broadway)\b/.test(snippet)) continue
-    }
-    const score = (official ? 4 : 0) + (branch ? 2 : 0) + (menu ? 1 : 0)
-    matches.push({ url, official, branch, score })
-  }
-  return matches.sort((a, b) => b.score - a.score)
-}
-
 async function searchMenus(p, site, suffix, signal) {
   // Older meal suggestions include the public pin after the street label.
   const address = p.address
@@ -272,13 +217,11 @@ async function searchMenus(p, site, suffix, signal) {
     /@|https?:|\d{7}/i.test(p.name + ' ' + address)
   )
     return []
-  const area = normalize(address.split(',')[0])
-  const name = normalize(p.name)
-  if (!name || !area) return []
+  const name = menuLocation(p.id)?.name || p.name
   // String's DuckDuckGo results provide direct URLs instead of expiring search links.
-  const query = [p.name, address, suffix].join(' ')
+  const query = [name, address, suffix].join(' ')
   const { results } = await request('search', { query, engine: 'duckduckgo' }, signal)
-  return menuResults(results || [], name, area, site)
+  return menuResults(results || [], p, address, site)
 }
 
 // Follow one same-site menu link. All attempts share one deadline.
@@ -306,10 +249,11 @@ function readMenu(text, id) {
 
 async function customMenu(p, signal) {
   const tried = new Set()
-  async function attempt(url, follow) {
+  async function attempt(url, follow, verify) {
     if (tried.has(url) || signal.aborted || tried.size >= 3) return { sections: [] }
     tried.add(url)
     const text = await page(url, signal).catch(() => '')
+    if (verify && !verify(text)) return { sections: [] }
     const sections = readMenu(text, p.id)
     if (sections.length) return { sections, source: url }
     // A directory can link to another restaurant on its own domain.
@@ -333,18 +277,18 @@ async function customMenu(p, signal) {
   }
   for (const suffix of ['menu', 'official website']) {
     const candidates = await searchMenus(p, site, suffix, signal).catch(() => [])
-    for (const { url, official, branch } of candidates) {
-      if (!branch) {
+    for (const { url, official, branch, verify } of candidates) {
+      if (!branch && !verify) {
         source ||= url
         continue
       }
-      const result = await attempt(url, official)
+      const result = await attempt(url, official && branch, verify)
       if (result.sections.length) return official ? result : { ...result, external: true }
       if (official) source ||= result.source || url
     }
     if (source || site || signal.aborted || tried.size >= 3) break
   }
-  return { sections: [], source }
+  return { sections: [], source: source || menuLocation(p.id)?.url }
 }
 
 async function fetchMenu(p, previous) {
@@ -435,7 +379,7 @@ export const stringPausedUntil = () => resumeAt
 export const seedRefresh = seedTime + 7 * 24 * hour
 export function menuService(load = fetchMenu, now = Date.now, store) {
   const cache = new Map()
-  async function refresh(p, key, entry) {
+  async function refresh(p, key, entry, preview) {
     if (store && !entry.checked) {
       const saved = await store.read(key).catch(() => null)
       if (
@@ -445,7 +389,7 @@ export function menuService(load = fetchMenu, now = Date.now, store) {
         saved.updatedAt > (entry.menu.updatedAt || 0)
       ) {
         entry.menu = completeMenu(p.id, saved)
-        entry.until = saved.updatedAt + 12 * hour
+        entry.until = saved.updatedAt + (saved.sections.length ? 12 * hour : 60000)
       }
       entry.checked = true
     }
@@ -454,13 +398,17 @@ export function menuService(load = fetchMenu, now = Date.now, store) {
     const menu = completeMenu(p.id, await load(p, entry.menu).catch(() => entry.menu))
     const available = menu.sections.length || menu.source
     const changed = available && menu.updatedAt > (entry.menu.updatedAt || 0)
-    entry.until = now() + (changed ? 12 * hour : available ? hour / 2 : 60000)
+    const saveLink = !preview && entry.previewMiss && menu.source && !menu.sections.length
+    // A preview miss only throttles other previews. Persisting it would
+    // suppress the first explicit request on a different server instance.
+    entry.previewMiss = preview && !menu.sections.length
+    entry.until = now() + (!menu.sections.length ? 60000 : changed ? 12 * hour : hour / 2)
     if (available) entry.menu = menu
-    if (changed && store) await store.write(key, menu).catch(() => {})
+    if (store && !entry.previewMiss && (changed || saveLink)) await store.write(key, menu).catch(() => {})
     return entry.menu
   }
 
-  return async function menuFor(p) {
+  return async function menuFor(p, preview = false) {
     const featured = featuredKey(p)
     if (featured) p = { id: featured }
     const key = cacheKey(p)
@@ -480,9 +428,10 @@ export function menuService(load = fetchMenu, now = Date.now, store) {
       }
       cache.set(key, entry)
     }
-    if (entry.until > now()) return entry.menu
     if (!entry.pending) {
-      entry.pending = refresh(p, key, entry).finally(() => {
+      if (!preview && entry.previewMiss) entry.until = 0
+      if (entry.until > now()) return entry.menu
+      entry.pending = refresh(p, key, entry, preview).finally(() => {
         delete entry.pending
       })
     }

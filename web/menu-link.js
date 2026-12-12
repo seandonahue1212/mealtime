@@ -1,3 +1,13 @@
+// Allow long, readable menu slugs without treating opaque IDs as public URLs.
+function opaquePath(path) {
+  return path.split('/').some(part => {
+    if (!/[a-z0-9_-]{40}/i.test(part)) return false
+    const slug = part.replace(/\.(?:html?|pdf)$/i, '')
+    return !/^[a-z]{1,20}(?:-(?:[a-z]{1,20}|\d{1,4})){3,}$/i.test(slug) ||
+      !/(?:^|-)(?:menus?|food|breakfast|lunch|brunch|dinner|drinks?)(?:-|$)/i.test(slug)
+  })
+}
+
 // Keep booking tokens, private hosts and credentials out of String requests and menu links.
 export function publicPage(value) {
   if (!URL.canParse(value)) return
@@ -11,7 +21,8 @@ export function publicPage(value) {
     /\.(?:local|internal|localhost|test|invalid|lan|home|arpa|onion)$/.test(u.hostname) ||
     /(?:^|\.)usestring\.ai$/.test(u.hostname) ||
     !/^\/[a-z0-9/_-]*(?:\.(?:html?|pdf))?$/i.test(u.pathname) ||
-    /[a-z0-9_-]{40}|\b(?:token|invite|login|reset|account|checkout|confirm)\b/i.test(u.pathname)
+    opaquePath(u.pathname) ||
+    /\b(?:token|invite|login|reset|account|checkout|confirm)\b/i.test(u.pathname)
   )
     return
   return u.origin + u.pathname

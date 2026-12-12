@@ -18,6 +18,12 @@ async function review(engine, executablePath) {
       if (data.action === 'checkPolicy') return route.fulfill({json:{status:'unavailable'}})
       if (data.action !== 'venueMenu') return route.continue()
       calls.push(data)
+      if (data.pid === 'nyc-40386976') {
+        const sections = data.preview ? [] : [
+          {title:'Appetizers',items:[{name:'Guacamole',price:'$11.95',description:''}]},
+        ]
+        return route.fulfill({json:{sections,updatedAt:Date.now(),source:'https://lupeskitchen.com/new-york-soho-lupe-s-east-la-kitchen-food-menu'}})
+      }
       if (data.pid === 'nyc-50086442') {
         await gate.promise
         return route.fulfill({json:{source:'https://www.crownshy.nyc/menus/',updatedAt:Date.now(),
@@ -68,6 +74,17 @@ async function review(engine, executablePath) {
     const reopened = await select('li')
     await page.locator('#app').getByText('Test risotto').waitFor()
     assert.equal(calls.filter(c=>c.pid==='nyc-50086442').length,1)
+    await tap('add')
+    const response = page.waitForResponse(r=>r.url().endsWith('/api') &&
+      r.request().postDataJSON()?.pid==='nyc-40386976')
+    await search("Lupe's East LA Kitchen")
+    await (await response).finished()
+    await select('li')
+    await page.locator('#app .venue-menu').getByText('Guacamole').waitFor()
+    assert.match(await link.getAttribute('href'), /lupeskitchen.com.*food-menu$/)
+    await tap('add')
+    await select('li')
+    assert.deepEqual(calls.filter(c=>c.pid==='nyc-40386976').map(c=>c.preview),[true,false])
     assert.deepEqual(errors,[])
     console.log(engine.name(), 'local click to visible content in ms', {saved,direct,fallback,reopened})
   } finally {

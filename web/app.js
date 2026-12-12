@@ -526,6 +526,7 @@ const menus = new Map()
 let seedRefresh = 0
 const refreshAt = new Map()
 const pendingMenus = new Map()
+const previewMisses = new Set()
 const menuPanel = '<div class="venue-menu" role="region" aria-label="Menu"></div>'
 function menuContent(menu, opened = []) {
   const access = menu.source ? '<div class=menu-access>' + linkout(menu.source, menuLinkLabel(menu)) + '</div>' : ''
@@ -561,8 +562,11 @@ function loadMenu({key, params}, preview = false) {
     if (!Array.isArray(menu?.sections)) return null
     if (menu.sections.length || (!previous?.sections.length && (!previous?.source || menu.source))) {
       menus.set(key, menu)
-      refreshAt.set(key, Date.now() + (menu.updatedAt ? 12 * 3600000 : menu.source ? 1800000 : 60000))
     }
+    if (preview && !menu.sections.length && !previous?.sections.length) previewMisses.add(key)
+    else previewMisses.delete(key)
+    const ttl = !menus.get(key)?.sections.length ? 60000 : menu.updatedAt ? 12 * 3600000 : 1800000
+    refreshAt.set(key, Date.now() + ttl)
     return menu
   }).catch(() => null).finally(() => pendingMenus.delete(key))
   pendingMenus.set(key, read)
@@ -626,7 +630,8 @@ async function fillMenu(p) {
   const { key } = request
   const previous = menus.get(key)
   const saved = !!previous?.sections.length
-  const fresh = refreshAt.get(key) > Date.now()
+  const fresh = !previewMisses.has(key) && refreshAt.get(key) > Date.now()
+  const emptyMessage = 'Dishes unavailable right now.'
   let hint, access
   if (saved) {
     panel.innerHTML = menuContent(previous)
@@ -639,7 +644,8 @@ async function fillMenu(p) {
     panel.innerHTML = '<div class=menu-access>' + linkout(url, label) +
       '<span class=sm role=status></span></div>'
     access = panel.querySelector('a')
-    if (!fresh) hint = setTimeout(() => {
+    if (fresh) panel.querySelector('[role=status]').textContent = emptyMessage
+    else hint = setTimeout(() => {
       if (panel.isConnected) panel.querySelector('[role=status]').textContent = 'Looking for dishes…'
     }, 400)
   }
@@ -648,7 +654,7 @@ async function fillMenu(p) {
   clearTimeout(hint)
   if (!panel.isConnected) return
   if (access) {
-    panel.querySelector('[role=status]').textContent = ''
+    panel.querySelector('[role=status]').textContent = menu?.sections?.length ? '' : emptyMessage
     if (menu?.source) {
       access.href = findMenuUrl(p, menu)
       access.firstChild.textContent = (new URL(access.href).pathname === '/' ? 'Find menu' : menuLinkLabel(menu)) + ' '

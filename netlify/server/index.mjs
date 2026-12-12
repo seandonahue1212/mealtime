@@ -255,10 +255,10 @@ async function warmMenus(places) {
 // must reference the public catalog or a verified tile. Custom venues require membership.
 async function venueMenu(x, req) {
   const known = venues.find(v => v.id === x.pid)
-  if (known) return menuFor(known)
-  if (sources.get(x.pid)?.featured) return menuFor({id: x.pid})
+  if (known) return menuFor(known, x.preview === true)
+  if (sources.get(x.pid)?.featured) return menuFor({id: x.pid}, x.preview === true)
   const branch = directoryVenue(x.pid)
-  if (branch) return menuFor(branch)
+  if (branch) return menuFor(branch, x.preview === true)
   if (x.mapRef) {
     const key = 'mapMenu:' + (req.headers['x-nf-client-connection-ip'] || req.socket.remoteAddress)
     const count = rate.get(key) || 0

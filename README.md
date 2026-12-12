@@ -69,7 +69,9 @@ The server uses String Web Access for public menu pages and searches. Set `STRIN
 
 Run `node --env-file-if-exists=.env scripts/nyc-menus.mjs 10` to check up to ten additional branches using String and warm the local cache. The script stops on rate limits. Authenticated requests use the configured String account’s credits.
 
-Successful lookups are shared for 12 hours in memory and stored under `.data/menus` locally or in the `venue-menus-v1` Netlify Blobs store. Failed refreshes keep the last successful menu. The cache stores parsed public menu fields, public menu links and timestamps, without booking tokens, guest replies, or meal details.
+Menu search uses the same name and street normalization as directory search. Explore listings also supply a public domain and neighborhood by permit. A matching street, or a matching name and neighborhood in the registered site's menu result, can identify the branch. Unconfirmed brand links do not supply prices. The parser handles dish headings followed by individual prices as well as inline prices and tables.
+
+Opening a restaurant after an empty or link-only preview triggers one fresh lookup. Simultaneous requests share the same lookup. Another miss waits a minute before retrying. Menus with dishes are shared for 12 hours in memory and stored under `.data/menus` locally or in the `venue-menus-v1` Netlify Blobs store. Failed refreshes keep the last successful menu. The cache stores parsed public menu fields, public menu links and timestamps, without booking tokens, guest replies, or meal details.
 
 ### Personal restaurant suggestions
 

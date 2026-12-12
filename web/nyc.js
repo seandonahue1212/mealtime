@@ -13,7 +13,7 @@ export function nycPlace([permit, name, street, borough, zip, kind, lat, lon]) {
     address: [street, borough, 'NY ' + zip].filter(Boolean).join(', ').trim(),
   }
 }
-const normalize = (text) =>
+export const normalize = (text) =>
   text
     .normalize('NFKD')
     .toLowerCase()
@@ -74,7 +74,7 @@ export function directory(catalog) {
     }))
 }
 
-const addressText = (text) =>
+export const addressText = (text) =>
   normalize(text)
     .replace(/(\d+)(?:st|nd|rd|th)\b/g, '$1')
     .replace(

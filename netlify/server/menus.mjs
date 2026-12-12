@@ -104,10 +104,17 @@ export function parseMenu(markdown, id) {
     sections.get(title).push({ name, description, price })
     count++
   }
-  for (const raw of markdown.slice(0, 300000).split(/\r?\n/)) {
-    if (count >= 180) break
-    const line = raw.trim()
-    if (!line) continue
+  const lines = markdown.slice(0, 300000).split(/\r?\n/).map(s => s.trim()).filter(Boolean)
+  const money = line => line?.replace(/[*_`\\]/g, '').trim().match(/^[$€£¥]\s*\d{1,3}(?:[.,]\d{2})?$/)?.[0]
+  // On menus with repeated heading/price pairs, unpriced siblings at the
+  // same level are dishes too. They must not replace their parent section.
+  const pricedLevels = new Map()
+  for (let i = 0; i < lines.length; i++) {
+    const level = lines[i].match(/^(#{3,6})\s/)?.[1]
+    if (level && money(lines[i + 1])) pricedLevels.set(level, (pricedLevels.get(level) || 0) + 1)
+  }
+  for (let i = 0; i < lines.length && count < 180; i++) {
+    const line = lines[i]
     const bullet = /^[-*+]\s/.test(line)
     const heading = /^#{1,5}\s/.test(line)
     const text = line
@@ -121,6 +128,24 @@ export function parseMenu(markdown, id) {
     // The remaining drinks use shared prices or glass/bottle pairs.
     if (id === 'gran' && /^(?:Vinos|Wines by the Glass \/ Bottle|Birra \d+)$/i.test(text)) break
     if (!text || text.length > 260 || skip.test(text)) {
+      pending = []
+      continue
+    }
+    // A nested heading followed directly by a currency amount is a dish.
+    // Consume the amount here so it cannot attach to a preceding description.
+    const level = line.match(/^(#{2,6})\s/)?.[1]
+    const next = level && money(lines[i + 1])
+    if (next && !categories.test(text) && !/\b(?:menus?|prix fixe|tasting|packages?)\b/i.test(text)) {
+      pending = []
+      i++
+      const detail = lines[i + 1] || ''
+      const description = detail.length <= 220 && !skip.test(detail) &&
+        !money(lines[i + 2]) && !/^[#!*|+-]|[$€£¥]/.test(detail) && !categories.test(detail) ? detail : ''
+      add(text, description, next.replace(/\s/g, ''))
+      if (description) i++
+      continue
+    }
+    if (pricedLevels.get(level) >= 2 && !ending.test(text)) {
       pending = []
       continue
     }

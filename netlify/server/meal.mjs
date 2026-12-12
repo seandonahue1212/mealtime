@@ -234,6 +234,8 @@ export function getView(m, key, code) {
     organizer: m.members[m.host].name,
   }
   if (!u) {
+    if (m.rejected?.[hash(key)] || (booked && m.pending[hash(key)]))
+      return { id: mid, closed: true, rev }
     if (m.pending[hash(key)]) return { id: mid, pending: true, rev, title }
     check(
       ticket && (!ticket.byGuest || invite) && !booked,
@@ -268,7 +270,7 @@ export function mutate(m, key, x) {
     a = x.action
   if (a === 'join' && !u) {
     const t = m.invites[hash(x.code)]
-    check(t && !m.booked && (!t.byGuest || m.invite), 'Invitation closed.')
+    check(!m.rejected?.[me] && t && !m.booked && (!t.byGuest || m.invite), 'Invitation closed.')
     check(Object.keys(m.members).length + Object.keys(m.pending).length < 32, 'This group is full.')
     const guest = { ...reply(x), id: id(), pic: m.demo ? 5 : undefined }
     if (!m.invite) m.pending[me] = guest
@@ -292,6 +294,7 @@ export function mutate(m, key, x) {
         const entry = Object.entries(m.pending).find(([, v]) => v.id === x.uid)
         check(entry)
         if (x.ok) m.members[entry[0]] = entry[1]
+        else (m.rejected ??= {})[entry[0]] = true
         delete m.pending[entry[0]]
         break
       }

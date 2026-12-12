@@ -175,6 +175,7 @@ async function refresh() {
     if (last !== m || token !== key || !v.rev || v.rev <= m.rev) return
     m = v
     saveMeal()
+    if (v.closed) return go('closed')
     if (screen === 'pending' && v.me) {
       history.replaceState(null, '', '#meal/' + mid)
       return go(v.ask ? 'ask' : 'table')
@@ -188,6 +189,7 @@ async function refresh() {
       toast('The meal changed. Recheck the table.')
       return go('table')
     }
+    if (screen === 'detail' && !v.places?.some((p) => p.id === focused)) return go('table')
     if (m.host && v.open.length && last.open?.[0]?.pid !== v.open[0].pid) selected = null
     if (!last.ask && m.ask && screen === 'table') return go('ask')
     if (screen === 'ask' && !m.ask) return go('table')
@@ -233,7 +235,7 @@ async function openMeal(i, c = '', k = homeKey) {
   saveMeal()
   connect()
   if (m.me && key === homeKey) history.replaceState(null, '', '#meal/' + mid)
-  go(m.invited ? 'invitation' : m.pending ? 'pending' : m.ask ? 'ask' : 'table')
+  go(m.closed ? 'closed' : m.invited ? 'invitation' : m.pending ? 'pending' : m.ask ? 'ask' : 'table')
 }
 function homePage() {
   const list = get('meals', []).sort((a, b) => a.date.localeCompare(b.date) || a.time - b.time)
@@ -574,6 +576,13 @@ function render() {
       return invitation()
     case 'rsvp':
       return rsvp()
+    case 'closed':
+      disconnect()
+      return draw(
+        bar('home', word, null) +
+          '<div class="pad mid"><h1>Invitation closed</h1><p class=copy>The host closed this request. Check with them about the next meal.</p></div>' +
+          foot(b('home', 'My meals')),
+      )
     case 'pending':
       return draw(
         `${bar('home', word, null)}<div class="pad mid"><img width=170 src=cheers.svg><h1>Waiting for the host</h1><p class=copy>We’ll open the table when they approve your request.</p></div>${foot(b('retry', 'Check again'))}`,

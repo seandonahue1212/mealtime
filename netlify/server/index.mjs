@@ -67,10 +67,12 @@ const server = createServer(async (req, res) => {
   res.setHeader('Content-Type', 'application/json')
   try {
     if (path === '/health') {
+      // Exercise the configured store. Netlify Server need not set a global context flag.
+      if (cloud) await read('health-probe')
       res.end(
         JSON.stringify({
           status: 'ok',
-          blobs: !!globalThis.netlifyBlobsContext,
+          blobs: cloud,
           store: cloud ? 'netlify' : 'disk',
           live: 'websockets',
         }),

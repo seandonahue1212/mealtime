@@ -1,6 +1,7 @@
 import { futureSeating, futureMessage, nyClock } from './meal-time.js'
 import { agendaWatch } from './agenda.js'
 import { findMenuUrl } from './menu-link.js'
+import { menuSectionTitle } from './menu-title.js'
 import { nycMenu } from './nyc-menus.js'
 import { directory, searchCity, sameVenue } from './nyc.js'
 import { mountCityMap } from './city-map.js'
@@ -530,7 +531,7 @@ function menuContent(menu, opened = []) {
   const access = menu.source ? '<div class=menu-access>' + linkout(menu.source, menuLinkLabel(menu)) + '</div>' : ''
   return access + menu.sections.map(({ title, items }, index) =>
     `<details class=menu-section ${(opened[index] ?? index === 0) ? 'open' : ''}>
-      <summary>${e(title)}${ic('ChevronDown', 16)}</summary>
+      <summary>${e(menuSectionTitle(title))}${ic('ChevronDown', 16)}</summary>
       <ul>${items.map(item => `<li><div><strong>${e(item.name)}</strong>
         ${item.description ? `<p class=sm>${e(item.description)}</p>` : ''}</div>
         <span>${e(item.price)}</span></li>`).join('')}</ul>

@@ -36,7 +36,6 @@ final class MealController: UIViewController, WKNavigationDelegate, WKScriptMess
     private var web: WKWebView!
     private let state = UIStackView()
     private let status = UILabel()
-    private let spinner = UIActivityIndicatorView(style: .medium)
     private let retry = UIButton(type: .system)
     private let selection = UISelectionFeedbackGenerator()
     private let confirmation = UINotificationFeedbackGenerator()
@@ -86,7 +85,6 @@ final class MealController: UIViewController, WKNavigationDelegate, WKScriptMess
         brand.font = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: typeface)
         brand.adjustsFontForContentSizeCategory = true
         brand.accessibilityTraits.insert(.header)
-        spinner.color = cherry
         status.font = .preferredFont(forTextStyle: .body)
         status.adjustsFontForContentSizeCategory = true
         status.textAlignment = .center
@@ -100,7 +98,7 @@ final class MealController: UIViewController, WKNavigationDelegate, WKScriptMess
         state.axis = .vertical
         state.alignment = .center
         state.spacing = 18
-        [brand, spinner, status, retry].forEach(state.addArrangedSubview)
+        [brand, status, retry].forEach(state.addArrangedSubview)
         view.addSubview(state)
         let guide = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
@@ -124,8 +122,6 @@ final class MealController: UIViewController, WKNavigationDelegate, WKScriptMess
         state.isHidden = false
         status.isHidden = true
         retry.isHidden = true
-        spinner.startAnimating()
-        spinner.accessibilityLabel = "Opening Mealtime"
         let expiry = DispatchWorkItem { [weak self] in self?.showRetry() }
         timeout = expiry
         DispatchQueue.main.asyncAfter(deadline: .now() + 25, execute: expiry)
@@ -137,7 +133,6 @@ final class MealController: UIViewController, WKNavigationDelegate, WKScriptMess
         web.alpha = 0
         web.accessibilityElementsHidden = true
         state.isHidden = false
-        spinner.stopAnimating()
         status.text = "We couldn’t load your meals. Check your connection and try again."
         status.isHidden = false
         retry.isHidden = false
@@ -178,7 +173,6 @@ final class MealController: UIViewController, WKNavigationDelegate, WKScriptMess
         switch message.name {
         case "ready":
             timeout?.cancel()
-            spinner.stopAnimating()
             state.isHidden = true
             web.accessibilityElementsHidden = false
             UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.18) {

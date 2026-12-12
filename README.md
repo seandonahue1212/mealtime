@@ -12,7 +12,7 @@ See [ten screens from the live app](output/Mealtime-mobile.png) and the [design 
 
 ## What works
 
-- Start with a time and a location. Type an area or set a 0.1–10 mile radius on the map. Restaurants are optional. The circle filters built-in suggestions. Custom entries without coordinates remain available. Share a gingham invitation. Add a custom venue and booking link anywhere.
+- Start with a time and a location. Type an area or set a 0.05–1.50 mile radius on the map. Restaurants are optional. The circle filters built-in suggestions. Custom entries without coordinates remain available. Share a gingham invitation. Add a custom venue and booking link anywhere.
 - Share by link, QR or the iOS share sheet. Enable guest invitations and restaurant suggestions independently. With invitations restricted, the host admits each new guest.
 - Reply with a private time range, budget and preferences, suggest places, vote by swiping or tapping, undo votes and chat. The illustrated shortlist links out to Maps for directions. Dietary notes are private reminders. Confirm any restrictions with the venue.
 - Enter seating times checked directly with the restaurant. Mealtime matches those times against replies and known mandatory pricing. Checks last 15 minutes for the same party size and date. If one flexible guest is within 30 minutes, only that guest can accept the change. A refusal skips that time.

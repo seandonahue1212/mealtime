@@ -116,9 +116,9 @@ function locationFields(x, previous) {
     [lat, lon, radius].every(Number.isFinite) &&
       Math.abs(lat) <= 85 &&
       Math.abs(lon) <= 180 &&
-      radius >= 0.1 &&
-      radius <= 10,
-    'Choose a valid map area with a radius of 0.1 to 10 miles.',
+      radius >= 0.05 &&
+      radius <= 1.5,
+    'Choose a valid map area with a radius of 0.05 to 1.50 miles.',
   )
   return { area: area || 'Pinned area', zone: { lat, lon, radius } }
 }
@@ -223,7 +223,8 @@ export function getView(m, key, code) {
     id: mid,
     title,
     area,
-    zone: m.zone ?? null,
+    // Keep older meals editable without rewriting stored plans on read.
+    zone: m.zone ? { ...m.zone, radius: Math.min(m.zone.radius, 1.5) } : null,
     date,
     time,
     invite,

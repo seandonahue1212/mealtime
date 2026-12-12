@@ -2,7 +2,7 @@ const mile = 1609.344
 const center = ({ lat, lon }) => [lat, lon]
 const initial = { lat: 40.717, lon: -74.007, radius: 0.5 }
 const areaLabel = ({ area, zone }) =>
-  zone ? `${area || 'Pinned area'} · ${zone.radius} mi radius` : area
+  zone ? `${area || 'Pinned area'} · ${zone.radius.toFixed(2)} mi radius` : area
 function distance(zone, place) {
   if (!zone || !Number.isFinite(place.lat) || !Number.isFinite(place.lon)) return null
   const rad = Math.PI / 180
@@ -205,11 +205,16 @@ function mountArea(root, plan) {
       signal,
     )
     function change() {
-      radius = Number(range.value)
+      radius = range.valueAsNumber
       ring.setRadius(radius * mile)
-      value.textContent = `${radius} mi`
-      range.setAttribute('aria-valuetext', `${radius} miles`)
-      range.style.setProperty('--progress', `${(100 * (radius - 0.1)) / 9.9}%`)
+      const miles = radius.toFixed(2)
+      value.textContent = `${miles} mi`
+      range.setAttribute('aria-valuetext', `${miles} miles`)
+      const progress = (radius - range.min) / (range.max - range.min)
+      range.style.setProperty('--progress', `${100 * progress}%`)
+    }
+    // Keep the map still while dragging. Reframe only after the thumb settles.
+    function frameCircle() {
       const bounds = ring.getBounds()
       const diameter =
         map.latLngToLayerPoint(bounds.getNorthEast()).x -
@@ -219,6 +224,7 @@ function mountArea(root, plan) {
         fit()
     }
     range.addEventListener('input', change)
+    range.addEventListener('change', frameCircle)
     update()
     change()
     read = () => {

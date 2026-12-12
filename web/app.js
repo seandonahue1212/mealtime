@@ -401,7 +401,7 @@ function createPage(edit = false) {
   <label>${fmt(d.time)}<input aria-label="Start time" name=time type=time value="${hm(d.time)}" required></label></div>
   <div class="form-line area-line">${ic('MapPin', 18)}<label for="where">Where</label>
   <input name=area id=where ${d.zone ? '' : 'required'} maxlength=60 autocomplete=off value="${e(d.area)}" placeholder="${d.zone ? 'Pinned area' : 'City or area'}">
-  ${b('pickarea', ic('Map', 17) + (d.zone ? d.zone.radius + ' mi' : 'Map'), 'link map-link', 'aria-label="Choose area on map"')}</div>
+  ${b('pickarea', ic('Map', 17) + (d.zone ? d.zone.radius.toFixed(2) + ' mi' : 'Map'), 'link map-link', 'aria-label="Choose area on map"')}</div>
   ${d.zone ? `<div class="between pin-summary"><span class=sm>Edit the pin name above</span>${b('unpin', 'Remove pin', 'link')}</div>` : ''}
   ${
     edit
@@ -445,8 +445,8 @@ function areaPicker() {
   ${mapCanvas}
   <div class="pad radius"><div class="row sm">${ic('MapPin', 16, red)}<span class=pin-title></span></div>
   <div class=between><label for=range>Radius</label><output for=range></output></div>
-  <input type=range id=range min=0.1 max=10 step=0.1 value="${draft.zone?.radius ?? 0.5}">
-  <div class="between sm"><span>0.1 mi</span><span>10 mi</span></div></div>
+  <input type=range id=range min=0.05 max=1.50 step=any value="${draft.zone?.radius ?? 0.5}">
+  <div class="between sm"><span>0.05 mi</span><span>1.50 mi</span></div></div>
   ${foot(b('usearea', 'Use this area', 'btn', 'disabled'))}`)
   activeMap = mountArea(app, draft)
 }

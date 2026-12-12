@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { create, mutate, getView, match, id, member } from '../netlify/server/meal.mjs'
-import { distance, nearby } from '../web/area.js'
+import { areaLabel, distance, nearby } from '../web/area.js'
 import { rank, tied } from '../web/rank.js'
 import { purpose, start } from '../scripts/member.mjs'
 const h = id(),
@@ -210,7 +210,7 @@ test('a map circle alone is shared, editable only by the host and removable', ()
     date: m.date,
     time: m.time,
     area: 'Downtown',
-    zone: { ...zone, radius: 2 },
+    zone: { ...zone, radius: 1.5 },
   }
   assert.throws(() => act(g, 'edit', edit), /Host only/)
   act(h, 'edit', edit)
@@ -222,13 +222,36 @@ test('a map circle alone is shared, editable only by the host and removable', ()
   for (const change of [
     { lat: 86 },
     { lon: -185 },
-    { radius: 0 },
-    { radius: 11 },
+    { radius: 0.04999 },
+    { radius: 1.50001 },
     { radius: '4' },
     { lon: NaN },
   ]) {
     assert.throws(() => setup({ zone: { ...zone, ...change } }), /valid map/)
   }
+})
+
+test('radius keeps precision for filtering and displays hundredths', () => {
+  for (const [radius, text] of [
+    [0.05, '0.05'],
+    [0.50731, '0.51'],
+    [1.5, '1.50'],
+  ]) {
+    const { m } = setup({ zone: { lat: 40.72, lon: -74, radius } })
+    const view = getView(m, h)
+    assert.equal(view.zone.radius, radius)
+    assert.equal(areaLabel(view), 'Tribeca · ' + text + ' mi radius')
+  }
+})
+
+test('older large circles use the new maximum without changing storage on read', () => {
+  const { m, act } = setup()
+  m.zone = { lat: 40.72, lon: -74, radius: 4 }
+  const view = getView(m, h)
+  assert.equal(view.zone.radius, 1.5)
+  assert.equal(m.zone.radius, 4)
+  act(h, 'edit', view)
+  assert.equal(m.zone.radius, 1.5)
 })
 
 test('the radius filters and orders known places by straight-line miles', () => {

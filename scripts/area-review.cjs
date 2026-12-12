@@ -72,9 +72,30 @@ async function review() {
     if (!process.env.SEARCH) assert.notEqual(await host.textContent('.pin-title'), before)
     const circle = host.locator('.leaflet-overlay-pane path').first()
     const width = (await circle.boundingBox()).width
-    await host.locator('#range').press('ArrowRight')
+    const range = host.locator('#range')
+    assert.equal(await range.getAttribute('step'), 'any')
+    assert.equal(await host.textContent('output'), '0.50 mi')
+    const box = await range.boundingBox()
+    const trackX = box.x + 14
+    const trackY = box.y + box.height / 2
+    const position = (fraction) => trackX + (box.width - 28) * fraction
+    await host.mouse.move(position((0.5 - 0.05) / 1.45), trackY)
+    await host.mouse.down()
+    const radii = []
+    for (let x = 0; x <= 12; x++) {
+      await host.mouse.move(position(0.36) + x, trackY)
+      const current = Number(await range.inputValue())
+      assert.equal(await host.textContent('output'), current.toFixed(2) + ' mi')
+      radii.push(current)
+    }
+    await host.mouse.up()
+    assert.ok(new Set(radii).size > 10, 'Slider should respond to single-pixel movement')
     assert.ok((await circle.boundingBox()).width > width)
-    assert.equal(await host.textContent('output'), '0.6 mi')
+    await range.press('Home')
+    assert.equal(await host.textContent('output'), '0.05 mi')
+    await shot(host, 'minimum')
+    await range.fill('0.60321')
+    assert.equal(await host.textContent('output'), '0.60 mi')
     await shot(host, 'moved')
     await tap(host, 'usearea')
     await shot(host, 'chosen')
@@ -95,7 +116,7 @@ async function review() {
     await tap(guest, 'reply')
     await tap(guest, 'map')
     await guest.waitForSelector('.leaflet-overlay-pane path')
-    assert.match(await guest.textContent('h2'), /0\.6 mi/)
+    assert.match(await guest.textContent('h2'), /0\.60 mi/)
     await tap(guest, 'table')
     await tap(guest, 'add')
     await shot(guest, 'add')
@@ -107,21 +128,23 @@ async function review() {
     await tap(host, 'editplan')
     await tap(host, 'pickarea')
     await host.locator('[data-a=usearea]:enabled').waitFor()
-    assert.equal(await host.inputValue('#range'), '0.6')
+    assert.ok(Math.abs(Number(await host.inputValue('#range')) - 0.60321) < 1e-6)
     await host.locator('#range').press('End')
+    assert.equal(await host.textContent('output'), '1.50 mi')
+    await shot(host, 'maximum')
     await tap(host, 'usearea')
     await tap(host, 'saveplan')
     await host
-      .getByText(/10 mi radius/)
+      .getByText(/1\.50 mi radius/)
       .first()
       .waitFor()
     await guest
-      .getByText(/10 mi radius/)
+      .getByText(/1\.50 mi radius/)
       .first()
       .waitFor({ timeout: 20000 })
     await guest.reload()
     await guest
-      .getByText(/10 mi radius/)
+      .getByText(/1\.50 mi radius/)
       .first()
       .waitFor()
     await tap(host, 'options')
@@ -131,7 +154,7 @@ async function review() {
     await host.fill('#where', 'West Village')
     await tap(host, 'saveplan')
     await guest
-      .getByText(/10 mi radius/)
+      .getByText(/1\.50 mi radius/)
       .first()
       .waitFor({ state: 'detached', timeout: 20000 })
     await tap(guest, 'options')

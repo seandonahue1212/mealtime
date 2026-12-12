@@ -76,7 +76,11 @@ async function run() {
       const photo = await firstPhoto.boundingBox()
       assert.ok(Math.abs(photo.width - 393 * fraction) < 1)
       assert.ok(Math.abs(photo.x * 2 + photo.width - 393) < 1)
-      const opacity = await rows.first().evaluate(row => getComputedStyle(row, '::after').opacity)
+      const opacity = await page.locator('main .explore-dock').evaluate(dock => {
+        const gingham = getComputedStyle(dock, '::before')
+        if (gingham.top !== '-16px') throw new Error('Gingham should start 16px above the buttons')
+        return gingham.opacity
+      })
       assert.equal(Number(opacity), gingham)
     }
     const scroll = async (y) => page.evaluate(async y => {

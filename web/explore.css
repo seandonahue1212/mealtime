@@ -113,7 +113,8 @@ body {
   display: block;
 }
 /* Keep the first row's height stable while the photograph opens sideways. */
-.venue-row:first-of-type {
+.venue-row:first-of-type,
+.explore-dock {
   --intro: 1;
 }
 .venue-row:first-of-type > img {
@@ -123,15 +124,15 @@ body {
   height: max(240px, 100svh - env(safe-area-inset-top) - var(--header-height, 220px));
   border-radius: calc(22px * var(--intro)) calc(22px * var(--intro)) 0 0;
 }
-.venue-row:first-of-type::after {
+.feed-list:has(.venue-row) ~ .explore-dock::before {
   content: '';
-  grid-area: 1 / 1 / 2 / -1;
-  align-self: end;
-  height: min(43svh, 78%);
+  position: absolute;
+  inset: -16px 0 calc(-1 * var(--action-bottom));
+  z-index: -1;
   background:
     repeating-linear-gradient(90deg, #bf233b66 0 16px, transparent 16px 32px),
     repeating-linear-gradient(#bf233b66 0 16px, transparent 16px 32px), white;
-  mask-image: linear-gradient(transparent, #0003 24%, #000c 60%, black 78%);
+  mask-image: linear-gradient(transparent, #0008 16px, black 40px);
   opacity: var(--intro);
   pointer-events: none;
 }

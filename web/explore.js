@@ -90,6 +90,7 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     const progress = Math.min(1, Math.max(0, scrollY / 180))
     const inset = reduced.matches ? Number(progress === 0) : 1 - progress
     list.querySelector('.venue-row')?.style.setProperty('--intro', inset)
+    state.dock.style.setProperty('--intro', inset)
   }
   window.addEventListener('scroll', expandPhoto, { passive: true })
   reduced.addEventListener('change', expandPhoto)
@@ -318,6 +319,7 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     )
     bindFilter(app, () => go('explore'))
     s.list = app.querySelector('.feed-list')
+    s.dock = app.querySelector('.explore-dock')
     headerSize.observe(app.querySelector('.explore-head'))
     s.status = app.querySelector('.feed-status')
     if (locating) {

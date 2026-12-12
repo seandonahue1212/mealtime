@@ -37,6 +37,17 @@ async function run([label, engine, width, height]) {
     }
     async function inspect(screen, ready) {
       await get(ready).waitFor()
+      const branded = screen === 'home'
+      const logos = p.locator('#app .word')
+      const mentions = (await p.locator('#app').innerText()).match(/\bmealtime\b/gi) || []
+      if ((await logos.count()) !== Number(branded) || mentions.length !== Number(branded))
+        throw Error('Unexpected branding on ' + screen)
+      if (branded) {
+        const logo = await logos.boundingBox()
+        const frame = await p.locator('#app').boundingBox()
+        if (!logo || logo.x - frame.x > 32 || logo.y - frame.y > 42)
+          throw Error('Home logo moved away from the upper left')
+      }
       await p.evaluate(() => document.fonts.ready)
       await p.waitForTimeout(120)
       const metrics = await p.evaluate(() => {

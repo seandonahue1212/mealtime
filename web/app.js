@@ -55,8 +55,7 @@ const e = (s) =>
   )
 const ic = (i, d = 21, c = 'currentColor') =>
   (icons[i] || icons.Info).replaceAll('"21"', `"${d}"`).replace('currentColor', c)
-const word = '<span class=word>mealtime</span>',
-  sp = '<div class=sp></div>'
+const sp = '<div class=sp></div>'
 const ava = (g, d = 34) =>
   `<div class="ava fallback" ${d ? `style="width:${d}px;height:${d}px"` : ''}>${e(g.name.slice(0, 1))}</div>`
 const faces = (g = m.guests, d = 33) =>
@@ -104,7 +103,7 @@ const ball = (a, i, l) =>
   b(a, ic(i), 'ball', `aria-label="${e(l || names[a] || (i === 'X' ? 'Close' : 'Back'))}"`)
 const bar = (
   back = 'table',
-  title = word,
+  title = '',
   action = 'share',
   icon = 'Share',
   left = 'ChevronLeft',
@@ -169,8 +168,7 @@ function draw(html, css = '') {
     const title =
       app.querySelector('h1')?.textContent?.trim() ||
       app.querySelector('.bar-title')?.textContent?.trim()
-    document.title =
-      title && title.toLowerCase() !== 'mealtime' ? title + ' · Mealtime' : 'Mealtime'
+    document.title = title || 'Meal planner'
   }
 }
 installFeedback(app, () => loading)
@@ -389,7 +387,7 @@ function preferences() {
       : ''
   }
   <h2>${profile ? 'Refresh' : 'Connect'} with Bilt</h2>
-  <p class=copy>On your laptop, open the Mealtime companion, connect Bilt and select <b>Prepare my picks</b>.</p>
+  <p class=copy>On your laptop, open the host companion, connect Bilt and select <b>Prepare my picks</b>.</p>
   ${computer ? linkout('http://localhost:45454/#picks', 'Open laptop companion') : '<p class="sm companion-address">localhost:45454/#picks</p>'}
   ${sp}<form id=diningImport>${input('pair', 'Private code', '', 'text', 'required maxlength=24 placeholder="XXXX XXXX XXXX XXXX" autocapitalize=characters autocomplete=off spellcheck=false')}</form>
   ${sp}<p class=sm>The code works once for five minutes. It transfers an encrypted summary of your dining preferences. Transactions and Bilt credentials stay on your laptop.</p>
@@ -463,7 +461,7 @@ function homePage() {
       `<h2>${dateName(d)}</h2>${rows(list.filter((x) => x.date === d)) || '<p class=copy>No meals planned for this day.</p>'}`,
   )
   draw(`<div class="pad datebook">
-    <div class="between masthead">${word}<div class=row>${ball('joinLink', 'UserRoundPlus', 'Join with an invitation link')}${ball('profile', 'UserRound', 'Profile')}</div></div>
+    <div class="between masthead"><span class=word>mealtime</span><div class=row>${ball('joinLink', 'UserRoundPlus', 'Join with an invitation link')}${ball('profile', 'UserRound', 'Profile')}</div></div>
     <div class="between agenda-heading"><h1>Bon appetite</h1></div>
     <div class="between calendar-head">
     <label class=month>${when(day, { month: 'long', year: 'numeric' })}${ic('ChevronDown', 17)}<input name="jump" aria-label="Jump to date" type="date" value="${day}"></label>
@@ -554,7 +552,7 @@ const red = '#c5263c'
 function invitation() {
   const d = when(m.date, { month: 'long', day: 'numeric' }) + ' at ' + fmt(m.time)
   const img = m.places[0]?.img || 12
-  draw(`${bar('home', word, null, '', 'X')}${m.style === 'card' ? `<div class=gingham><div class=paper><i style="font-size:21px">${e(m.organizer)} invites you to</i><h1>${e(m.title)}</h1><img width="80%" src=cheers.svg alt=""><div class=sp></div><b>${d}</b><div style="margin-top:7px">${e(areaLabel(m))}</div></div></div>` : `<div class=mid><h1>${e(m.title)}</h1><div class=sm>${e(m.organizer)} invited you</div><div style="position:relative;width:90%;margin:auto;aspect-ratio:1.08"><div class=pol><img src=p${img}.jpg alt="">Dinner</div><div class=pol><img src=p14.jpg alt="">${when(m.date, { weekday: 'long' })}!</div><span style="position:absolute;top:62%;left:42%;color:var(--r);font-size:64px;transform:rotate(-12deg)">♥</span></div><b style="font-size:19px">${d}</b><p>${e(m.area)}</p></div>`}
+  draw(`${bar('home', '', null, '', 'X')}${m.style === 'card' ? `<div class=gingham><div class=paper><i style="font-size:21px">${e(m.organizer)} invites you to</i><h1>${e(m.title)}</h1><img width="80%" src=cheers.svg alt=""><div class=sp></div><b>${d}</b><div style="margin-top:7px">${e(areaLabel(m))}</div></div></div>` : `<div class=mid><h1>${e(m.title)}</h1><div class=sm>${e(m.organizer)} invited you</div><div style="position:relative;width:90%;margin:auto;aspect-ratio:1.08"><div class=pol><img src=p${img}.jpg alt="">Dinner</div><div class=pol><img src=p14.jpg alt="">${when(m.date, { weekday: 'long' })}!</div><span style="position:absolute;top:62%;left:42%;color:var(--r);font-size:64px;transform:rotate(-12deg)">♥</span></div><b style="font-size:19px">${d}</b><p>${e(m.area)}</p></div>`}
  <div class="pad mid"><div class=ctr style="margin:22px 0 14px">${faces()}<span>${m.guests.length} going</span></div><p class="invite-places${m.places.length === 1 ? ' single' : ''}">${m.places.map((v) => e(v.name)).join(' · ') || (m.suggest ? 'Suggest a place after you join.' : 'Restaurant undecided.')}</p>${m.zone && screen === 'invitation' ? b('inviteMap', ic('Map', 17) + 'View area', 'link mid-link') : ''}</div>
  ${foot(b('in', 'Count me in', 'btn pill') + `<div class=between style="padding:12px 12px 0">${b('flex', 'Suggest a time', 'link')}${b('decline', 'Can’t make it', 'link')}</div>`)}`)
 }
@@ -626,7 +624,7 @@ function table() {
   if (m.booked) return done()
   if (m.me.declined)
     return draw(
-      `${bar('home', word, null)}<div class="mid pad"><img src=house.svg width="80%" alt=""><h1>Maybe next time</h1><p class=copy>You declined ${e(m.title)}.</p></div>${foot(b('in', 'Change my reply'))}`,
+      `${bar('home', '', null)}<div class="mid pad"><img src=house.svg width="80%" alt=""><h1>Maybe next time</h1><p class=copy>You declined ${e(m.title)}.</p></div>${foot(b('in', 'Change my reply'))}`,
     )
   const count = m.guests.length
   const sorted = [...m.places].sort(
@@ -638,7 +636,7 @@ function table() {
   }
   const t = currentTime()
   const canShare = m.host || m.invite
-  draw(`${bar('home', word, canShare ? 'share' : 'options', canShare ? 'Share' : 'Ellipsis')}<div class="pad">
+  draw(`${bar('home', '', canShare ? 'share' : 'options', canShare ? 'Share' : 'Ellipsis')}<div class="pad">
  <div class=mid><h1>${e(m.title)}</h1><div class=sm style="font-size:15px">${when(m.date)} &nbsp;·&nbsp; ${fmt(t)} &nbsp;·&nbsp; ${count} going</div></div>
  ${m.zone || !sorted.length ? b('map', ic('MapPin', 16) + e(areaLabel(m)), 'link mid-link') : ''}
  ${tableArt()}
@@ -779,7 +777,7 @@ function receipt() {
    .join('')}
  <div class=sm>Before tax and tip · $95 per guest</div>${sp}
  <div class=between>${faces()}<b class=red style="transform:rotate(-8deg);border:4px double;padding:5px;font:800 17px var(--t)">${count} GOING</b></div>
- <div style="width:200px;margin:24px auto 6px;height:35px;background:repeating-linear-gradient(90deg,#222 0 2px,white 2px 4px,black 4px 5px,white 5px 7px,black 7px 11px,white 11px 14px,black 14px 15px,white 15px 17px)"></div><div class=mid style="letter-spacing:3px;font-size:12px">MEALTIME</div></div></div>
+ <div style="width:200px;margin:24px auto 6px;height:35px;background:repeating-linear-gradient(90deg,#222 0 2px,white 2px 4px,black 4px 5px,white 5px 7px,black 7px 11px,white 11px 14px,black 14px 15px,white 15px 17px)"></div></div></div>
  <div class="pad mid"><p class=sm>${m.menuAgree} of ${count} opted in. Check menu availability with the restaurant. No payment or order.</p>${b('agree', m.me.menu ? 'Withdraw menu choice' : 'I’m in for family style', 'link')}</div>
  ${foot(m.host ? b('checkout', 'Test Bilt Checkout') : b('table', 'Back to table'))}`,
     'background:#f6f5f3',
@@ -787,7 +785,7 @@ function receipt() {
 }
 function done() {
   const p = find(m.booked.pid)
-  draw(`${bar('home', word, 'options', 'Ellipsis')}<div class="mid pad">${sp}<div class="ctr red">${ic('CircleCheck', 18)}Confirmed by host</div><h1>${e(p.name)}</h1>${tableArt()}
+  draw(`${bar('home', '', 'options', 'Ellipsis')}<div class="mid pad">${sp}<div class="ctr red">${ic('CircleCheck', 18)}Confirmed by host</div><h1>${e(p.name)}</h1>${tableArt()}
  <div style="font-size:17px;line-height:1.7">${when(m.date)} · ${fmt(m.booked.time)}<br>${e(p.address || m.area)}</div>
  ${benefit(p, m.date)}${linkout('https://maps.apple.com/?q=' + encodeURIComponent(p.name + ' ' + (p.address || m.area)), 'Directions')}
  ${p.id === 'gran' ? b('receipt', 'Group menu estimate', 'link') : ''}
@@ -947,13 +945,13 @@ function render() {
     case 'closed':
       disconnect()
       return draw(
-        bar('home', word, null) +
+        bar('home', '', null) +
           '<div class="pad mid"><h1>Invitation closed</h1><p class=copy>The host closed this request. Check with them about the next meal.</p></div>' +
           foot(b('home', 'My meals')),
       )
     case 'pending':
       return draw(
-        `${bar('home', word, null)}<div class="pad mid"><img width=170 src=cheers.svg alt=""><h1>Waiting for the host</h1><p class=copy>We’ll open the table when they approve your request.</p></div>${foot(b('retry', 'Check again'))}`,
+        `${bar('home', '', null)}<div class="pad mid"><img width=170 src=cheers.svg alt=""><h1>Waiting for the host</h1><p class=copy>We’ll open the table when they approve your request.</p></div>${foot(b('retry', 'Check again'))}`,
       )
     case 'table':
       return table()
@@ -1034,7 +1032,7 @@ function calendar() {
     return window.webkit.messageHandlers.calendar.postMessage(data)
   const a = document.createElement('a')
   a.href = URL.createObjectURL(new Blob([data], { type: 'text/calendar' }))
-  a.download = 'Mealtime.ics'
+  a.download = 'Meal.ics'
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 5000)
 }
@@ -1055,7 +1053,7 @@ async function action(cmd) {
         !v.startsWith(location.origin + '/#join/') ||
         !/^#join\/[a-f0-9]{40}\/[a-f0-9]{40}$/.test(new URL(v).hash)
       )
-        throw Error('Paste a complete Mealtime invitation.')
+        throw Error('Paste a complete invitation link.')
       const [, meal, ticket] = new URL(v).hash.split('/')
       return openMeal(meal, ticket)
     }
@@ -1421,7 +1419,7 @@ function bilt(checkout = false) {
         : 'Group fit comes first. Use past dining to rank equal matches, then check eligible offers to break a tie.') +
       '</p>' +
       sp +
-      '<h2>Private host companion</h2><p class=copy>Open Mealtime on the host laptop with the companion running. Only the host connects. Guests never need Bilt.</p>' +
+      '<h2>Private host companion</h2><p class=copy>Open this meal on the host laptop with the companion running. Only the host connects. Guests never need Bilt.</p>' +
       sp +
       (desktop
         ? '<a class="btn pill" href="http://localhost:45454/#plan=' +

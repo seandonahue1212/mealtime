@@ -34,6 +34,7 @@ final class MealController: UIViewController, WKNavigationDelegate, WKScriptMess
     private let base = URL(string: "https://mealtime-supper.netlify.app/")!
     private let cherry = UIColor(red: 197/255, green: 38/255, blue: 60/255, alpha: 1)
     private var web: WKWebView!
+    private let launchLogo = UILabel()
     private let state = UIStackView()
     private let status = UILabel()
     private let retry = UIButton(type: .system)
@@ -79,13 +80,15 @@ final class MealController: UIViewController, WKNavigationDelegate, WKScriptMess
         web.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(web)
 
-        let brand = UILabel()
-        brand.text = "mealtime"
-        brand.textColor = cherry
-        let typeface = UIFont(name: "Georgia-BoldItalic", size: 37) ?? .italicSystemFont(ofSize: 37)
-        brand.font = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: typeface)
-        brand.adjustsFontForContentSizeCategory = true
-        brand.accessibilityTraits.insert(.header)
+        // Keep the opening wordmark aligned with the home masthead.
+        launchLogo.translatesAutoresizingMaskIntoConstraints = false
+        launchLogo.attributedText = NSAttributedString(string: "mealtime", attributes: [
+            .font: UIFont(name: "Georgia-BoldItalic", size: 30) ?? .italicSystemFont(ofSize: 30),
+            .foregroundColor: UIColor(red: 191/255, green: 35/255, blue: 59/255, alpha: 1),
+            .kern: -1.4
+        ])
+        launchLogo.accessibilityTraits.insert(.header)
+        view.addSubview(launchLogo)
         status.font = .preferredFont(forTextStyle: .body)
         status.adjustsFontForContentSizeCategory = true
         status.textAlignment = .center
@@ -99,10 +102,12 @@ final class MealController: UIViewController, WKNavigationDelegate, WKScriptMess
         state.axis = .vertical
         state.alignment = .center
         state.spacing = 18
-        [brand, status, retry].forEach(state.addArrangedSubview)
+        [status, retry].forEach(state.addArrangedSubview)
         view.addSubview(state)
         let guide = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
+            launchLogo.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 22),
+            launchLogo.centerYAnchor.constraint(equalTo: guide.topAnchor, constant: 36),
             web.topAnchor.constraint(equalTo: guide.topAnchor),
             web.bottomAnchor.constraint(equalTo: guide.bottomAnchor),
             web.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
@@ -120,6 +125,7 @@ final class MealController: UIViewController, WKNavigationDelegate, WKScriptMess
         timeout?.cancel()
         web.alpha = 0
         web.accessibilityElementsHidden = true
+        launchLogo.isHidden = lastURL != nil
         state.isHidden = false
         status.isHidden = true
         retry.isHidden = true
@@ -133,6 +139,7 @@ final class MealController: UIViewController, WKNavigationDelegate, WKScriptMess
         timeout?.cancel()
         web.alpha = 0
         web.accessibilityElementsHidden = true
+        launchLogo.isHidden = true
         state.isHidden = false
         status.text = "We couldn’t load your meals. Check your connection and try again."
         status.isHidden = false
@@ -174,6 +181,7 @@ final class MealController: UIViewController, WKNavigationDelegate, WKScriptMess
         switch message.name {
         case "ready":
             timeout?.cancel()
+            launchLogo.isHidden = true
             state.isHidden = true
             web.accessibilityElementsHidden = false
             UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.18) {
@@ -201,7 +209,7 @@ final class MealController: UIViewController, WKNavigationDelegate, WKScriptMess
         }
         var items: [Any] = [text]
         if message.name == "calendar" {
-            let file = FileManager.default.temporaryDirectory.appendingPathComponent("Mealtime.ics")
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("Meal.ics")
             do {
                 try text.write(to: file, atomically: true, encoding: .utf8)
                 items = [file]

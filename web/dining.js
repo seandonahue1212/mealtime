@@ -293,7 +293,7 @@ function recommend(catalog, profile, day, now = Date.now(), cuisine = '') {
 // from an imported record into a restaurant, the DOM, or an invitation.
 function validateProfile(raw, now = Date.now()) {
   const fail = () => {
-    throw Error('Get a fresh code from the Mealtime companion.')
+    throw Error('Get a fresh code from the host companion.')
   }
   if (!raw || !Number.isSafeInteger(raw.at) || raw.at > now + 300000 || raw.at <= now - 14 * dayMs)
     fail()

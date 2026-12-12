@@ -72,13 +72,16 @@ async function run() {
     console.log('First picks', await page.locator('.venue-copy strong').allTextContents())
     await shot('feed')
     const firstPhoto = rows.first().locator('img')
-    const checkOpening = async (fraction, gingham) => {
+    const startY = (await firstPhoto.boundingBox()).y
+    const checkOpening = async (fraction, gingham, moved = 0) => {
       const photo = await firstPhoto.boundingBox()
       assert.ok(Math.abs(photo.width - 393 * fraction) < 1)
       assert.ok(Math.abs(photo.x * 2 + photo.width - 393) < 1)
+      assert.ok(Math.abs(photo.y - (startY - moved)) < 1, 'Unexpected photo position ' + photo.y)
+      assert.ok(Math.abs((await page.locator('main .explore-head').boundingBox()).y + moved) < 1)
       const opacity = await page.locator('main .explore-dock').evaluate(dock => {
         const gingham = getComputedStyle(dock, '::before')
-        if (gingham.top !== '-16px') throw new Error('Gingham should start 16px above the buttons')
+        if (gingham.height !== '166px') throw new Error('Unexpected gingham height ' + gingham.height)
         return gingham.opacity
       })
       assert.equal(Number(opacity), gingham)
@@ -90,13 +93,26 @@ async function run() {
     await checkOpening(0.8, 1)
     assert.ok((await rows.nth(1).boundingBox()).y >= 759)
     await scroll(90)
-    await checkOpening(1, 0) // Reduced motion skips the intermediate widths.
+    await checkOpening(1, 0, 90) // Reduced motion skips the intermediate widths.
+    await scroll(0)
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await scroll(90)
     await checkOpening(0.9, 0.5)
+    await shot('half')
     await scroll(180)
     await checkOpening(1, 0)
     await shot('expanded')
+    await scroll(270)
+    await checkOpening(1, 0, 90)
+    await scroll(860)
+    const firstBounds = await firstPhoto.boundingBox()
+    const copy = await rows.first().locator('.venue-copy').boundingBox()
+    const nextPhoto = await rows.nth(1).locator('img').boundingBox()
+    assert.equal(copy.y - firstBounds.y - firstBounds.height, 18)
+    assert.equal(nextPhoto.y - copy.y - copy.height, 18)
+    await shot('spacing')
+    await scroll(90)
+    await checkOpening(0.9, 0.5)
     await scroll(0)
     await checkOpening(0.8, 1)
     await page.emulateMedia({ reducedMotion: 'reduce' })

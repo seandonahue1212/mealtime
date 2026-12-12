@@ -84,10 +84,11 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     entry.target.parentElement.style.setProperty('--header-height', entry.borderBoxSize[0].blockSize + 'px')
   })
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  const introDistance = 180
   function expandPhoto() {
     const list = state?.list
     if (!list || !app.contains(list)) return
-    const progress = Math.min(1, Math.max(0, scrollY / 180))
+    const progress = Math.min(1, Math.max(0, scrollY / introDistance))
     const inset = reduced.matches ? Number(progress === 0) : 1 - progress
     list.querySelector('.venue-row')?.style.setProperty('--intro', inset)
     state.dock.style.setProperty('--intro', inset)
@@ -297,7 +298,7 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     const label = district ? 'in ' + district : center.gps ? 'near me' : 'in ' + center.label.split(',')[0]
     const heading = slot[1] + ' ' + label
     draw(
-      '<header class="pad explore-head"><div class="between masthead"><span class=word>mealtime</span><div class=row>' +
+      '<div class=explore-content><header class="pad explore-head"><div class="between masthead"><span class=word>mealtime</span><div class=row>' +
         b('home', ic('CalendarDays', 23), 'ball', 'aria-label="My meals"') +
         accountButton() +
         '</div></div>' +
@@ -311,11 +312,12 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
         '</h1><div class="between booking-row">' + filterControl() +
         '<div class=row>' + b('cityMap',ic('Map',18)+'Map','link city-link','aria-label="NYC restaurant map"') +
         b('browse', ic('Search', 18) + 'Search', 'link city-link', 'aria-label="Search restaurants"') + '</div></div></header>' +
-        '<div class=feed-list></div><div class="feed-status sm" role=status></div>' +
+        '<div class=feed-list></div><div class="feed-status sm" role=status></div></div>' +
         '<div class="explore-dock pad">' +
         b('joinLink', ic('Link', 18) + 'Join a table', 'btn pill ghost') +
         b('new', ic('Plus', 19) + 'Create a table', 'btn pill') +
         '</div>',
+      '--intro-distance:' + introDistance + 'px',
     )
     bindFilter(app, () => go('explore'))
     s.list = app.querySelector('.feed-list')

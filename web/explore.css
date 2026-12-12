@@ -229,17 +229,18 @@ body {
   padding-inline: var(--pad);
   align-items: center;
   font-size: min(13.6vw, 8dvh, 68px);
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .area-wheel {
   position: relative;
   height: calc(5 * var(--step));
   margin-right: 12px;
-  touch-action: none;
 }
 .wheel-names {
   position: absolute;
   inset: 0;
-  user-select: none;
 }
 .area-phrase h1,
 .wheel-names button,
@@ -253,6 +254,7 @@ body {
 }
 .wheel-names button,
 [data-screen='around'] #area-search input {
+  touch-action: none;
   position: absolute;
   top: 40%;
   left: 0;
@@ -265,6 +267,8 @@ body {
   min-width: 44px;
 }
 [data-screen='around'] #area-search input {
+  -webkit-user-select: text;
+  user-select: text;
   caret-color: var(--r);
   border-radius: 0;
 }

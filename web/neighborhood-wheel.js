@@ -137,23 +137,42 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
     glide()
   }
   function step() { return wheel.clientHeight / 5 }
-  wheel.onpointerdown = event => {
+  phrase.onpointerdown = event => {
     if (!event.isPrimary || event.button !== 0) return
-    drag = { id: event.pointerId, y: event.clientY, start: position, moved: false }
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, start: position, moved: false }
   }
-  wheel.onpointermove = event => {
+  phrase.onpointermove = event => {
     if (drag?.id !== event.pointerId) return
     const dy = drag.y - event.clientY
-    if (!drag.moved && Math.abs(dy) < 6) return
     if (!drag.moved) {
+      const dx = Math.abs(event.clientX - drag.x)
+      if (Math.max(dx, Math.abs(dy)) < 6) return
+      if (dx > Math.abs(dy)) {
+        drag = null
+        return
+      }
       drag.moved = true
-      wheel.setPointerCapture(event.pointerId)
+      phrase.setPointerCapture(event.pointerId)
     }
     move(drag.start + dy / step())
   }
-  wheel.onpointerup = wheel.onpointercancel = event => {
+  // WebKit can take over a pan that starts on the editable row and cancel
+  // pointer events. Leave taps alone so the same row still opens search.
+  phrase.addEventListener('touchmove', event => {
+    if (drag?.moved && event.cancelable) event.preventDefault()
+  }, { passive: false })
+  phrase.onpointerup = phrase.onpointercancel = phrase.onlostpointercapture = event => {
+    if (event.type === 'lostpointercapture' && event.target !== phrase) return
     if (drag?.id !== event.pointerId) return
-    if (drag.moved) snap()
+    if (drag.moved) {
+      // Let a short swipe advance one row without making small jitters count.
+      const dy = drag.y - event.clientY
+      if (event.type === 'pointerup' && event.pointerType === 'touch' && Math.abs(dy) >= 14) {
+        const rows = dy / step()
+        target = drag.start + Math.sign(rows) * Math.max(1, Math.abs(rows))
+      }
+      snap()
+    }
     drag = null
   }
   form.addEventListener('wheel', event => {

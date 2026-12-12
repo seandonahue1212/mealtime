@@ -145,6 +145,31 @@ async function run() {
     await settled()
     const prefix = page.locator('main .area-phrase h1')
     const start = await prefix.boundingBox()
+    if (engine === chromium) {
+      const client = await page.context().newCDPSession(page)
+      const touch = (type, touchPoints) => client.send('Input.dispatchTouchEvent', { type, touchPoints })
+      const box = await input.boundingBox()
+      const swipe = async (x, y, dy) => {
+        await touch('touchStart', [{ x, y }])
+        for (let i = 1; i <= 4; i++)
+          await touch('touchMove', [{ x, y: y + dy * i / 4 }])
+        await touch('touchEnd', [])
+        await page.locator('main .area-wheel:not(.moving)').waitFor()
+        assert.equal(await input.evaluate(el => el === document.activeElement), false)
+      }
+      // Short flicks should work across the phrase, including the editable row.
+      const mid = box.y + box.height / 2
+      await swipe(box.x + 20, mid, -20)
+      assert.notEqual(await input.inputValue(), 'SoHo')
+      await swipe(start.x + 20, mid, 20)
+      assert.equal(await input.inputValue(), 'SoHo')
+      await swipe(box.x + 20, mid + box.height, -box.height)
+      assert.notEqual(await input.inputValue(), 'SoHo')
+      await swipe(box.x + 20, mid - box.height, box.height)
+      assert.equal(await input.inputValue(), 'SoHo')
+      await input.tap()
+      assert.ok(await input.evaluate(el => el === document.activeElement))
+    }
     // Cross the end of the neighborhood cycle in both directions before the
     // previous wheel motion can settle. Every visible pair must stay separated.
     const gaps = await page.locator('main .area-wheel').evaluate(async wheel => {

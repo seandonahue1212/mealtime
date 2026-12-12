@@ -26,6 +26,8 @@
   z-index: -1;
 }
 .area-line input:not([type]) {
+  margin-left: 8px;
+  text-align: left;
   text-overflow: ellipsis;
 }
 .pin-summary {

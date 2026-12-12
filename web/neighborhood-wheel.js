@@ -30,7 +30,8 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
   measure.className = 'measure-name'
   measure.setAttribute('aria-hidden', 'true')
   names.append(measure)
-  let position = 0, drag, timer, moving = false, widths
+  let position = 0, target = 0, moving = false, snapping = false
+  let drag, timer, frame, lastTime, widths
   const items = cycle.map(area => {
     const button = document.createElement('button')
     button.type = 'button'
@@ -82,15 +83,35 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
   }
   function settle() {
     clearTimeout(timer)
-    position = wrap(Math.round(position), cycle.length)
-    moving = false
-    wheel.classList.remove('moving', 'snapping')
+    cancelAnimationFrame(frame)
+    frame = null
+    position = target = wrap(Math.round(target), cycle.length)
+    moving = snapping = false
+    wheel.classList.remove('moving')
     input.value = cycle[position].label
     if (initialPrefix.endsWith(' near')) {
       prefix.textContent = position ? initialPrefix.replace(/ near$/, ' in') : initialPrefix
     }
     done.textContent = 'Done'
     paint()
+  }
+  // Animate a single wheel position. Independent row transitions would send
+  // recycled names through the visible rows when the cycle wraps quickly.
+  function tick(now) {
+    frame = null
+    const elapsed = Math.max(0, now - lastTime)
+    lastTime = now
+    position += (target - position) * (1 - Math.exp(-elapsed / 36))
+    if (Math.abs(target - position) < .005) {
+      if (snapping) return settle()
+      position = target
+    } else frame = requestAnimationFrame(tick)
+    paint()
+  }
+  function glide() {
+    if (frame != null) return
+    lastTime = performance.now()
+    frame = requestAnimationFrame(tick)
   }
   function move(next, smooth = false) {
     if (!moving) {
@@ -99,18 +120,21 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
       moving = true
       wheel.classList.add('moving')
     }
-    wheel.classList.toggle('snapping', smooth && !reduced.matches)
-    position = next
-    paint()
     clearTimeout(timer)
+    snapping = false
+    target = next
+    if (smooth && !reduced.matches) return glide()
+    cancelAnimationFrame(frame)
+    frame = null
+    position = target
+    paint()
   }
   function snap() {
     if (!moving) return
-    position = Math.round(position)
-    if (reduced.matches) return settle()
-    wheel.classList.add('snapping')
-    paint()
-    timer = setTimeout(settle, 145)
+    target = Math.round(target)
+    if (reduced.matches || position === target) return settle()
+    snapping = true
+    glide()
   }
   function step() { return wheel.clientHeight / 5 }
   wheel.onpointerdown = event => {
@@ -136,7 +160,7 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
     if (!event.deltaY || event.ctrlKey || event.target.closest('.area-results')) return
     event.preventDefault()
     const dy = event.deltaMode ? Math.sign(event.deltaY) : event.deltaY / step()
-    move(position + Math.max(-1, Math.min(1, dy)), Math.abs(dy) >= 0.5)
+    move(target + Math.max(-1, Math.min(1, dy)), true)
     timer = setTimeout(snap, 110)
   }, { passive: false })
   input.onfocus = () => {
@@ -179,6 +203,7 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
   signal.addEventListener('abort', () => {
     resize.disconnect()
     clearTimeout(timer)
+    cancelAnimationFrame(frame)
   })
   fit()
   paint()

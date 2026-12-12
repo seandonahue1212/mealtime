@@ -175,7 +175,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
         selected = { lat, lon, label: label || 'Current location', gps: true }
         if (btn && app.contains(btn)) return choose(selected, false)
       } else if (btn && app.contains(btn)) {
-        toast('Location unavailable. Choose an area.')
+        toast('Location Unavailable, please choose')
       }
       // A permission prompt can resolve underneath the picker or another page.
       if (app.querySelector('[data-locating]')) go('explore')

@@ -286,8 +286,7 @@ body {
   background: var(--r);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .area-wheel:not(.moving) .wheel-names::after,
-  .area-wheel.snapping .wheel-names::after {
+  .area-wheel:not(.moving) .wheel-names::after {
     transition: width 140ms ease-out;
   }
 }
@@ -296,9 +295,6 @@ body {
 }
 .area-wheel.moving input {
   opacity: 0;
-}
-.area-wheel.snapping .wheel-names button {
-  transition: transform 140ms ease-out, opacity 140ms ease-out;
 }
 [data-screen='around'] .area-results:not(:empty) {
   top: calc(50% + var(--step) / 2);

@@ -145,6 +145,29 @@ async function run() {
     await settled()
     const prefix = page.locator('main .area-phrase h1')
     const start = await prefix.boundingBox()
+    // Cross the end of the neighborhood cycle in both directions before the
+    // previous wheel motion can settle. Every visible pair must stay separated.
+    const gaps = await page.locator('main .area-wheel').evaluate(async wheel => {
+      const step = wheel.getBoundingClientRect().height / 5
+      let smallest = Infinity
+      for (const direction of [1, -1]) {
+        for (let i = 0; i < 16; i++) {
+          wheel.dispatchEvent(new WheelEvent('wheel', {
+            bubbles:true, cancelable:true, deltaY:direction * 120,
+          }))
+          await new Promise(requestAnimationFrame)
+          const rows = [...wheel.querySelectorAll('button')]
+            .filter(el => getComputedStyle(el).visibility === 'visible')
+            .map(el => el.getBoundingClientRect().top).sort((a, b) => a - b)
+          for (let j = 1; j < rows.length; j++) smallest = Math.min(smallest, rows[j] - rows[j-1])
+        }
+      }
+      return {step, smallest}
+    })
+    assert.ok(Math.abs(gaps.smallest - gaps.step) < 1, JSON.stringify(gaps))
+    await page.locator('main .area-wheel:not(.moving)').waitFor()
+    assert.equal(await input.inputValue(), 'SoHo')
+    assert.deepEqual(await prefix.boundingBox(), start)
     await input.fill('East Village')
     assert.deepEqual(await prefix.boundingBox(), start)
     await close.click()

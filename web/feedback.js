@@ -164,6 +164,25 @@ export function animatePrimaryAction(page, start, origin) {
       { opacity:1, transform:'none' },
     ], { delay, duration:285, easing, fill:'backwards' }))
   }
+  if (page.dataset.screen === 'preview') {
+    // Let the QR frame open into the invitation. The rotated card's bounding
+    // box gives its center, while its layout dimensions give the unrotated size.
+    const qr = origin.querySelector('.qr')?.getBoundingClientRect()
+    const card = page.querySelector('.gingham')
+    for (const el of page.children) {
+      if (el === card && qr?.width && qr.bottom > 0 && qr.top < innerHeight) {
+        const to = card.getBoundingClientRect()
+        const dx = qr.x - to.x + (qr.width - to.width) / 2
+        const dy = qr.y - to.y + (qr.height - to.height) / 2
+        animations.push(card.animate([
+          { transform:`translate(${dx}px,${dy}px) scale(${qr.width / card.offsetWidth},${qr.height / card.offsetHeight})` },
+          { transform:getComputedStyle(card).transform },
+        ], { delay:65, duration:375, easing, fill:'backwards' }))
+        for (const detail of card.querySelector('.paper').children) enter(detail, 8, 145)
+      } else enter(el, el.matches('.top') ? 6 : 16, el.matches('.pad, .foot') ? 165 : 85)
+    }
+    return animations
+  }
   const photo = origin.querySelector('.pick-photo img')
   const thumb = page.querySelector('.picked-place:last-child img')
   const title = origin.querySelector('.title-field input')

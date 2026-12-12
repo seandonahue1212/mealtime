@@ -37,6 +37,10 @@ async function review(engine, reducedMotion) {
         if (!layer) return false
         const style = getComputedStyle(layer)
         if (kind === 'forward') return +style.opacity < 1 && document.querySelector('main .foot .btn').getAnimations().length > 0
+        if (kind === 'preview') {
+          const card = document.querySelector('main .gingham')
+          return +style.opacity < 1 && card && new DOMMatrix(getComputedStyle(card).transform).a < .95
+        }
         const matrix = new DOMMatrix(style.transform)
         return kind === 'close' ? matrix.m42 > 0 && +style.opacity < 1 : matrix.m41 > 0
       }, [motion,kind])
@@ -59,8 +63,8 @@ async function review(engine, reducedMotion) {
     await page.locator('main #plan [name=title]').fill('Dinner with friends')
     await navigate(action('saveplan'), 'share', 'forward')
     assert.equal(await page.locator('main h1').innerText(), 'Dinner with friends')
-    await action('preview').tap()
-    await ready('preview')
+    await navigate(action('preview'), 'preview', 'preview')
+    assert.equal(await page.locator('main .paper h1').innerText(), 'Dinner with friends')
     await navigate(page.locator('main .top [data-nav=close]'), 'share', 'close')
     // Creating a meal clears the stack. The first back arrow still slides.
     await navigate(page.locator('main .top [data-nav=back]'), 'table', 'back')

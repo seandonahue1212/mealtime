@@ -4,7 +4,7 @@ import { nycPlace } from './nyc.js'
 import { neighborhood } from './districts.js'
 import { featuredKey, areas, localCatalog, period, serviceScore } from './neighborhoods.js'
 import { distance } from './area.js'
-import { neighborhoodWheel } from './neighborhood-wheel.js'
+import { neighborhoodWheel, closeNeighborhoodWheel } from './neighborhood-wheel.js'
 import { recommend } from './dining.js'
 
 const geoOK = (p) =>
@@ -146,15 +146,18 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
   }
   function choose(p, save) {
     if (!geoOK(p)) return toast('Choose a different area.')
-    locationRequest++
-    locating = false
-    selected = p
-    try {
-      if (save) localStorage.setItem('exploreArea', JSON.stringify(p))
-      else localStorage.removeItem('exploreArea')
-    } catch {}
+    if (p !== state.center) {
+      locationRequest++
+      locating = false
+      selected = p
+      try {
+        if (save) localStorage.setItem('exploreArea', JSON.stringify(p))
+        else localStorage.removeItem('exploreArea')
+      } catch {}
+    }
+    revealed = false
     state = null
-    go('explore')
+    closeNeighborhoodWheel(app, () => go('explore'))
   }
   function locate(initial = false) {
     const id = ++locationRequest
@@ -189,12 +192,11 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
   }
   function locationPage() {
     const source = state.list.closest('section').querySelector('.feed-location')
-    const heading = source.textContent.trim()
-    const current = state.district || (state.center.gps ? 'me' : state.center.label.split(',')[0])
-    const prefix = heading.slice(0, -current.length).trim()
+    const current = source.querySelector('.area-label').textContent
+    const prefix = source.querySelector('.meal-prefix').textContent
     draw(
       '<div class="between pad wheel-actions">' +
-        b('explore', ic('X'), 'ball', 'aria-label="Cancel"') +
+        '<button type=button class=ball aria-label="Close">' + ic('X') + '</button>' +
         '<button class=link type=submit form=area-search>Done</button></div>' +
       '<form id=area-search><div class=area-phrase><h1>' + e(prefix) + '</h1>' +
         '<div class=area-wheel><div class=wheel-names></div>' +
@@ -289,8 +291,9 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
       }
     }
     const s = state
-    const label = district ? 'in ' + district : center.gps ? 'near me' : 'in ' + center.label.split(',')[0]
-    const heading = slot[1] + ' ' + label
+    const prefix = slot[1] + (!district && center.gps ? ' near' : ' in')
+    const label = district || (center.gps ? 'me' : center.label.split(',')[0])
+    const heading = prefix + ' ' + label
     draw(
       '<div class=explore-content><header class="pad explore-head"><div class="between masthead"><span class=word>mealtime</span><div class=row>' +
         b('home', ic('CalendarDays', 23), 'ball', 'aria-label="My meals"') +
@@ -299,7 +302,8 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
         '<div class="agenda-alert" aria-live="polite"></div><h1>' +
         b(
           'around',
-          '<span>' + e(heading) + '</span>' + ic('ChevronDown', 24),
+          '<span><span class=meal-prefix>' + e(prefix) + '</span> <span class=area-label>' +
+            e(label) + '</span></span>' + ic('ChevronDown', 24),
           'feed-location',
           'aria-label="' + e(heading) + ', change area"',
         ) +

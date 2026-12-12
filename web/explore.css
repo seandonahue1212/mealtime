@@ -48,6 +48,17 @@ body {
   color: var(--r);
   stroke-width: 2.5;
 }
+.feed-location .meal-prefix,
+.feed-location .area-label {
+  display: inline-block;
+  max-width: 100%;
+}
+.feed-location .meal-prefix,
+.feed-location .area-label,
+.area-phrase h1,
+.area-wheel input {
+  transform-origin: left center;
+}
 .explore-dock {
   position: fixed;
   inset: auto 0 var(--action-bottom);
@@ -184,6 +195,16 @@ body {
 [data-screen='around'] {
   overflow: clip;
 }
+.closing-area {
+  position: absolute;
+  inset: env(safe-area-inset-top) 0 auto;
+  background: transparent;
+  pointer-events: none;
+}
+.closing-area .area-phrase h1,
+.closing-area input {
+  visibility: hidden;
+}
 .wheel-actions {
   padding-top: 14px;
 }
@@ -194,7 +215,7 @@ body {
   width: max-content;
 }
 [data-screen='around'] #area-search {
-  --step: clamp(44px, 9.5dvh, 84px);
+  --step: clamp(44px, min(8.5dvh, 15vw), 74px);
   position: absolute;
   inset: 50% 0 auto;
   transform: translateY(-50%);
@@ -211,6 +232,7 @@ body {
 .area-wheel {
   position: relative;
   height: calc(5 * var(--step));
+  margin-right: 12px;
   touch-action: none;
 }
 .wheel-names {
@@ -222,17 +244,11 @@ body {
 .wheel-names button,
 [data-screen='around'] #area-search input {
   font: inherit;
-  letter-spacing: inherit;
+  letter-spacing: -.035em;
   margin: 0;
   padding: 0;
-  text-align: center;
+  text-align: left;
   white-space: nowrap;
-}
-.area-wheel .measure-name {
-  position: absolute;
-  visibility: hidden;
-  white-space: pre;
-  width: max-content;
 }
 .wheel-names button,
 [data-screen='around'] #area-search input {
@@ -243,7 +259,6 @@ body {
   height: 20%;
 }
 .wheel-names button {
-  left: 50%;
   width: max-content;
   max-width: none;
   min-width: 44px;
@@ -255,12 +270,9 @@ body {
 .wheel-names::after {
   content: '';
   position: absolute;
-  inset: 60% 0 auto;
-  height: 1px;
+  inset: calc(10% - .38em) -12px calc(10% - .38em) auto;
+  width: 1px;
   background: #bf233b70;
-}
-.area-wheel:focus-within .wheel-names::after {
-  background: var(--r);
 }
 .area-wheel input::selection {
   background: var(--p);

@@ -21,14 +21,10 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
   const phrase = form.querySelector('.area-phrase')
   const prefix = phrase.querySelector('h1')
   const done = page.querySelector('[type=submit]')
-  const cancel = page.querySelector('[data-a=explore]')
+  const close = page.querySelector('.wheel-actions .ball')
   document.title = source.textContent.trim()
   const cycle = nearbyCycle(center, input.value)
   const initialPrefix = prefix.textContent
-  const measure = document.createElement('span')
-  measure.className = 'measure-name'
-  measure.ariaHidden = 'true'
-  wheel.append(measure)
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   let position = 0, drag, timer, moving = false
   const items = cycle.map(area => {
@@ -40,28 +36,18 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
     return button
   })
   function apply(area) {
-    if (area === cycle[0]) cancel.click()
-    else choose(area, true)
+    choose(area === cycle[0] ? center : area, true)
   }
 
-  // Keep the names on one axis. Center the full phrase around the selected name.
-  function fitInput() {
-    prefix.textContent = input.value === 'me' ? initialPrefix : initialPrefix.replace(/ near$/, ' in')
-    measure.textContent = input.value
-    const width = wheel.clientWidth
-    const size = parseFloat(getComputedStyle(phrase).fontSize)
-    const natural = measure.offsetWidth
-    const scale = Math.min(1, (width - 4) / Math.max(1, natural))
-    input.style.fontSize = Math.max(18, size * scale) + 'px'
-    prefix.style.transform = 'translateX(' + (width - natural * scale) / 2 + 'px)'
-  }
+  // Fit the entire cycle once per viewport, keeping the type and columns fixed
+  // while scrolling or typing. Long free-form searches scroll inside the input.
   function fit() {
+    phrase.style.removeProperty('font-size')
     const size = parseFloat(getComputedStyle(phrase).fontSize)
-    const width = wheel.clientWidth - 4
-    for (const item of items) item.style.fontSize = ''
-    const sizes = items.map(item => Math.min(size, size * width / item.offsetWidth))
-    items.forEach((item, i) => { item.style.fontSize = sizes[i] + 'px' })
-    fitInput()
+    const longest = Math.max(...items.map(item => item.getBoundingClientRect().width))
+    const fixed = prefix.offsetWidth + parseFloat(getComputedStyle(phrase).columnGap)
+    const scale = (fixed + wheel.clientWidth - 3) / (fixed + longest)
+    phrase.style.fontSize = Math.max(18, size * Math.min(1, scale)) + 'px'
   }
   function paint() {
     const n = cycle.length
@@ -69,7 +55,7 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
       const delta = wrap(i - position + n / 2, n) - n / 2
       const d = Math.abs(delta)
       item.style.visibility = d >= 2.5 || (!moving && d < 0.01) ? 'hidden' : 'visible'
-      item.style.transform = 'translate(-50%, ' + delta * 100 + '%)'
+      item.style.transform = 'translateY(' + delta * 100 + '%)'
       item.style.opacity = Math.max(0, 1 - d * 0.39)
     })
   }
@@ -79,19 +65,20 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
     moving = false
     wheel.classList.remove('moving', 'snapping')
     input.value = cycle[position].label
-    fitInput()
+    if (initialPrefix.endsWith(' near')) {
+      prefix.textContent = position ? initialPrefix.replace(/ near$/, ' in') : initialPrefix
+    }
     done.textContent = 'Done'
     paint()
   }
-  function move(next) {
+  function move(next, smooth = false) {
     if (!moving) {
       input.blur()
       clearResults()
-      prefix.style.transform = ''
       moving = true
       wheel.classList.add('moving')
     }
-    wheel.classList.remove('snapping')
+    wheel.classList.toggle('snapping', smooth && !reduced.matches)
     position = next
     paint()
     clearTimeout(timer)
@@ -128,7 +115,7 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
     if (!event.deltaY || event.ctrlKey || event.target.closest('.area-results')) return
     event.preventDefault()
     const dy = event.deltaMode ? Math.sign(event.deltaY) : event.deltaY / step()
-    move(position + Math.max(-1, Math.min(1, dy)))
+    move(position + Math.max(-1, Math.min(1, dy)), Math.abs(dy) >= 0.5)
     timer = setTimeout(snap, 110)
   }, { passive: false })
   input.onfocus = () => {
@@ -137,10 +124,9 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
   }
   input.oninput = () => {
     done.textContent = 'Find'
-    fitInput()
   }
   page.addEventListener('keydown', event => {
-    if (event.key === 'Escape') return cancel.click()
+    if (event.key === 'Escape') return apply(cycle[0])
     if (event.target === prefix && event.key.length === 1 && !event.ctrlKey && !event.metaKey) {
       input.focus({preventScroll:true})
       return
@@ -151,10 +137,14 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
     settle()
     input.focus({preventScroll:true})
   })
-  form.addEventListener('submit', event => {
+  function currentChoice() {
     if (moving) settle()
     const typed = input.value.trim().toLowerCase()
-    const match = cycle.find(a => a.label.toLowerCase() === typed)
+    return cycle.find(a => a.label.toLowerCase() === typed)
+  }
+  close.onclick = () => apply(currentChoice() || cycle[position])
+  form.addEventListener('submit', event => {
+    const match = currentChoice()
     if (!match) return
     event.preventDefault()
     event.stopImmediatePropagation()
@@ -162,7 +152,8 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
   })
   const clearResults = searchForm(form, ([lat, lon], label) => choose({ lat, lon, label }, true), signal)
   const resize = new ResizeObserver(fit)
-  resize.observe(wheel)
+  resize.observe(form)
+  document.fonts.ready.then(() => { if (!signal.aborted) fit() })
   signal.addEventListener('abort', () => {
     resize.disconnect()
     clearTimeout(timer)
@@ -172,8 +163,7 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
 
   if (reduced.matches) return
   const layer = source.closest('.back-layer')
-  const from = source.querySelector('span').getBoundingClientRect()
-  const to = prefix.getBoundingClientRect()
+  const from = headingParts(source).map(el => geometry(el))
   if (layer) {
     source.classList.add('opening-area')
     const exit = layer.animate({visibility:['visible','visible']}, 170)
@@ -182,11 +172,58 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
       duration: 170, easing: 'ease-out',
     })
   }
-  const travel = 'translate(' + (from.x - to.x) + 'px,' + (from.y - to.y - scrollY) + 'px)'
-  phrase.animate([{transform:travel}, {transform:'none'}], {
-    delay: 65, fill: 'backwards', duration: 415, easing: 'cubic-bezier(.26,.7,.24,1)',
-  })
+  moveHeading(from, [prefix, input], true)
   for (const el of [names, done.parentElement, page.querySelector('.wheel-gps')]) {
-    el.animate([{opacity:0}, {opacity:1}], { delay:160, duration:260, fill:'backwards' })
+    el.animate([{opacity:0}, {opacity:1}], { delay:235, duration:220, fill:'backwards' })
   }
+}
+
+function headingParts(button) {
+  return [button.querySelector('.meal-prefix'), button.querySelector('.area-label')]
+}
+function geometry(el, scroll = 0) {
+  const rect = el.getBoundingClientRect()
+  return { x: rect.left, y: rect.top + rect.height / 2 + scroll, size: parseFloat(getComputedStyle(el).fontSize) }
+}
+
+// Separate the words horizontally before closing the vertical gap on a wrapped
+// heading. Play the same path in reverse on the way back to Explore.
+function moveHeading(from, parts, opening) {
+  const to = parts.map(el => geometry(el, opening ? scrollY : 0))
+  const feed = opening ? from : to
+  const picker = opening ? to : from
+  const mid = (feed[0].y + feed[1].y) / 2
+  const wrapped = Math.abs(feed[0].y - feed[1].y) > 2
+  parts.forEach((el, i) => {
+    const a = feed[i], b = picker[i]
+    const frames = Array.from({length: 21}, (_, k) => {
+      const t = opening ? k / 20 : 1 - k / 20
+      const across = wrapped ? 1 - (1 - t) ** 4 : t
+      const x = a.x + (b.x - a.x) * across - to[i].x
+      const y = mid + (b.y - mid) * t + (a.y - mid) * (1 - t ** 3) - to[i].y
+      const scale = (a.size + (b.size - a.size) * across) / to[i].size
+      return { transform: 'translate(' + x + 'px,' + y + 'px) scale(' + scale + ')' }
+    })
+    el.animate(frames, { delay: 55, fill:'backwards', duration: 415, easing: 'cubic-bezier(.3,.6,.25,1)' })
+  })
+}
+
+export function closeNeighborhoodWheel(app, openFeed) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return openFeed()
+  const page = app.firstElementChild
+  const from = [page.querySelector('.area-phrase h1'), page.querySelector('.area-wheel input')]
+    .map(el => geometry(el))
+  openFeed()
+  const feed = app.firstElementChild
+  const button = feed.querySelector('.feed-location')
+  moveHeading(from, headingParts(button), false)
+  for (const el of feed.querySelectorAll('.masthead, .agenda-alert, .feed-location svg, .explore-tools, .feed-list, .feed-status, .explore-dock')) {
+    el.animate([{opacity:0}, {opacity:1}], { delay:240, duration:230, fill:'backwards' })
+  }
+  // Retain just the peripheral controls for the brief fade out.
+  page.inert = true
+  page.classList.add('closing-area')
+  app.append(page)
+  const exit = page.animate([{opacity:1}, {opacity:0}], { duration:110, easing:'ease-out', fill:'forwards' })
+  exit.onfinish = exit.oncancel = () => page.remove()
 }

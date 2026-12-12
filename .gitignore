@@ -1,0 +1,16 @@
+node_modules/
+.netlify/
+.env*
+*.local
+.DS_Store
+.data/
+.build/
+xcuserdata/
+*.xcuserstate
+
+# Private planning notes and local production artifacts
+MEALTIME-PLAN.md
+output/mockups/
+*.f32
+*.aiff
+web/show/

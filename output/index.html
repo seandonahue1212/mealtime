@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Mealtime · Dinner for six</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #f8f6f3;
+      color: #201d20;
+      margin: 0;
+      font:
+        16px/1.45 -apple-system,
+        BlinkMacSystemFont,
+        Arial,
+        sans-serif;
+    }
+    main {
+      max-width: 1140px;
+      margin: auto;
+      padding: 0 26px 40px;
+    }
+    nav,
+    header,
+    footer,
+    div {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    nav {
+      padding: 25px 0;
+      border-bottom: 1px solid #e9dfdb;
+    }
+    i {
+      font: italic bold 34px Georgia;
+      color: #bf243c;
+      letter-spacing: -1.8px;
+    }
+    header {
+      margin: 30px 0 19px;
+    }
+    h1 {
+      font: clamp(34px, 5vw, 57px)/1.1 Georgia;
+      letter-spacing: -1.8px;
+      margin: 0;
+    }
+    button,
+    a {
+      font: inherit;
+      background: none;
+      border: 0;
+      color: #b72239;
+      cursor: pointer;
+      text-decoration: none;
+      padding: 6px 0;
+    }
+    #live,
+    button[aria-pressed="true"] {
+      border-radius: 28px;
+      padding: 10px 20px;
+      background: #bd223c;
+      color: white;
+    }
+    figure {
+      position: relative;
+      aspect-ratio: 16/9;
+      background: white;
+      margin: 0;
+      box-shadow: 0 6px 24px #36181010;
+    }
+    video,
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    figure:fullscreen {
+      background: #111;
+    }
+    figure:fullscreen img {
+      cursor: e-resize;
+    }
+    footer {
+      margin: 18px 0;
+    }
+    p {
+      color: #675d5e;
+    }
+    button:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+    [hidden] {
+      display: none;
+    }
+    #slide {
+      cursor: pointer;
+    }
+    #number {
+      font-variant-numeric: tabular-nums;
+    }
+    .arrow {
+      font-size: 25px;
+      padding: 0 8px;
+    }
+    small {
+      font-size: 14px;
+      color: #706263;
+    }
+    @media (max-width: 700px) {
+      main {
+        padding: 0 14px;
+      }
+      nav {
+        padding: 14px 0;
+      }
+      nav div {
+        gap: 14px;
+        font-size: 14px;
+      }
+      header {
+        margin: 24px 0 14px;
+      }
+    }
+  </style>
+  <main>
+    <nav>
+      <i>mealtime</i>
+      <div>
+        <a href="pdf/Mealtime.pdf">Sponsor brief</a
+        ><a href="Mealtime-pitch.pdf">PDF slides</a
+        ><a id="live" href="https://mealtime-supper.netlify.app/#demo"
+          >Try the app</a
+        >
+      </div>
+    </nav>
+    <header>
+      <h1>Dinner for six</h1>
+      <div>
+        <button id="deck" aria-pressed="true">Slides</button
+        ><button id="film" aria-pressed="false">Watch demo · 3 min</button>
+      </div>
+    </header>
+    <figure id="stage">
+      <img alt="Mealtime title slide" src="slides/1.png" id="slide" /><video
+        hidden
+        controls
+        playsinline
+        preload="metadata"
+        src="Mealtime-demo.mp4"
+      ></video>
+    </figure>
+    <footer>
+      <div id="pager">
+        <button class="arrow" aria-label="Previous" id="prev">←</button
+        ><span id="number" aria-live="polite">1 / 8</span
+        ><button class="arrow" aria-label="Next" id="next">→</button>
+      </div>
+      <a id="download" hidden download href="Mealtime-demo.mp4">Download MP4</a>
+      <div>
+        <a href="https://github.com/seandonahue1212/mealtime">Source</a
+        ><button id="full">Full screen ⤢</button>
+      </div>
+    </footer>
+    <small
+      >Sample table times and member offers. The host books directly with the
+      restaurant. Bilt Checkout runs in staging.</small
+    >
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      v = document.querySelector("video"),
+      names = [
+        "mealtime",
+        "Saturday dinner starts with five",
+        "A sixth diner changes the price",
+        "Only Sam gets the time request",
+        "Bilt can help Mia break a tie",
+        "Six family-style menus come to $570",
+        "One plan reaches the whole table",
+        "Try dinner for six",
+      ];
+    let page = 1;
+    function draw(n) {
+      page = Math.min(8, Math.max(1, n));
+      $("slide").src = "slides/" + page + ".png";
+      $("slide").alt = names[page - 1];
+      $("number").innerText = page + " / 8";
+      $("prev").disabled = page === 1;
+      $("next").disabled = page === 8;
+    }
+    function mode(movie) {
+      $("slide").hidden = $("pager").hidden = movie;
+      v.hidden = $("download").hidden = !movie;
+      $("film").setAttribute("aria-pressed", movie);
+      $("deck").setAttribute("aria-pressed", !movie);
+      if (movie) v.play().catch(() => {});
+      else v.pause();
+    }
+    $("deck").onclick = () => mode(false);
+    $("film").onclick = () => mode(true);
+    $("next").onclick = () => draw(page + 1);
+    $("prev").onclick = () => draw(page - 1);
+    $("slide").onclick = () => draw(page + 1);
+    $("full").onclick = () => {
+      if (document.fullscreenElement) return document.exitFullscreen();
+      if ($("stage").requestFullscreen) return $("stage").requestFullscreen();
+      if (!v.hidden && v.webkitEnterFullscreen)
+        return v.webkitEnterFullscreen();
+      location.href = "Mealtime-pitch.pdf";
+    };
+    document.onkeydown = (event) => {
+      if (event.key === "f") $("full").click();
+      if (!v.hidden) return;
+      if (event.key === "ArrowRight" || event.key === " ") {
+        event.preventDefault();
+        draw(page + 1);
+      }
+      if (event.key === "ArrowLeft") draw(page - 1);
+    };
+    draw(1);
+    if (location.hash === "#video") mode(true);
+  </script>
+</html>

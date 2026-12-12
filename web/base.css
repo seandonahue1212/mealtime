@@ -1,0 +1,191 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: #201d20;
+  font:
+    15px/1.34 'Helvetica Neue',
+    Arial;
+  --r: #c5263c;
+  --b: #201d20;
+  --m: #706b6b;
+  --l: #eae7e5;
+  --p: #fff1f1;
+  --s: Baskerville, Georgia;
+  --n: 'Avenir Next', Arial;
+  --t: 'Avenir Next Condensed';
+  --d: 'Bodoni 72';
+  --c: 'Courier New';
+}
+section {
+  position: relative;
+  width: 390px;
+  height: 844px;
+  overflow: hidden;
+  background: white;
+  isolation: isolate;
+}
+.sbar,
+.top,
+.row,
+.btn,
+.ctr,
+.between,
+.faces,
+.ball,
+.tab {
+  display: flex;
+  align-items: center;
+}
+.sbar,
+.between,
+.top {
+  justify-content: space-between;
+}
+.ctr,
+.btn,
+.ball,
+.tab {
+  justify-content: center;
+}
+.sbar {
+  height: 48px;
+  padding: 2px 28px 0 42px;
+  font: bold 16px Arial;
+  letter-spacing: -0.35px;
+}
+.top {
+  height: 52px;
+  padding: 0 20px;
+  position: relative;
+  z-index: 4;
+}
+.ball {
+  width: 39px;
+  height: 39px;
+  border-radius: 50%;
+  background: #f5f4f4;
+}
+.word {
+  font: bold italic 26px/1 var(--s);
+  letter-spacing: -1.25px;
+  color: var(--r);
+}
+.end {
+  position: absolute;
+  bottom: 9px;
+  left: 128px;
+  width: 134px;
+  height: 5px;
+  border-radius: 4px;
+  background: var(--b);
+}
+.abs {
+  position: absolute;
+}
+.red {
+  color: var(--r);
+}
+.mid {
+  text-align: center;
+}
+.pad {
+  padding: 0 23px;
+}
+i {
+  font-style: italic;
+}
+b,
+strong {
+  font-weight: 600;
+}
+.row,
+.ctr {
+  gap: 8px;
+}
+.ava {
+  display: block;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.faces img {
+  border: 2px solid #fff;
+  margin-left: -8px;
+}
+.faces img:first-child {
+  margin: 0;
+}
+.btn {
+  height: 55px;
+  gap: 10px;
+  background: var(--r);
+  border-radius: 17px;
+  color: #fff;
+  font-weight: 600;
+  font-size: 17px;
+  letter-spacing: -0.25px;
+}
+.sm {
+  color: var(--m);
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.sec {
+  font: 600 18px var(--n);
+  letter-spacing: -0.65px;
+}
+.place {
+  display: flex;
+  gap: 13px;
+  align-items: center;
+  text-align: left;
+  height: 77px;
+}
+.place > img {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 15px;
+}
+.name {
+  font-size: 17px;
+  letter-spacing: -0.38px;
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+hr {
+  border: 0;
+  border-top: 1px solid var(--l);
+  margin: 0;
+}
+.s {
+  font-family: var(--s);
+}
+.hair {
+  border: 1px solid var(--l);
+}
+.foot {
+  position: absolute;
+  bottom: 37px;
+  left: 22px;
+  right: 22px;
+}
+.photo {
+  object-fit: cover;
+  display: block;
+}
+.tag {
+  border-radius: 22px;
+  padding: 7px 11px;
+  color: var(--r);
+  background: var(--p);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+}

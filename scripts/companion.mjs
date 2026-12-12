@@ -1,0 +1,110 @@
+import { createServer } from 'node:http'
+import { readFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { checkout, status } from './checkout.mjs'
+import { connect, start } from './member.mjs'
+const base = 'http://localhost:45454'
+let login,
+  member,
+  checkoutId,
+  owner,
+  active = false
+const valid = () => member && Date.now() < member.until
+setInterval(() => {
+  if (!valid()) member = null
+}, 30000).unref()
+createServer(async (req, res) => {
+  const url = new URL(req.url, base),
+    path = url.pathname
+  res.setHeader('Cache-Control', 'no-store')
+  res.setHeader('Referrer-Policy', 'no-referrer')
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  )
+  const send = (data, code = 200) => {
+    res.writeHead(code, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify(data))
+  }
+  const redirect = (to) => {
+    res.writeHead(303, { Location: to })
+    res.end()
+  }
+  try {
+    if (req.headers.host !== 'localhost:45454') return send({}, 403)
+    const cookie = req.headers.cookie
+      ?.split('; ')
+      .find((x) => x.startsWith('meal_host='))
+      ?.slice(10)
+    if (path === '/' || path === '/result') {
+      if (!owner || cookie !== owner) {
+        owner = randomUUID()
+        member = null
+        login = null
+        checkoutId = null
+        res.setHeader('Set-Cookie', 'meal_host=' + owner + '; HttpOnly; SameSite=Lax; Path=/')
+      }
+      res.setHeader('Content-Type', 'text/html; charset=utf-8')
+      return res.end(await readFile(new URL('./host.html', import.meta.url)))
+    }
+    if (path === '/rank.js') {
+      res.setHeader('Content-Type', 'text/javascript')
+      return res.end(await readFile(new URL('../web/rank.js', import.meta.url)))
+    }
+    if (!owner || owner !== cookie) return send({}, 403)
+    if (path === '/callback') {
+      const f = login
+      login = null
+      if (
+        !f ||
+        url.searchParams.get('state') !== f.state ||
+        Date.now() - f.time > 600000 ||
+        !url.searchParams.has('code')
+      )
+        return redirect('/#failed')
+      try {
+        member = await connect(url.searchParams.get('code'), f.verifier)
+        return redirect('/#connected')
+      } catch {
+        return redirect('/#failed')
+      }
+    }
+    if (
+      req.method !== 'POST' ||
+      req.headers.origin !== base ||
+      req.headers['content-type'] !== 'application/json'
+    )
+      return send({}, 403)
+    let raw = ''
+    for await (const b of req) {
+      raw += b
+      if (raw.length > 12000) throw Error()
+    }
+    const x = JSON.parse(raw)
+    if (path === '/connect') {
+      login = { ...start(), time: Date.now() }
+      return send({ url: login.url })
+    }
+    if (path === '/disconnect') {
+      member = null
+      login = null
+      return send({})
+    }
+    if (path === '/state') return send({ tools: valid() ? member.tools : null, checkout: !!checkoutId })
+    if (path === '/read' && valid()) return send({ data: await member.read(x.name, x.args) })
+    if (path === '/checkout' && !active) {
+      active = true
+      try {
+        const v = await checkout(x.count, 'meal-' + randomUUID())
+        checkoutId = v.sessionId
+        return send({ url: v.url, status: await status(checkoutId) })
+      } finally {
+        active = false
+      }
+    }
+    if (path === '/status' && checkoutId) return send({ status: await status(checkoutId) })
+    return send({ error: 'Reconnect on this laptop.' }, 400)
+  } catch {
+    return send({ error: 'Request failed. Check the session, fields and event access.' }, 400)
+  }
+}).listen(45454, '127.0.0.1', () => console.log('Mealtime host · ' + base))

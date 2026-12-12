@@ -1,0 +1,233 @@
+<!doctype html><meta charset="utf-8" /><meta
+  name="viewport"
+  content="width=device-width,initial-scale=1"
+/><title>Mealtime · Host</title>
+<style>
+  body {
+    max-width: 630px;
+    margin: 6vh auto;
+    padding: 0 20px;
+    color: #201c1d;
+    font:
+      17px/1.5 -apple-system,
+      Arial;
+  }
+  i {
+    color: #c5263c;
+    font: bold italic 30px Georgia;
+  }
+  h1 {
+    font: 42px/1 Georgia;
+    letter-spacing: -1.5px;
+  }
+  button,
+  a {
+    display: inline-block;
+    border: 0;
+    border-radius: 30px;
+    padding: 13px 18px;
+    background: #c5263c;
+    color: white;
+    cursor: pointer;
+    font: 600 16px Arial;
+    text-decoration: none;
+    margin: 5px;
+  }
+  pre,
+  textarea {
+    display: block;
+    background: #f8f6f4;
+    padding: 14px;
+    font: 14px/1.4 monospace;
+    border: none;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    width: 94%;
+    max-height: 280px;
+    overflow: auto;
+  }
+  details {
+    margin: 15px 0;
+    cursor: pointer;
+  }
+  #status {
+    color: #b41c39;
+  }
+  small {
+    color: #655;
+  }
+</style>
+<i>mealtime</i>
+<h1 id="title">Bilt dining</h1>
+<section id="panel"></section>
+<p id="status" role="status"></p>
+<section id="tools"></section>
+<section id="list"></section>
+<script type="module">
+  import { rank, evidence } from './rank.js'
+  const $ = (id) => document.getElementById(id),
+    panel = $('panel'),
+    status = $('status')
+  const node = (p, t, s) => {
+    const n = document.createElement(t)
+    n.textContent = s
+    p.append(n)
+    return n
+  }
+  const button = (p, s, f) => {
+    let b = node(p, 'button', s)
+    b.onclick = async () => {
+      b.disabled = true
+      try {
+        status.textContent = 'Working…'
+        await f()
+        if (status.textContent === 'Working…') status.textContent = ''
+      } catch (e) {
+        status.textContent = e.message
+      } finally {
+        b.disabled = false
+      }
+    }
+  }
+  async function post(a, x = {}) {
+    const r = await fetch('/' + a, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(x),
+    })
+    const v = await r.json()
+    if (!r.ok) throw Error(v.error || 'Open the companion again.')
+    return v
+  }
+  const returned = location.pathname === '/result'
+  let hash = location.hash.slice(1)
+  if (hash.startsWith('plan=')) sessionStorage.meal = decodeURIComponent(hash.slice(5))
+  history.replaceState(null, '', '/')
+  let data = JSON.parse(sessionStorage.meal || '{}'),
+    places = data.places || [],
+    historyData = [],
+    offers = [],
+    verified = []
+  const state = await post('state')
+  if (data.checkout || returned) {
+    $('title').textContent = 'Bilt Checkout · Staging'
+    node(panel, 'p', data.count + ' × $95 family style · $' + data.count * 95 + ' before tax and tip')
+    node(
+      panel,
+      'p',
+      'Guest test cart only. No restaurant order or live payment. Use only Bilt’s test details.',
+    )
+    button(panel, 'Create test cart', async () => {
+      const v = await post('checkout', { count: data.count })
+      status.textContent = 'Verified staging session · ' + v.status
+      const a = node(panel, 'a', 'Open hosted checkout')
+      a.href = v.url
+      a.target = '_blank'
+      a.rel = 'noopener noreferrer'
+    })
+    if (returned && state.checkout) status.textContent = 'Staging · ' + (await post('status')).status
+    button(
+      panel,
+      'Check session',
+      async () => (status.textContent = 'Staging · ' + (await post('status')).status),
+    )
+  } else {
+    node(
+      panel,
+      'p',
+      places.map((p) => p.name).join(' or ') || 'Start from Bilt dining in a meal on this laptop.',
+    )
+    node(
+      panel,
+      'small',
+      'Only on this laptop. Choose which read-only tools to run. Your group never receives card records or offers. Reconnect after 15 minutes.',
+    )
+    if (!state.tools) {
+      node(
+        panel,
+        'p',
+        'Bilt grants account management access. Mealtime only requests dining information, transactions and offers. Nothing is booked here.',
+      )
+      button(panel, 'Connect Bilt', async () => (location.href = (await post('connect')).url))
+      if (hash === 'failed')
+        status.textContent = 'Could not connect. Check Bilt event access or use direct booking.'
+    } else {
+      button(panel, 'Disconnect', async () => {
+        await post('disconnect')
+        location.reload()
+      })
+      const update = () => {
+        const l = $('list')
+        l.replaceChildren()
+        node(l, 'h2', 'Your dining matches')
+        const options = rank(places, historyData, offers, verified)
+        for (const p of options) {
+          node(
+            l,
+            'h3',
+            p.name + ' · ' + p.visits + ' matching charges' + (p.eligible ? ' · eligible offer' : ''),
+          )
+          const matches = evidence(offers, p, true)
+          if (matches.length) {
+            node(l, 'pre', matches.join('\n').slice(0, 2000))
+            button(
+              l,
+              p.eligible ? 'Clear eligibility' : 'I verified location, dates, minimum and card terms',
+              () => {
+                verified = p.eligible ? verified.filter((id) => id !== p.id) : [...verified, p.id]
+                update()
+              },
+            )
+          }
+        }
+        node(
+          l,
+          'small',
+          'Exact merchant names only. Check the branch before choosing. If counts and eligibility tie, choose either in the app.',
+        )
+      }
+      for (const t of state.tools) {
+        const box = node($('tools'), 'details', '')
+        node(
+          box,
+          'summary',
+          {
+            history: 'Past spending',
+            offers: 'Member offers',
+            availability: 'Check tables',
+            search: 'Find restaurants',
+          }[t.purpose] +
+            ' · ' +
+            t.name,
+        )
+        const schema = t.inputSchema || {},
+          defaults = {}
+        for (const [k, p] of Object.entries(schema.properties || {})) {
+          if (p.default !== undefined) defaults[k] = p.default
+          else if (/^(partySize|covers|party_size|numberOfGuests)$/i.test(k)) defaults[k] = data.count
+          else if (/^(query|restaurantName|searchTerm)$/i.test(k)) defaults[k] = places[0]?.name
+          else if (/^(date|reservationDate)$/i.test(k)) defaults[k] = data.date
+          else if (schema.required?.includes(k)) defaults[k] = p.type === 'number' ? 1 : ''
+        }
+        const spec = node(box, 'details', '')
+        node(spec, 'summary', 'Bilt request fields')
+        node(spec, 'pre', JSON.stringify(schema, null, 2))
+        const args = node(box, 'textarea', JSON.stringify(defaults, null, 2))
+        args.rows = 4
+        const result = node(box, 'div', '')
+        button(box, 'Check with Bilt', async () => {
+          const v = (await post('read', { name: t.name, args: JSON.parse(args.value) })).data
+          if (t.purpose === 'history') historyData = v
+          else if (t.purpose === 'offers') offers = v
+          else {
+            result.replaceChildren()
+            node(result, 'pre', JSON.stringify(v, null, 2).slice(0, 16000))
+          }
+          update()
+          status.textContent = 'Bilt returned ' + t.purpose + ' data. Check the result below.'
+        })
+      }
+      update()
+    }
+  }
+</script>

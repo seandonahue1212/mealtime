@@ -1,0 +1,54 @@
+# Mealtime
+
+One more friend joins. Does dinner still work?
+
+Mealtime is a mobile group dinner planner. The host picks a time, neighborhood and restaurants. Friends reply privately. If moving dinner by 15 minutes would make room for everyone, only the person who needs to shift gets asked.
+
+[Open Mealtime](https://mealtime-supper.netlify.app/) · [Try dinner for six](https://mealtime-supper.netlify.app/#demo) · [Slides and three-minute demo](https://mealtime-supper.netlify.app/show/) · [Solo presentation guide](PRESENT.md)
+
+<img src="output/screens/invitation.png" width="28%" alt="Gingham dinner invitation"> <img src="output/screens/shift.png" width="28%" alt="Private request for 7:45"> <img src="output/screens/done.png" width="28%" alt="Dinner confirmed for six">
+
+## What works
+
+- Start a meal with one or more restaurants. Choose gingham or postcard invitations. Add a custom venue and booking link anywhere.
+- Share by link, QR or the iOS share sheet. Enable guest invitations and restaurant suggestions independently. With invitations restricted, the host admits each new guest.
+- Reply with a private time range, budget and preferences, suggest places, vote and chat. The illustrated shortlist links out to Maps for directions. Dietary notes are private reminders. Confirm any restrictions with the venue.
+- Enter seating times checked directly with the restaurant. Mealtime matches those times against replies and known mandatory pricing. Checks last 15 minutes for the same party size and date. If one flexible guest is within 30 minutes, only that guest can accept the change. A refusal skips that time.
+- Review the terms, book on the restaurant site and mark the plan confirmed. Share the details or save an iCalendar event. The app cannot hold inventory. The rehearsal uses simulated tables and never reserves anything.
+
+## Sponsor integrations
+
+| Track | What to try |
+| --- | --- |
+| Netlify | A deployed Node server in [netlify/server](netlify/server/index.mjs) manages HTTP, invite QR codes and WebSockets. Netlify Blobs stores meals with conditional writes. Clients receive a revision and fetch their own view. Polling catches missed events. |
+| Vert UI/UX | Invite a sixth guest. Compare the host’s table with the guest’s private time request. Open the itemized group menu. |
+| String | On Gran Morsi, choose **Check with String**. Keyless String Web Access renders allowlisted restaurant pages with JavaScript. Matching text verifies saved rules. Cached or unavailable results are labeled. The separate authenticated String Browser endpoint is optional and is inactive on the public deployment. |
+| Bilt | Group fit and votes come first. A host can privately compare tied places by matching restaurant charges and then a location-specific offer after checking eligibility. The public demo uses sample charges and an example offer. The laptop connector implements PKCE, MCP discovery and read-only calls. A signed-in member response has not been validated. |
+| Bilt Checkout | The laptop creates a staging cart from the headcount and $95 menu price, then reads the session back. A six-person test returned OPEN. The hosted staging form required separate access, so payment completion remains unverified. |
+
+The mobile workflow is independent of Bilt. The app has no real payment or reservation action. Restaurant policies can change. [Gran Morsi](https://www.granmorsi.com/menu) and [One White Street](https://onewhitestreetnyc.com/faqs) are the sources for the price comparison.
+
+## Run locally
+
+Use Node 24. Run `npm ci`, `npm test` and `npm start`. Open [localhost:4130](http://localhost:4130). Local meals use the ignored .data directory. The public deployment uses the Netlify Server entry point and netlify.toml. Build the presentation files with `node scripts/pack.mjs` before a manual deploy.
+
+For iPhone, open [the Xcode project](ios/Mealtime.xcodeproj), select your development team and run on a trusted device. The Swift client opens the production site in WKWebView with native sharing and calendar export. Change the production URL and bundle ID for another deployment.
+
+### Optional laptop companion
+
+Run `npm run host` on the host computer. Use the deployed app on that laptop, then **More → Bilt dining → Open host companion**. The companion listens only on loopback at [localhost:45454](http://localhost:45454). Connect with an eligible Bilt event account. Select a tool and review its request fields before running it. Tools depend on account access. The app matches exact merchant names in structured results. Inspect branch, eligibility and expiry before applying any offer. Make the final selection in Mealtime. The companion does not send financial records to Netlify.
+
+Only staging Checkout needs BILT_CLIENT_ID and BILT_CLIENT_SECRET in a local, untracked .env. Use event-issued credentials. Keep them off the website. Member OAuth access is temporary and event access is scheduled to end after the hackathon. [Bilt MCP documentation](https://mcp.bilt.com/docs).
+
+### Testing and presentation
+
+- `npm test` covers permissions, private responses, consent, party changes, budget constraints, history and offer ranking.
+- With Playwright and Chromium installed, `node scripts/walk.cjs` exercises two isolated mobile browsers against production. Use URL to override the origin. It creates sample meals and checks a restaurant page.
+- [Offline presentation](output/index.html) uses the adjacent slides, PDF and MP4. Download the whole repository to present offline. [PDF deck](output/Mealtime-pitch.pdf) · [Sponsor brief](output/pdf/Mealtime.pdf) · [Video](output/Mealtime-demo.mp4).
+- The recording uses a scripted live browser session with timed captions, sample diners and an original instrumental score. Scripts film.cjs, score.cjs and encode.cjs capture, score and encode the demo. Set OUT to a writable recording directory, render the score there as score.f32, and make FFmpeg available on PATH.
+
+## Privacy and scope
+
+This is a solo hackathon build. Device-local random keys identify diners. Clearing site data loses access and a different browser has a separate identity. Keep invitation links private. Names and the plan are visible to invitees. The server stores replies and chat in the meal record and omits other diners’ individual limits and votes from client views. Aggregate outcomes can reveal preferences in small groups. No account recovery or automatic data deletion is provided. Use sample information for demonstrations.
+
+Restaurant and profile photos are illustrative. See [credits](CREDITS.md).

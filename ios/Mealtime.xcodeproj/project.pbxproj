@@ -1,0 +1,23 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1; classes = {}; objectVersion = 56;
+ objects = {
+  AAAAAAAAAAAAAAAAAAAAAAA1 = {isa = PBXProject; buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAAC1; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; knownRegions = (en,Base); mainGroup = AAAAAAAAAAAAAAAAAAAAAAA2; productRefGroup = AAAAAAAAAAAAAAAAAAAAAAA3; projectDirPath = ""; projectRoot = ""; targets = (AAAAAAAAAAAAAAAAAAAAAAA4);};
+  AAAAAAAAAAAAAAAAAAAAAAA2 = {isa = PBXGroup;children = (AAAAAAAAAAAAAAAAAAAAAAB1,AAAAAAAAAAAAAAAAAAAAAAB2,AAAAAAAAAAAAAAAAAAAAAAA3);sourceTree = "<group>";};
+  AAAAAAAAAAAAAAAAAAAAAAA3 = {isa = PBXGroup; children = (AAAAAAAAAAAAAAAAAAAAAAB3); name = Products; sourceTree = "<group>";};
+  AAAAAAAAAAAAAAAAAAAAAAA4 = {isa = PBXNativeTarget;buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAAC2;buildPhases = (AAAAAAAAAAAAAAAAAAAAAAD1,AAAAAAAAAAAAAAAAAAAAAAD2,AAAAAAAAAAAAAAAAAAAAAAD3); buildRules = (); dependencies = (); name = Mealtime; productName = Mealtime; productReference = AAAAAAAAAAAAAAAAAAAAAAB3; productType = "com.apple.product-type.application";};
+  AAAAAAAAAAAAAAAAAAAAAAB1 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift;path = App.swift;sourceTree = "<group>";};
+  AAAAAAAAAAAAAAAAAAAAAAB2 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog;path = Assets.xcassets;sourceTree = "<group>";};
+  AAAAAAAAAAAAAAAAAAAAAAB3 = {isa = PBXFileReference;explicitFileType = wrapper.application; path = Mealtime.app;sourceTree = BUILT_PRODUCTS_DIR;};
+  AAAAAAAAAAAAAAAAAAAAAAB4 = {isa=PBXBuildFile;fileRef=AAAAAAAAAAAAAAAAAAAAAAB1;};
+  AAAAAAAAAAAAAAAAAAAAAAB5 = {isa=PBXBuildFile;fileRef=AAAAAAAAAAAAAAAAAAAAAAB2;};
+  AAAAAAAAAAAAAAAAAAAAAAD1 = {isa=PBXSourcesBuildPhase;buildActionMask=2147483647;files=(AAAAAAAAAAAAAAAAAAAAAAB4);runOnlyForDeploymentPostprocessing=0;};
+  AAAAAAAAAAAAAAAAAAAAAAD2 = {isa=PBXFrameworksBuildPhase;buildActionMask=2147483647;files=();runOnlyForDeploymentPostprocessing=0;};
+  AAAAAAAAAAAAAAAAAAAAAAD3 = {isa=PBXResourcesBuildPhase;buildActionMask=2147483647;files=(AAAAAAAAAAAAAAAAAAAAAAB5);runOnlyForDeploymentPostprocessing=0;};
+  AAAAAAAAAAAAAAAAAAAAAAC1 = {isa=XCConfigurationList;buildConfigurations=(AAAAAAAAAAAAAAAAAAAAAAE1);defaultConfigurationIsVisible=0;defaultConfigurationName=Debug;};
+  AAAAAAAAAAAAAAAAAAAAAAC2 = {isa=XCConfigurationList;buildConfigurations=(AAAAAAAAAAAAAAAAAAAAAAE2);defaultConfigurationIsVisible=0;defaultConfigurationName=Debug;};
+  AAAAAAAAAAAAAAAAAAAAAAE1 = {isa=XCBuildConfiguration;name=Debug;buildSettings={SDKROOT=iphoneos;IPHONEOS_DEPLOYMENT_TARGET=16.0;CLANG_ENABLE_MODULES=YES;SWIFT_VERSION=5.0;};};
+  AAAAAAAAAAAAAAAAAAAAAAE2 = {isa=XCBuildConfiguration;name=Debug;buildSettings={ASSETCATALOG_COMPILER_APPICON_NAME=AppIcon;PRODUCT_BUNDLE_IDENTIFIER=app.netlify.mealtimesupper;CODE_SIGN_STYLE=Automatic;CURRENT_PROJECT_VERSION=1;MARKETING_VERSION=1.0;GENERATE_INFOPLIST_FILE=YES;INFOPLIST_KEY_UILaunchScreen_Generation=YES;INFOPLIST_KEY_UISupportedInterfaceOrientations=UIInterfaceOrientationPortrait;PRODUCT_NAME=Mealtime;TARGETED_DEVICE_FAMILY=1;};};
+ };
+ rootObject = AAAAAAAAAAAAAAAAAAAAAAA1;
+}

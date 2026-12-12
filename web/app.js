@@ -112,8 +112,12 @@ const names = {
   ask: 'Time request',
   check: 'Check tables',
 }
-const ball = (a, i, l) =>
-  b(a, ic(i), 'ball', `aria-label="${e(l || names[a] || (i === 'X' ? 'Close' : 'Back'))}"`)
+const backButton = (action, text, css = 'btn') => b(action, text, css, 'data-nav=back')
+const ball = (a, i, label, back = false) => {
+  const nav = i === 'X' ? ' data-nav=close' : back ? ' data-nav=back' : ''
+  const name = label || (i === 'X' ? 'Close' : names[a] || 'Back')
+  return b(a, ic(i), 'ball', `aria-label="${e(name)}"${nav}`)
+}
 const plate = `<svg class="plate" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
   <g fill="none" stroke="currentColor">
     <circle cx="22" cy="22" r="12.5" stroke-width="1.65"/>
@@ -140,7 +144,7 @@ const bar = (
   icon = 'Share',
   left = 'ChevronLeft',
 ) =>
-  `<div class=top>${ball(back, left, left === 'X' ? 'Close' : undefined)}<div class=bar-title>${title}</div>${action ? ball(action, icon) : '<div></div>'}</div>`
+  `<div class=top>${ball(back, left, null, true)}<div class=bar-title>${title}</div>${action ? ball(action, icon) : '<div></div>'}</div>`
 const foot = (s) => `<div class=foot>${s}</div>`
 const place = (p, a, sub = p.kind, last = '') =>
   b(
@@ -247,7 +251,7 @@ const pages = installPageSwipes(app, () => loading, page => {
   ;({ previewPlace, previewBack, pageBack, selected, pickedTime, focused, lastReview } = pageState)
 })
 function draw(html, css = '') {
-  pages.reset()
+  pages.resetSwipe()
   explore.leave()
   activeMap?.destroy()
   activeMap = null
@@ -1420,7 +1424,7 @@ function detail() {
  ${m.host && !m.awaiting && connected() && biltState.tables ? b('liveTable:' + p.id, 'Check with Bilt', 'btn pill') : ''}
  ${m.host && !m.awaiting ? b('slots', 'Enter checked times', 'link') : ''}${menuPanel}
  ${linkout('https://maps.apple.com/?q=' + encodeURIComponent(p.name + ' ' + (p.address || m.area)), 'Directions')}
- ${m.host ? b('drop', 'Remove from shortlist', 'link') : ''}</div>${foot(v ? b('select:' + p.id, 'Choose ' + e(p.name)) : b('table', 'Back to the table', 'btn ghost'))}`)
+ ${m.host ? b('drop', 'Remove from shortlist', 'link') : ''}</div>${foot(v ? b('select:' + p.id, 'Choose ' + e(p.name)) : backButton('table', 'Back to the table', 'btn ghost'))}`)
   fillMenu(p)
   fillTerms(p)
 }
@@ -1483,7 +1487,7 @@ function receipt() {
  <div class=between>${faces()}<b class=red style="transform:rotate(-8deg);border:4px double;padding:5px;font:800 17px var(--t)">${count} GOING</b></div>
  <div style="width:200px;margin:24px auto 6px;height:35px;background:repeating-linear-gradient(90deg,#222 0 2px,white 2px 4px,black 4px 5px,white 5px 7px,black 7px 11px,white 11px 14px,black 14px 15px,white 15px 17px)"></div></div></div>
  <div class="pad mid"><p class=sm>${m.menuAgree} of ${count} opted in. Only opted-in diners count toward checkout. Parties of 12 or more need everyone. No order or payment.</p>${b('agree', m.me.menu ? 'Withdraw menu choice' : 'I’m in for family style', 'link')}</div>
- ${foot(m.host && !m.awaiting ? b('checkout', 'Test Bilt Checkout') : b('table', 'Back to table'))}`,
+ ${foot(m.host && !m.awaiting ? b('checkout', 'Test Bilt Checkout') : backButton('table', 'Back to table'))}`,
     'background:#f6f5f3',
   )
 }
@@ -1565,7 +1569,7 @@ function sharedMap(invited = false) {
               .join('')
           : emptyPlaces()
     }</div>
-    ${foot(b(back, invited ? 'Back to invitation' : 'Back to table'))}`)
+    ${foot(backButton(back, invited ? 'Back to invitation' : 'Back to table'))}`)
   if (located) activeMap = mountArea(app.firstElementChild, m)
 }
 function vote() {
@@ -1575,7 +1579,7 @@ function vote() {
     return draw(`${bar('table','<b>Your votes</b>',null)}<div class=pad><h1>Votes saved privately</h1>
       <p class=copy>${liked.length} liked · ${m.places.filter(v => m.votes[v.id] === -1).length} passed</p>
       ${liked.map(v => place(v, 'detail:' + v.id, status(v))).join('')}
-      ${b('undo','Undo last vote','link') + b('restartVotes','Review all votes','link')}</div>${foot(b('table','Back to table'))}`)
+      ${b('undo','Undo last vote','link') + b('restartVotes','Review all votes','link')}</div>${foot(backButton('table','Back to table'))}`)
   }
   const author = m.guests.find((g) => g.name === (p.by || m.organizer))
   draw(`${bar('table', '<b>Pick a place</b>', null)}<div class=pad>
@@ -1836,7 +1840,7 @@ async function action(cmd, source) {
   if(screen==='explore'||screen==='home') pageBack=screen
   if (screen === 'create' && a === pageBack) sessionStorage.removeItem('pendingPlan')
   if (screen === 'preview') return pages.backTo('share') || go('share')
-  const slideBack = a === 'explore' && source?.matches('.top > .ball:first-child')
+  const slideBack = source?.dataset.nav === 'back'
   if ((!i || (a === 'detail' && i === focused)) && pages.backTo(a, slideBack)) return
   if ((a === 'signup' && screen === 'login') || (a === 'login' && screen === 'signup'))
     return showPage(a)
@@ -2018,6 +2022,12 @@ async function action(cmd, source) {
       settleSelection(app.querySelector('.picked-place:last-child'))
       return
     case 'remove':
+      if (source && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        await source.animate([
+          {opacity:1, transform:'none'},
+          {opacity:0, transform:'translateY(5px) scale(.94)'},
+        ], {duration:135, easing:'ease-out', fill:'forwards'}).finished.catch(() => {})
+      }
       keep()
       draft.places.splice(+i, 1)
       feedback()
@@ -2313,6 +2323,7 @@ async function run(f, button) {
   if (loading) return
   loading = true
   let restore
+  const transition = pages.buttonTransition(button)
   const busy =
     button &&
     setTimeout(() => {
@@ -2320,6 +2331,7 @@ async function run(f, button) {
     }, 240)
   try {
     await f()
+    transition?.()
   } catch (err) {
     if (/Connect Bilt again/i.test(err.message)) {
       biltState = {...biltState,connected:false}
@@ -2574,7 +2586,7 @@ function reservationPage() {
       r.seats.map(v=>'<option value="'+e(v)+'">'+e(({indoor:'Indoor',bar:'Bar',highTop:'High top',outdoor:'Outdoor'})[v] || v)+'</option>').join('') + '</select></label>' : ''}
     ${notePanel('api')}${reservationTerms(p, r.terms)}
     ${sp}<div class=soft>This makes a real reservation on your Bilt account. Check the details carefully. Test checkout is separate.</div>
-    </div>${foot(b('reserveNow','Confirm real reservation') + b('table','Cancel','link'))}`)
+    </div>${foot(b('reserveNow','Confirm real reservation') + b('table','Cancel','link','data-nav=close'))}`)
 }
 
 function pendingReservation() {
@@ -2619,7 +2631,7 @@ function checkoutPage() {
       !locked ? '<p class=copy>Check the guest count and subtotal with Bilt before opening the test payment form.</p>' : ''}
     ${termsPanel}
     </div>${foot((biltState.staging && eligible && !locked ? action : '') +
-      (cart && biltState.staging ? b('refreshCart','Refresh payment status','link') : '') + b('receipt','Back to menu',open || locked ? 'btn pill' : 'link'))}`)
+      (cart && biltState.staging ? b('refreshCart','Refresh payment status','link') : '') + backButton('receipt','Back to menu',open || locked ? 'btn pill' : 'link'))}`)
   fillTerms(find('gran'))
 }
 async function checkCart(create, retries = 5) {

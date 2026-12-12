@@ -354,12 +354,21 @@
   align-items: center;
 }
 /* Planning */
+.planning-photo {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 6;
+  object-fit: cover;
+  pointer-events: none;
+}
 .plan-hero {
   margin: 8px 0 11px;
 }
 .plan-hero img {
   display: block;
   margin: auto;
+  aspect-ratio: 2;
   width: min(88%, 35dvh, 302px);
 }
 .title-field {

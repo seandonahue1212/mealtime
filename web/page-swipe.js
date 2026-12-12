@@ -1,26 +1,40 @@
+import { animatePrimaryAction } from './feedback.js'
+
 // Keep the original sections laid out at their own scroll positions. Only the
 // foreground belongs to #app, so delegated actions always target the live page.
 export function installPageSwipes(app, busy, restore) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   const stack = []
-  let drag, settling, suppressClick
+  let drag, settling, suppressClick, finishMotion
   const previous = () => stack.at(-1)
 
-  function push(screen, map, state) {
+  function layerFor(page, y) {
     const layer = document.createElement('div')
     layer.className = 'back-layer'
     layer.inert = true
+    document.body.append(layer)
+    layer.append(page)
+    layer.scrollTop = y
+    return layer
+  }
+
+  function push(screen, map, state) {
+    finishMotion?.()
     const y = window.scrollY
     const focus = app.querySelector(':focus-visible')
     app.querySelector('.plate-button.opening')?.classList.remove('opening')
-    document.body.append(layer)
-    layer.append(app.firstElementChild)
-    layer.scrollTop = y
+    const layer = layerFor(app.firstElementChild, y)
     stack.push({ screen, map, state, layer, y, focus, title: document.title })
     app.classList.add('can-go-back')
   }
 
   function reset() {
+    finishMotion?.()
+    resetSwipe()
+  }
+
+  // Live data can redraw the destination while the old page slides off.
+  function resetSwipe() {
     if (settling) {
       settling.onfinish = null
       settling.cancel()
@@ -69,7 +83,65 @@ export function installPageSwipes(app, busy, restore) {
     return 'translate3d(' + x + 'px,0,0)'
   }
 
+  function slide(element, distance, width, commit) {
+    const to = commit ? width : 0
+    return element.animate([{ transform: move(distance) }, { transform: move(to) }], {
+      duration: 100 + 160 * Math.abs(to - distance) / width,
+      easing: 'cubic-bezier(.2,.75,.25,1)',
+      fill: 'forwards',
+    })
+  }
+
+  // Capture the origin before navigation, but only animate a successful page
+  // change. A validation error or a pending request keeps its original controls.
+  function buttonTransition(button) {
+    if (reduced.matches || !button?.matches('.btn, [data-nav]')) return
+    finishMotion?.()
+    const origin = app.firstElementChild
+    const y = scrollY
+    const kind = button.dataset.nav
+    const start = button.getBoundingClientRect()
+    return () => {
+      const page = app.firstElementChild
+      if (settling || page === origin || page.dataset.screen === origin.dataset.screen) return
+      // Pushed pages already own a layer. Replaced pages (e.g. after saving)
+      // need one only for the exit, never an entry in the navigation history.
+      const saved = origin.isConnected && origin.closest('.back-layer')
+      const layer = saved || layerFor(origin, y)
+      layer.classList.add('leaving-page')
+      let exit, incoming = []
+      if (kind === 'back') {
+        exit = slide(layer, 0, layer.clientWidth, true)
+      } else if (kind === 'close') {
+        exit = layer.animate([
+          { opacity:1, transform:'translateY(0)' },
+          { opacity:0, transform:'translateY(32px)' },
+        ], { duration:225, easing:'cubic-bezier(.32,0,.2,1)', fill:'forwards' })
+        incoming.push(page.animate([{opacity:0}, {opacity:1}], {delay:105, duration:175, fill:'backwards'}))
+      } else {
+        exit = layer.animate([{opacity:1}, {opacity:0}], {duration:145, easing:'ease-out', fill:'forwards'})
+        incoming = animatePrimaryAction(page, start, origin)
+      }
+      function hideOrigin() {
+        layer.classList.remove('leaving-page')
+        if (!saved) layer.remove()
+      }
+      exit.onfinish = hideOrigin
+      const motion = [exit, ...incoming]
+      function cleanup() {
+        if (finishMotion !== cleanup) return
+        finishMotion = null
+        exit.onfinish = null
+        hideOrigin()
+        for (const animation of motion) animation.cancel()
+      }
+      finishMotion = cleanup
+      Promise.allSettled(motion.map(a => a.finished)).then(cleanup)
+    }
+  }
+
   function reveal() {
+    finishMotion?.()
     app.querySelector('[data-contact]')?.removeAttribute('data-contact')
     app.style.setProperty('--page-y', window.scrollY + 'px')
     app.classList.add('sliding')
@@ -119,12 +191,7 @@ export function installPageSwipes(app, busy, restore) {
   function settle(distance, width, commit) {
     const finish = commit ? back : reset
     if (reduced.matches) return finish()
-    const to = commit ? width : 0
-    settling = app.animate([{ transform: move(distance) }, { transform: move(to) }], {
-      duration: 100 + 160 * Math.abs(to - distance) / width,
-      easing: 'cubic-bezier(.2,.75,.25,1)',
-      fill: 'forwards',
-    })
+    settling = slide(app, distance, width, commit)
     settling.onfinish = finish
   }
   for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
@@ -136,7 +203,7 @@ export function installPageSwipes(app, busy, restore) {
     event.stopImmediatePropagation()
   }, true)
   return {
-    push, backTo, reset,
+    push, backTo, resetSwipe, buttonTransition,
     previous: () => previous()?.screen,
     clear: () => discardFrom(0),
     unwind(screen) {

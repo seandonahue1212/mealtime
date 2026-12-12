@@ -509,11 +509,16 @@ input[type='checkbox']:checked:before {
 .back-layer.revealing {
   visibility: visible;
 }
+.back-layer.leaving-page {
+  visibility: visible;
+  z-index: 5;
+  box-shadow: -5px 0 22px #221e2126;
+}
 main.can-go-back {
   touch-action: pan-y pinch-zoom;
 }
-html:has(main.sliding),
-body:has(main.sliding) {
+html:has(main.sliding, .leaving-page),
+body:has(main.sliding, .leaving-page) {
   overflow-x: clip;
 }
 main.sliding {

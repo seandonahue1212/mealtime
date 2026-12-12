@@ -4,6 +4,8 @@ const target = 'button:enabled, a[href], summary, .toggle, .month, .when-line la
 const primary = '.btn:not(.ghost)'
 const navigation = [
   'new',
+  'planPick',
+  'saveplan',
   'in',
   'review',
   'check',
@@ -149,6 +151,90 @@ export function settleSelection(element) {
     ],
     { duration: 195, easing: 'ease-out' },
   )
+}
+
+// The next primary action takes the place of the one just pressed. Keep the
+// page itself stationary so fixed controls and scroll offsets stay intact.
+export function animatePrimaryAction(page, start, origin) {
+  const animations = []
+  const easing = 'cubic-bezier(.22,.76,.24,1)'
+  function enter(el, distance, delay) {
+    animations.push(el.animate([
+      { opacity:0, transform:'translateY(' + distance + 'px)' },
+      { opacity:1, transform:'none' },
+    ], { delay, duration:285, easing, fill:'backwards' }))
+  }
+  const photo = origin.querySelector('.pick-photo img')
+  const thumb = page.querySelector('.picked-place:last-child img')
+  const title = origin.querySelector('.title-field input')
+  const heading = page.querySelector('.mid h1')
+  const visible = box => box.top >= 0 && box.bottom <= innerHeight && box.width > 0
+  if (photo && thumb && photo.src === thumb.src) {
+    const from = photo.getBoundingClientRect()
+    const to = thumb.getBoundingClientRect()
+    if (visible(from) && visible(to)) {
+      // Keep object-fit: cover as the landscape image becomes a square.
+      const image = document.createElement('img')
+      image.src = photo.src
+      image.alt = ''
+      image.className = 'planning-photo'
+      document.body.append(image)
+      const crop = (box, el) => ({
+        transform:`translate(${box.x}px,${box.y}px)`,
+        width:box.width + 'px', height:box.height + 'px',
+        borderRadius:getComputedStyle(el).borderRadius,
+      })
+      const flight = image.animate([crop(from, photo), crop(to, thumb)], {
+        duration:375, delay:40, easing, fill:'both',
+      })
+      const remove = () => image.remove()
+      flight.finished.then(remove, remove)
+      animations.push(flight, photo.animate({opacity:[0,0]}, 160), thumb.animate({opacity:[0,0]}, 410))
+    }
+  }
+  const carryTitle = title && heading && title.value.trim() === heading.textContent &&
+    visible(title.getBoundingClientRect())
+  if (carryTitle) {
+    const from = title.getBoundingClientRect()
+    const to = heading.getBoundingClientRect()
+    const dy = from.y - to.y + (from.height - to.height) / 2
+    const scale = parseFloat(getComputedStyle(title).fontSize) / parseFloat(getComputedStyle(heading).fontSize)
+    animations.push(heading.animate([
+      {transform:`translateY(${dy}px) scale(${scale})`, opacity:0},
+      {opacity:1, offset:.25},
+      {transform:'none', opacity:1},
+    ], {delay:90, duration:310, easing, fill:'backwards'}))
+  }
+  const foot = page.querySelector('.foot')
+  for (const el of page.children) {
+    if (el === foot) continue
+    if (carryTitle && el.contains(heading)) {
+      for (const child of el.children) if (child !== heading) enter(child, 12, 155)
+    } else if (el.id === 'plan' && photo) {
+      for (const field of el.children) enter(field, 12, field.matches('.plan-hero') ? 115 : 190)
+    } else enter(el, el.matches('.top') ? 6 : 18, 85)
+  }
+  if (!foot) return animations
+  const next = foot.querySelector('.btn:not(.ghost)')
+  if (!next) {
+    enter(foot, 10, 90)
+    return animations
+  }
+  const end = next.getBoundingClientRect()
+  const dx = start.x - end.x + (start.width - end.width) / 2
+  const dy = start.y - end.y + (start.height - end.height) / 2
+  if (end.width && Math.abs(dy) < 180) {
+    animations.push(next.animate([
+      { transform:`translate(${dx}px,${dy}px) scale(${start.width / end.width},${start.height / end.height})` },
+      { transform:'none' },
+    ], {delay:115, duration:275, easing, fill:'backwards'}))
+    const label = next.querySelector('.btn-label')
+    if (label) enter(label, 6, 125)
+  } else enter(next, 12, 75)
+  for (const el of foot.querySelectorAll('.btn, .link')) {
+    if (el !== next) enter(el, 10, 190)
+  }
+  return animations
 }
 
 // Read the card before navigation moves the feed into its saved scroll layer.

@@ -220,7 +220,21 @@ export function openPreference(trigger, icon) {
       ;(next || search).focus()
     }
   }
-  find('.close-pref').onclick = () => dialog.close()
+  function dismiss() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return dialog.close()
+    if (dialog.inert) return
+    dialog.inert = true
+    const exit = dialog.animate([
+      {opacity:1, transform:'none'},
+      {opacity:0, transform:'translateY(12px)'},
+    ], {duration:160, easing:'ease-out', fill:'forwards'})
+    exit.onfinish = () => dialog.close()
+  }
+  find('.close-pref').onclick = dismiss
+  dialog.oncancel = event => {
+    event.preventDefault()
+    dismiss()
+  }
   dialog.onclick = (event) => {
     if (event.target !== dialog) return
     const r = dialog.getBoundingClientRect()
@@ -230,7 +244,7 @@ export function openPreference(trigger, icon) {
       event.clientY < r.top ||
       event.clientY > r.bottom
     )
-      dialog.close()
+      dismiss()
   }
   const viewport = window.visualViewport
   function position() {

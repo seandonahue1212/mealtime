@@ -36,7 +36,7 @@ async function check(engine, reducedMotion) {
       messageHandlers: { feedback: { postMessage: (s) => window.haptics.push(s) } },
     }
   })
-  const get = (a) => p.locator('[data-a="' + a + '"]').first()
+  const get = (a) => p.locator('#app [data-a="' + a + '"]').first()
   const shot = (key) => p.screenshot({ path: out + '/' + name + '-' + key + '.png' })
   const face = (el) =>
     el.evaluate((e) => {
@@ -102,15 +102,6 @@ async function check(engine, reducedMotion) {
       const client = await p.context().newCDPSession(p)
       const touch = (type, points = []) =>
         client.send('Input.dispatchTouchEvent', { type, touchPoints: points })
-      // Spread two fingers across the calendar without scaling the page.
-      const fingers = (offset) => [
-        { id: 1, x: 196 - offset, y: 370 },
-        { id: 2, x: 196 + offset, y: 370 },
-      ]
-      await touch('touchStart', fingers(30))
-      for (let offset = 40; offset <= 160; offset += 10) await touch('touchMove', fingers(offset))
-      await touch('touchEnd')
-      assert.equal(await p.evaluate(() => visualViewport.scale), 1)
       for (const cancel of ['touchCancel', 'scroll']) {
         await touch('touchStart', [{ x, y }])
         assert.equal(await plan.getAttribute('data-contact'), '')
@@ -122,6 +113,18 @@ async function check(engine, reducedMotion) {
         assert.equal(await plan.getAttribute('data-contact'), null)
         assert.equal(await get('saveplan').count(), 0)
       }
+      // The calendar permits pinch zoom. Restore the scale before testing taps.
+      const fingers = (offset) => [
+        { id: 1, x: 196 - offset, y: 370 },
+        { id: 2, x: 196 + offset, y: 370 },
+      ]
+      await touch('touchStart', fingers(30))
+      for (let offset = 40; offset <= 160; offset += 10) await touch('touchMove', fingers(offset))
+      await touch('touchEnd')
+      assert.ok(await p.evaluate(() => visualViewport.scale > 1))
+      await client.send('Emulation.setPageScaleFactor', {pageScaleFactor:1})
+      await p.waitForFunction(() => visualViewport.scale === 1)
+      await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
     }
     assert.equal(await p.evaluate(() => window.haptics.includes('impact')), false)
     await plan.tap()

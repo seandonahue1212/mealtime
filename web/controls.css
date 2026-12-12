@@ -81,9 +81,11 @@
   transform: translateX(18px) rotate(0deg);
 }
 /* Touch browsers can keep :hover after a tap. Start on release, once the finger is clear. */
+.mealart .plate .fork,
 .plate-button:not(:focus-visible, .opening) .fork {
   transform: var(--fork-hover, translateX(0) rotate(-43deg));
 }
+.mealart .plate .knife,
 .plate-button:not(:focus-visible, .opening) .knife {
   transform: var(--knife-hover, translateX(0) rotate(43deg));
 }

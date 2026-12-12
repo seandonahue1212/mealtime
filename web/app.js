@@ -1247,30 +1247,31 @@ const status = (p) => {
   )
 }
 function tableArt() {
-  const guests = m.guests.slice(0, 10),
-    count = m.guests.length,
-    booked = m.booked
+  const guests = m.guests.slice(0, 10)
+  // Concentric ellipses in the same 340 × 256 space keep each avatar clear of its plate.
   const seats = guests.map((guest, i) => {
-    const a = (i / guests.length) * 2 * Math.PI + (guests.length === 1 ? Math.PI / 2 : 0)
-    return { guest, dx: Math.cos(a), dy: Math.sin(a), rotation: 90 + (a * 180) / Math.PI }
+    const angle = i * 2 * Math.PI / guests.length + (guests.length % 2 ? Math.PI / 2 : 0)
+    return { guest, x: Math.cos(angle), y: Math.sin(angle) }
   })
-  const settings = seats
-    .map(
-      ({
-        dx,
-        dy,
-        rotation,
-      }) => `<g transform="translate(${170 + 96 * dx} ${120 + 56 * dy}) rotate(${rotation}) scale(${guests.length > 7 ? 0.8 : 1})">
- <circle r="15" fill="white" stroke="#d5bdb3"/><circle r="12" fill="none" stroke="#f0d8ce"/>
- <path d="M-7 -8H7V8H-7Z" fill="#c52a3f" transform="rotate(-14)"/><path d="M-5 4H6M-5 6H6" stroke-width=".65" stroke="white" transform="rotate(-14)"/>
- <path d="M-19 -8v16 M-21 -8v6h4v-6 M18 -8q-2 2 -2 8h2v8z" stroke="#aa9086" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width=".9"/>
- </g>`,
-    )
-    .join('')
-  return `<div class="mealart ${count > 7 ? 'crowded' : ''}"><svg viewBox="0 0 340 240" aria-hidden="true"><ellipse cx="170" cy="120" rx="122" ry="80" fill="#fff5ef" stroke="#ddc4b9"/><ellipse cx="170" cy="120" rx="117" ry="75" stroke="#eedbd2" fill="none"/>${settings}</svg>
- <div class=num><div class=red>${booked ? fmt(booked.time).split(' ')[0] : m.open.length ? count + ' of ' + count : count}</div>${booked ? 'confirmed' : m.open.length ? 'can make it' : 'going'}</div>
- ${count === 1 && !booked && (m.host || m.invite) ? b('share', `<span>${ic('Plus', 19)}</span>Invite`, 'invite-seat') : ''}
- ${seats.map(({ guest: g, dx, dy }) => `<div class=seat style="left:${50 + 42 * dx}%;top:${48 + (count === 1 ? 44 : 40) * dy}%">${ava(g, 0)}<span>${g.id === m.me?.id ? 'You' : e(g.name)}</span></div>`).join('')}</div>`
+  const settings = seats.map(({ x, y }) =>
+    `<g transform="translate(${170 + 98 * x - 22} ${128 + 62 * y - 22})">${plate}</g>`,
+  ).join('')
+  const center = m.booked
+    ? `<div class=num><div class=red>${fmt(m.booked.time).split(' ')[0]}</div>confirmed</div>`
+    : m.host || m.invite ? b('share', `<span>${ic('Plus', 18)}</span>Invite`, 'invite-seat') : ''
+  return `<div class="mealart${guests.length > 7 ? ' crowded' : ''}">
+    <svg viewBox="0 0 340 256" aria-hidden="true">
+      <ellipse cx="170" cy="128" rx="124" ry="85" fill="#fff5ef" stroke="#ddc4b9"/>
+      <ellipse cx="170" cy="128" rx="119" ry="80" stroke="#eedbd2" fill="none"/>
+      ${settings}
+    </svg>
+    ${center}
+    ${seats.map(({ guest: g, x, y }) =>
+      `<div class="seat${y < -0.01 ? ' upper' : ''}" style="left:${50 + 140 * x / 340 * 100}%;top:${50 + 104 * y / 256 * 100}%">
+        ${ava(g, 0)}<span>${g.id === m.me?.id ? 'You' : e(g.name)}</span>
+      </div>`,
+    ).join('')}
+  </div>`
 }
 const tool = (a, i, t) => b(a, ic(i) + t, '')
 function currentTime() {
@@ -1321,7 +1322,7 @@ function table() {
   const t = currentTime()
   const canShare = m.host || m.invite
   draw(`${bar('home', '', canShare ? 'share' : 'options', canShare ? 'Share' : 'Ellipsis')}<div class="pad">
- <div class=mid><h1>${e(m.title)}</h1><div class=sm style="font-size:15px">${when(m.date)} &nbsp;·&nbsp; ${fmt(t)} &nbsp;·&nbsp; ${count} going</div></div>
+ <div class=mid><h1>${e(m.title)}</h1><div class=sm style="font-size:15px">${when(m.date)} &nbsp;·&nbsp; ${fmt(t)}</div></div>
  ${m.zone || !sorted.length ? b('map', ic('MapPin', 16) + e(areaLabel(m)), 'link mid-link') : ''}
  ${tableArt()}
  <div class=tools>${tool('in', 'PencilLine', 'My reply')}${tool('chat', 'MessageCircle', 'Chat')}${tool('map', 'Map', 'Map')}${sorted.length ? tool('vote', 'Heart', 'Vote') : ''}${tool('options', 'Ellipsis', 'More')}</div>
@@ -1344,7 +1345,7 @@ function table() {
    )
    .join('')}
  ${m.host && m.open.length ? privateTie() + '<div class="sm mid">Tap a restaurant for times and menus.</div>' : ''}</div>
- ${m.host && !m.awaiting ? foot(!sorted.length ? b('share', ic('Share', 18) + 'Invite friends') : m.open.length ? b('review', 'Review plan') : connected() && biltState.tables && !m.waiting ? b('liveTable','Check tables with Bilt') : b('check', 'Check tables')) : ''}`)
+ ${m.host && !m.awaiting && sorted.length ? foot(m.open.length ? b('review', 'Review plan') : connected() && biltState.tables && !m.waiting ? b('liveTable','Check tables with Bilt') : b('check', 'Check tables')) : ''}`)
 }
 function ask() {
   let a = m.ask

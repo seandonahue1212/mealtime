@@ -17,6 +17,31 @@
       type="font/woff2"
       crossorigin
     />
+    <script>
+      // Reuse one public catalog request even in WebKit with no-store responses.
+      window.openingPlaces = fetch('/places')
+        .then((r) => r.json())
+        .catch(() => null)
+      if (!location.hash && !localStorage.exploreArea && !localStorage.nearMe) {
+        // Warm the default neighborhood while the personalized ranking code loads.
+        const hour = Number(
+          new Intl.DateTimeFormat('en-US', {
+            hourCycle: 'h23',
+            hour: 'numeric',
+            timeZone: 'America/New_York',
+          }).format(new Date()),
+        )
+        const lead =
+          hour < 5 || hour >= 21 ? 'dante' : hour < 11 ? 'bubby' : hour < 16 ? 'gran' : 'white'
+        for (const key of [lead, 'odeon']) {
+          const preview = document.createElement('link')
+          preview.rel = 'preload'
+          preview.as = 'image'
+          preview.href = 'venue-' + key + '.webp'
+          document.head.append(preview)
+        }
+      }
+    </script>
     <link rel="stylesheet" href="maplibre-gl.css" />
     <link rel="stylesheet" href="base.css" />
     <link rel="stylesheet" href="app.css" />
@@ -24,7 +49,17 @@
     <link rel="stylesheet" href="area.css" />
     <link rel="stylesheet" href="explore.css" />
     <link rel="modulepreload" href="explore.js" />
-    <link rel="preload" href="/places" as="fetch" crossorigin />
+    <link rel="modulepreload" href="neighborhoods.js" />
+    <link rel="modulepreload" href="area.js" />
+    <link rel="modulepreload" href="map-style.js" />
+    <link rel="modulepreload" href="dining.js" />
+    <link
+      rel="preload"
+      href="fonts/fraunces-900-italic.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
   </head>
   <body>
     <main id="app"></main>

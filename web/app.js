@@ -1418,7 +1418,10 @@ app.addEventListener('submit', (event) => {
 })
 async function boot() {
   let [kind, i, c] = location.hash.slice(1).split('/')
-  if (!catalog.length) catalog = await fetch('/places').then((r) => r.json())
+  if (!catalog.length)
+    catalog = await Promise.resolve(window.openingPlaces).then(
+      (places) => places || fetch('/places').then((r) => r.json()),
+    )
   if (kind === 'meal' || kind === 'join') return openMeal(i, c)
   if (kind === 'meals' || kind === 'demo') return home()
   disconnect()

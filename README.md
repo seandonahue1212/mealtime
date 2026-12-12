@@ -105,7 +105,7 @@ Restaurant and profile photos are illustrative. See [credits](CREDITS.md).
 
 The app opens on a restaurant and bar feed. On first opening Explore, the app requests a fresh location and identifies the NYC neighborhood on the device. If location is unavailable it uses the last manual choice, the account’s usual neighborhood, or Tribeca, in that order. Tap the heading to change the area or request a new location. A manual choice takes precedence for the rest of the page session.
 
-In NYC, Explore shows restaurants with photos in the selected neighborhood. Elsewhere it considers nearby restaurants with photos. The citywide map remains available separately. See [boundary credits](CREDITS.md#explore-feed).
+Explore loads eight restaurants at a time as you scroll. In NYC, it shows the selected neighborhood first, then expands to nearby restaurants within 3.2 miles. Each card shows the restaurant’s neighborhood. Elsewhere it considers nearby restaurants with photos. Once all matches are shown, the feed ends without repeating restaurants or displaying a footer. The citywide map remains available separately. See [boundary credits](CREDITS.md#explore-feed).
 
 The calendar opens Bon appetite. Invite links still open their meal directly.
 

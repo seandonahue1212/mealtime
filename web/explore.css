@@ -134,12 +134,12 @@ body {
   content-visibility: auto;
   contain-intrinsic-block-size: auto 277px;
 }
-.feed-tail {
+.feed-status:empty {
+  height: 1px;
+}
+.feed-status:not(:empty) {
   padding: 20px 0;
   text-align: center;
-}
-.feed-tail .link {
-  margin: auto;
 }
 [data-screen='around'] #area-search {
   margin-top: 6px;

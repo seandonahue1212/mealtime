@@ -46,6 +46,24 @@ export function order(list, center, hour, profile, day, cuisine, limit = 10) {
     limit,
   )
 }
+// Keep the chosen neighborhood first. Beyond it, prioritize proximity while
+// still ranking restaurants within each half-mile band by dining preferences.
+export function feedOrder(list, center, district, hour, profile, day, cuisine) {
+  const bands = new Map()
+  for (const place of list) {
+    if (!hasPhoto(place)) continue
+    const local = district && place.area === district
+    const miles = distance(center, place)
+    if (!local && (miles == null || miles >= 3.2)) continue
+    const band = local || !district ? 0 : 1 + Math.floor(miles * 2)
+    if (!bands.has(band)) bands.set(band, [])
+    bands.get(band).push(place)
+  }
+  return [...bands.keys()].sort((a, b) => a - b).flatMap((band) => {
+    const places = bands.get(band)
+    return order(places, center, hour, profile, day, cuisine, places.length)
+  })
+}
 export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, toast, watchVenues }) {
   let state, watch, previews, cleanup, saved, selected
   let locationRequest = 0, locating = false
@@ -191,24 +209,18 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     if (s !== state || !s.list.isConnected) return
     watch.disconnect()
     const start = s.shown.length
-    const items = s.featured.splice(0, 8).filter(hasPhoto)
+    const items = s.remaining.splice(0, 8).filter(hasPhoto)
     s.shown.push(...items)
     if (items.length) {
       const before = s.list.childElementCount
       s.list.insertAdjacentHTML('beforeend', items.map((p, j) => markup(p, start + j, s)).join(''))
-      for (const row of Array.from(s.list.children).slice(before)) previews.observe(row)
+      for (let i = before; i < s.list.childElementCount; i++) previews.observe(s.list.children[i])
     }
-    tail(s)
+    watchNext(s)
   }
-  function tail(s) {
-    if (s.featured.length) {
-      s.tail.innerHTML = b('moreVenues', 'More places', 'link')
-      watch.observe(s.tail)
-    } else {
-      s.tail.innerHTML =
-        (s.list.childElementCount ? '' : '<p>No restaurant photos in this area yet.</p>') +
-        b('around', 'Change area', 'link')
-    }
+  function watchNext(s) {
+    if (s.remaining.length) watch.observe(s.status)
+    else if (!s.list.childElementCount) s.status.textContent = 'No restaurant photos in this area yet.'
   }
   function show(catalog, profile, day, cuisine, area) {
     if (!locationRequest) locate(true)
@@ -221,14 +233,12 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     const slot = period(hour)
     const key = JSON.stringify([profile?.at, day, cuisine, center.label, center.lat, center.lon, slot[0], locating])
     if (!state || state.key !== key) {
-      const options = localCatalog(catalog).filter(p =>
-        hasPhoto(p) && (district ? p.area === district : distance(center, p) < 3.2))
       state = {
         key,
         center,
         district,
         profile,
-        featured: order(options, center, hour, profile, day, cuisine, options.length),
+        remaining: feedOrder(localCatalog(catalog), center, district, hour, profile, day, cuisine),
         shown: [],
         scroll: 0,
       }
@@ -249,24 +259,24 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
           'aria-label="Change area' + (locating ? '' : ', ' + e(label)) + '"',
         ) +
         '</h1>' + b('cityMap',ic('Map',18)+'Map','link city-link','aria-label="NYC restaurant map"') + '</div></header>' +
-        '<div class="pad feed-list"></div><div class="feed-tail sm" role=status></div>' +
+        '<div class="pad feed-list"></div><div class="feed-status sm" role=status></div>' +
         '<div class="explore-dock pad">' +
         b('joinLink', ic('Link', 18) + 'Join a table', 'btn pill ghost') +
         b('new', ic('Plus', 19) + 'Create a table', 'btn pill') +
         '</div>',
     )
     s.list = app.querySelector('.feed-list')
-    s.tail = app.querySelector('.feed-tail')
+    s.status = app.querySelector('.feed-status')
     if (locating) {
-      s.tail.dataset.locating = ''
-      s.tail.textContent = 'Finding your neighborhood…'
+      s.status.dataset.locating = ''
+      s.status.textContent = 'Finding your neighborhood…'
       return
     }
     previews = watchVenues(s.shown)
 
     watch = new IntersectionObserver(
       (entries) => {
-        if (entries.some((v) => v.isIntersecting) && s.list.isConnected) more(s)
+        if (entries.some((v) => v.target === s.status && v.isIntersecting)) more(s)
       },
       { rootMargin: '760px 0px' },
     )
@@ -274,7 +284,7 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     else {
       s.list.innerHTML = s.shown.map((p, i) => (hasPhoto(p) ? markup(p, i, s) : '')).join('')
       for (const row of s.list.children) previews.observe(row)
-      tail(s)
+      watchNext(s)
     }
     if (s.scroll)
       requestAnimationFrame(() => {
@@ -297,7 +307,6 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     center: () => locating ? undefined : state?.center,
     locate,
     select: (i) => choose(areas[i], true),
-    more: () => more(state),
     at: (i) => state?.shown[i],
   }
 }

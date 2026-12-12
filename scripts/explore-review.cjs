@@ -49,6 +49,19 @@ async function run() {
         ? {features:[{geometry:{coordinates:[-71.0589,42.3601]},properties:{name:'Boston',state:'MA'}}]}
         : {}
     }))
+    const rows = page.locator('main .venue-row')
+    const noFooter = async () => {
+      assert.equal(await page.locator('main [data-a=around]').count(), 1)
+      assert.equal(await page.locator('main .feed-location[data-a=around]').count(), 1)
+      assert.equal(await page.locator('main [data-a=moreVenues]').count(), 0)
+      assert.doesNotMatch(await page.locator('main').innerText(), /Change area|More places/)
+    }
+    const scrollNext = async () => {
+      const before = await rows.count()
+      await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
+      await page.waitForFunction(n => document.querySelectorAll('main .venue-row').length > n, before)
+      await noFooter()
+    }
     await page.goto(root)
     await ready()
     await page.locator('.feed-location', { hasText: 'SoHo' }).waitFor()
@@ -87,13 +100,15 @@ async function run() {
     await shot('selected')
     await tap('explore')
     await page.waitForFunction(() => scrollY > 300)
-    await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
-    await page.locator('.feed-tail [data-a=around]').waitFor()
+    await noFooter()
+    await scrollNext()
+    await scrollNext()
     await shot('deep')
     const names = await page.locator('.venue-copy strong').allTextContents()
     assert.ok(!names.includes('At 43 Bayard'))
     assert.equal(await page.locator('.venue-row > img[src^="venue-"]').count(), names.length)
     const bad = at('venue:1')
+    const broken = await bad.locator('img').getAttribute('src')
     await bad.locator('img').evaluate(img => img.dispatchEvent(new Event('error')))
     await bad.waitFor({state:'detached'})
     await at('venue:2').click()
@@ -106,13 +121,32 @@ async function run() {
     await tap('neighborhood:3')
     await ready()
     await page.locator('.feed-location', { hasText: 'Chinatown' }).waitFor()
+    const districts = () => page.locator('main .venue-copy .sm').evaluateAll(
+      labels => labels.map(label => label.textContent.split(' · ')[1]),
+    )
+    assert.equal((await districts())[0], 'Chinatown')
+    const { localCatalog, areas } = await import('../web/neighborhoods.js')
+    const { venues } = await import('../netlify/server/meal.mjs')
+    const { distance } = await import('../web/area.js')
+    const { photo } = await import('../web/explore.js')
+    const available = localCatalog(venues).filter(p =>
+      photo(p) !== broken && (p.area === 'Chinatown' || distance(areas[3], p) < 3.2))
+    while (await rows.count() < available.length) await scrollNext()
     await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
-    await page.locator('.feed-tail [data-a=around]').waitFor()
+    await noFooter()
+    await page.waitForFunction(() =>
+      Array.from(document.querySelectorAll('main .venue-row img')).slice(-3)
+        .every(img => img.complete && img.naturalWidth > 0),
+    )
+    await shot('last')
+    const labels = await districts()
+    assert.ok(labels.every(Boolean), JSON.stringify(labels))
+    const next = labels.findIndex(area => area !== 'Chinatown')
+    assert.equal(next, available.filter(p => p.area === 'Chinatown').length)
+    assert.equal(labels.length, available.length)
+    assert.ok(!labels.slice(next).includes('Chinatown'))
     assert.doesNotMatch(await page.locator('main .feed-list').innerText(), /At 43 Bayard/i)
-    assert.equal(await page.locator('.venue-row').count(), await page.locator('.venue-row > img[src^="venue-"]').count())
-    for (const row of await page.locator('main .venue-copy .sm').allTextContents())
-      assert.equal(row.split(' · ')[1], 'Chinatown')
-    assert.doesNotMatch(await page.locator('main .feed-list').innerText(), /Gran Morsi|Tribeca/i)
+    assert.equal(await rows.count(), await page.locator('main .venue-row > img[src^="venue-"]').count())
     await tap('around')
     await tap('locate')
     await page.locator('.feed-location', { hasText: 'SoHo' }).waitFor()
@@ -122,6 +156,7 @@ async function run() {
     await page.locator('.area-results button').first().click()
     await page.getByText('No restaurant photos in this area yet.').waitFor()
     assert.equal(await page.locator('.venue-row').count(), 0)
+    await noFooter()
     await shot('elsewhere')
     assert.equal(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),

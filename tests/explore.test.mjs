@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { order, photo, publicPlace, hasPhoto } from '../web/explore.js'
+import { feedOrder, order, photo, publicPlace, hasPhoto } from '../web/explore.js'
+import { distance } from '../web/area.js'
 import { areas, cells, localCatalog, period } from '../web/neighborhoods.js'
 import { neighborhood, neighborhoodCells } from '../web/districts.js'
 import { cityTile } from '../netlify/server/nyc.mjs'
@@ -86,7 +87,7 @@ test('each picker neighborhood recognizes its center and has a finite local disc
   assert.equal(neighborhood({ lat: null, lon: null }), undefined)
 })
 
-test('Chinatown excludes Tribeca even when both have venues on the same discovery tile', () => {
+test('Neighborhood boundaries distinguish Chinatown from Tribeca on a shared discovery tile', () => {
   const center = areas.find(a => a.label === 'Chinatown')
   const branches = [...neighborhoodCells(center, center.label)]
     .flatMap(({x, y}) => cityTile(x, y))
@@ -95,4 +96,25 @@ test('Chinatown excludes Tribeca even when both have venues on the same discover
   const local = branches.filter(p => neighborhood(p) === 'Chinatown')
   assert.ok(local.length > 30)
   assert.ok(!local.some(p => /Gran Morsi|Tamarind Tribeca/i.test(p.name)))
+})
+
+test('Explore exhausts local matches before expanding to nearby photo listings once each', () => {
+  for (const center of areas) {
+    const ranked = feedOrder(all, center, center.label, 12, null, day, 'Italian')
+    const local = all.filter(p => p.area === center.label)
+    const nearby = all.filter(p => p.area !== center.label && distance(center, p) < 3.2)
+    assert.deepEqual(ranked.slice(0, local.length), order(local, center, 12, null, day, 'Italian', local.length))
+    const overflow = ranked.slice(local.length)
+    assert.ok(overflow.length > 0)
+    assert.deepEqual(new Set(overflow), new Set(nearby))
+    assert.equal(overflow.length, nearby.length)
+    const bands = overflow.map(p => Math.floor(distance(center, p) * 2))
+    assert.deepEqual(bands, bands.toSorted((a, b) => a - b))
+    assert.ok(overflow.every(p => p.area && hasPhoto(p)))
+  }
+})
+test('Explore never substitutes distant restaurants or generic photos for empty areas', () => {
+  const boston = { lat: 42.36, lon: -71.06 }
+  const missing = { ...boston, name: 'No photo', img: 13 }
+  assert.deepEqual(feedOrder([...all, missing], boston, undefined, 12, null, day, ''), [])
 })

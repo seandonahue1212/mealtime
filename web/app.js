@@ -1657,8 +1657,6 @@ async function action(cmd) {
       return explore.select(Number(i))
     case 'locate':
       return explore.locate()
-    case 'moreVenues':
-      return explore.more()
     case 'branchMap':
       cityBack = previewBack
       cityView = {lat:previewPlace.lat, lon:previewPlace.lon, zoom:18, focus:previewPlace}

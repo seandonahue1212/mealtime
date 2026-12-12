@@ -50,8 +50,8 @@ async function run() {
         : {}
     }))
     const rows = page.locator('main .venue-row')
-    const noFooter = async () => {
-      assert.equal(await page.locator('main [data-a=around]').count(), 1)
+    const noFooter = async (areaButtons = 1) => {
+      assert.equal(await page.locator('main [data-a=around]').count(), areaButtons)
       assert.equal(await page.locator('main .feed-location[data-a=around]').count(), 1)
       assert.equal(await page.locator('main [data-a=moreVenues]').count(), 0)
       assert.doesNotMatch(await page.locator('main').innerText(), /Change area|More places/)
@@ -65,6 +65,7 @@ async function run() {
     await page.goto(root)
     await ready()
     await page.locator('.feed-location', { hasText: 'SoHo' }).waitFor()
+    const mapWidth = (await at('cityMap').boundingBox()).width
     assert.ok(await rows.count() >= 35)
     console.log('First picks', await page.locator('.venue-copy strong').allTextContents())
     await shot('feed')
@@ -156,15 +157,25 @@ async function run() {
     assert.doesNotMatch(await page.locator('main .feed-list').innerText(), /At 43 Bayard/i)
     assert.equal(await rows.count(), await page.locator('main .venue-row > img[src^="venue-"]').count())
     await tap('around')
+    await page.getByRole('button', { name: 'Financial District' }).click()
+    await ready()
+    for (const width of [320, 393]) {
+      await page.setViewportSize({ width, height: 759 })
+      assert.equal((await at('cityMap').boundingBox()).width, mapWidth)
+      assert.ok(await page.locator('main .feed-location span').evaluate(el =>
+        el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis'))
+    }
+    await tap('around')
     await tap('locate')
     await page.locator('.feed-location', { hasText: 'SoHo' }).waitFor()
     await tap('around')
     await page.fill('#area-search input', 'Boston')
     await page.locator('#area-search button[type=submit]').click()
     await page.locator('.area-results button').first().click()
-    await page.getByText('No restaurant photos in this area yet.').waitFor()
+    await page.getByText('No photos nearby yet. Try another neighborhood.').waitFor()
     assert.equal(await page.locator('.venue-row').count(), 0)
-    await noFooter()
+    await page.getByRole('button', { name: 'Choose area' }).waitFor()
+    await noFooter(2)
     await shot('elsewhere')
     assert.equal(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),

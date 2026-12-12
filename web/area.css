@@ -341,7 +341,7 @@
 .restaurant-search button { flex: none }
 .city-status { padding-block: 14px }
 [data-screen=add]:has(#restaurant-query:not(:placeholder-shown)) :is(.manual-places,.foot) { display:none }
-.city-link { font-size: 15px; gap: 5px }
+.city-link { flex: none; white-space: nowrap; font-size: 15px; gap: 5px }
 .explore-head .between h1 { min-width: 0 }
 
 .city-panel button[hidden] { display: none }

@@ -464,7 +464,7 @@ function homePage() {
   )
   draw(`<div class="pad datebook">
     <div class="between masthead">${word}<div class=row>${ball('joinLink', 'UserRoundPlus', 'Join with an invitation link')}${ball('profile', 'UserRound', 'Profile')}</div></div>
-    <div class="between agenda-heading"><h1>My meals</h1></div>
+    <div class="between agenda-heading"><h1>Bon appetite</h1></div>
     <div class="between calendar-head">
     <label class=month>${when(day, { month: 'long', year: 'numeric' })}${ic('ChevronDown', 17)}<input name="jump" aria-label="Jump to date" type="date" value="${day}"></label>
     <div class=row>${ball('day:' + nextDay(-7, day), 'ChevronLeft', 'Previous week')}${ball('day:' + nextDay(7, day), 'ChevronRight', 'Next week')}</div></div>

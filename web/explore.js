@@ -1,4 +1,4 @@
-import { bookingFilter, matchingPlaces, filterControl, bindFilter } from './reservations.js'
+import { bookable } from './reservations.js'
 import listings from './explore-list.js'
 import { nycPlace } from './nyc.js'
 import { neighborhood } from './districts.js'
@@ -268,9 +268,7 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
     if (s.remaining.length) watch.observe(s.status)
     else if (!s.list.querySelector('.venue-row')) {
       s.list.replaceChildren()
-      s.status.innerHTML = (bookingFilter()
-        ? '<p>No matching restaurants nearby. Try another booking option or neighborhood.</p>'
-        : '<p>No reservable restaurants with photos nearby. Try another neighborhood.</p>') + b('around','Choose area','link')
+      s.status.innerHTML = '<p>No reservable restaurants with photos nearby. Try another neighborhood.</p>' + b('around','Choose area','link')
     }
   }
   function show(catalog, profile, day, cuisine, area) {
@@ -282,14 +280,14 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
       a.lat === center.lat && a.lon === center.lon)?.label || neighborhood(center)
     const hour = hourAt(center, new Date())
     const slot = period(hour)
-    const key = JSON.stringify([profile?.at, day, cuisine, center.label, center.lat, center.lon, slot[0], locating, bookingFilter()])
+    const key = JSON.stringify([profile?.at, day, cuisine, center.label, center.lat, center.lon, slot[0], locating])
     if (!state || state.key !== key) {
       state = {
         key,
         center,
         district,
         profile,
-        remaining: feedOrder(matchingPlaces(exploreCatalog(catalog)), center, district, hour, profile, day, cuisine),
+        remaining: feedOrder(bookable(exploreCatalog(catalog)), center, district, hour, profile, day, cuisine),
         shown: [],
         scroll: 0,
       }
@@ -309,9 +307,9 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
           'feed-location',
           'aria-label="' + e(heading) + ', change area"',
         ) +
-        '</h1><div class="between booking-row">' + filterControl() +
-        '<div class=row>' + b('cityMap',ic('Map',18)+'Map','link city-link','aria-label="NYC restaurant map"') +
-        b('browse', ic('Search', 18) + 'Search', 'link city-link', 'aria-label="Search restaurants"') + '</div></div></header>' +
+        '</h1><div class="ctr explore-tools">' +
+        b('cityMap',ic('Map',18)+'Map','link city-link','aria-label="NYC restaurant map"') +
+        b('browse', ic('Search', 18) + 'Search', 'link city-link', 'aria-label="Search restaurants"') + '</div></header>' +
         '<div class=feed-list></div><div class="feed-status sm" role=status></div></div>' +
         '<div class="explore-dock pad">' +
         b('joinLink', ic('Link', 18) + 'Join a table', 'btn pill ghost') +
@@ -319,7 +317,6 @@ export function createExplorer({ b, ic, e, draw, bar, accountButton, app, go, to
         '</div>',
       '--intro-distance:' + introDistance + 'px',
     )
-    bindFilter(app, () => go('explore'))
     s.list = app.querySelector('.feed-list')
     s.dock = app.querySelector('.explore-dock')
     headerSize.observe(app.querySelector('.explore-head'))

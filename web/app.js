@@ -1,4 +1,4 @@
-import { reservation, matchingPlaces, filterControl, bindFilter, bookingFilter } from './reservations.js'
+import { reservation, bookable } from './reservations.js'
 import { neighborhood } from './districts.js'
 import { menuGuide, pricedItems } from './menu-guide.js'
 import { allergens } from './allergens.js'
@@ -243,11 +243,6 @@ const pages = installPageSwipes(app, () => loading, page => {
   queueMicrotask(() => pageState.previews?.pump())
   if (screen === 'explore') queueMicrotask(explore.resume)
   if (screen === 'home' || screen === 'joinLink') leaveMeal()
-  // A swipe may reveal a list rendered before a provider change.
-  queueMicrotask(() => {
-    const filter = app.querySelector('.booking-filter')
-    if (filter && filter.value !== bookingFilter()) render()
-  })
   pageState = page.state
   ;({ previewPlace, previewBack, pageBack, selected, pickedTime, focused, lastReview } = pageState)
 })
@@ -562,7 +557,7 @@ function suggestions(){
   const ranked = profile && dining.date === date && dining.cuisine === account.cuisine
     ? dining.order.map(id => catalog.find(p => p.id === id)).filter(Boolean)
     : recommend(catalog, profile, date, Date.now(), account?.cuisine)
-  displayedPicks = matchingPlaces(ranked).filter(hasPhoto)
+  displayedPicks = bookable(ranked).filter(hasPhoto)
   return displayedPicks
 }
 let previewPlace, previewBack
@@ -923,7 +918,7 @@ function homePage() {
 const showCatalog = (area) => /\b(tribeca|new york|nyc|manhattan)\b/i.test(area)
 function createPage(edit = false) {
   const d = draft
-  const quick = nearby(matchingPlaces(catalog), d.zone).slice(0, 3)
+  const quick = nearby(bookable(catalog), d.zone).slice(0, 3)
   draw(`${bar(edit ? 'settings' : pageBack, `<strong>${edit ? 'Edit meal' : 'New meal'}</strong>`, null, null, 'X')}
   <form id=plan class=pad>
   <div class=plan-hero><img src=house.svg alt=""><label class=title-field><input name=title aria-label="Meal title" required maxlength=40 value="${e(d.title)}" style="--length:${Math.max(1, d.title.length)}">${ic('PencilLine', 17)}</label></div>
@@ -1014,35 +1009,27 @@ function cityRows(target, places, selected = false, onBatch) {
 function cityMapPage() {
   draw(bar(cityBack,'<strong>NYC restaurants</strong>',null) + mapCanvas +
     '<div class="city-panel pad"><div class=between><h2>In this area</h2>' +
-    filterControl() + '<button type=button class=link hidden>Show area</button></div><div class=city-list></div></div>')
-  const filter = $('.city-panel .booking-filter')
+    '<button type=button class=link hidden>Show area</button></div><div class=city-list></div></div>')
   const title = $('.city-panel h2'), reset = $('.city-panel button'), list = $('.city-list')
   let visible = []
   function update(places, selected = false) {
     if (!selected) visible = places
     title.textContent = selected ? 'At this pin' : places.length.toLocaleString() + (places.length === 1 ? ' place' : ' places') + ' in view'
     reset.hidden = !selected
-    filter.hidden = selected
     cityRows(list, places, selected)
   }
-  bindFilter(app, () => {
-    delete cityView.focus
-    cityMapPage()
-  })
   reset.onclick = () => update(visible)
   activeMap = mountCityMap(app, catalog, cityView, update)
 }
 const districts = new WeakMap()
 function browsePage() {
   draw(bar('explore','<b>Find restaurants</b>',null) + `<div class=pad>
-    <div class="booking-row">${filterControl()}</div>
     <input id=restaurant-query type=search aria-label="Restaurant or address" placeholder="Restaurant or address">
     <div class=stack>${input('kind','Cuisine','','search') + input('district','Neighborhood or borough','','search') +
       input('limit','Max listed item price ($)','','number','min=1 max=100000')}</div>
     <p class=sm>Price uses available branch menus only. An item price may not cover a full meal.</p>
     <div id=restaurant-results aria-live=polite></div></div>`)
   restaurantSearch({ places: [], zone: explore.center() })
-  bindFilter(app, () => $('#restaurant-query').oninput())
 }
 function restaurantSearch(plan) {
   const input = $('#restaurant-query'), target = $('#restaurant-results')
@@ -1059,7 +1046,7 @@ function restaurantSearch(plan) {
     }
     target.innerHTML = '<p class="sm city-status">Finding restaurants…</p>'
     try {
-      const places = matchingPlaces(await directory(catalog))
+      const places = bookable(await directory(catalog))
       if (!input.isConnected || generation !== id) return
       const candidates = query.trim() ? searchCity(places, query, plan.zone) : places
       const matches = !filters.length ? candidates : candidates.filter(p => {
@@ -1110,22 +1097,16 @@ function restaurantSearch(plan) {
 function addPage() {
   const plan = returnTo === 'create' ? draft : m
   if (returnTo !== 'create' && !plan.host && !plan.suggest) return go('table')
-  const choices = (plan.zone || showCatalog(plan.area) ? nearby(matchingPlaces(catalog), plan.zone) : []).filter(
+  const choices = (plan.zone || showCatalog(plan.area) ? nearby(bookable(catalog), plan.zone) : []).filter(
     (p) => !plan.places.some((v) => v.id === p.id),
   )
   draw(`${bar(returnTo, '<strong>Add a place</strong>', null)}<div class=pad><h1>Where to eat?</h1><p class=copy>${e(areaLabel(plan))}</p>
  <div class="row restaurant-search">${ic('Search',19)}
  <input id=restaurant-query aria-label="Search NYC restaurants" placeholder="Search NYC restaurants" type=search maxlength=100 autocomplete=off>
  ${b('cityMap',ic('Map',17)+'Map','link city-link','aria-label="NYC restaurant map"')}</div>
- <div class="booking-row">${filterControl()}</div>
  <div id=restaurant-results aria-live=polite></div><div class=manual-places>
  ${choices.map((p) => place(p, 'addid:' + p.id, plan.zone ? distance(plan.zone, p).toFixed(2) + ' mi · ' + p.address : p.address, ic('Plus', 20, red))).join('')}
  <h2>${choices.length ? 'Somewhere else' : 'Add a restaurant'}</h2><form id=custom class=stack>${input('name', 'Restaurant name', '', 'text', 'required maxlength=60')}${input('address', 'Address or area', '', 'text', 'maxlength=100')}${input('kind', 'Cuisine', '', 'text', 'placeholder="Optional"')}${input('book', 'Menu or booking link', '', 'url', 'placeholder="https://"')}</form></div></div>${foot(b('custom', 'Add restaurant'))}`)
-  bindFilter(app, () => {
-    const custom = Object.fromEntries(new FormData($('#custom')))
-    addPage()
-    for (const [name, value] of Object.entries(custom)) $('#custom').elements[name].value = value
-  })
   restaurantSearch(plan)
 }
 const red = '#c5263c'

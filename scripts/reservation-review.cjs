@@ -1,7 +1,6 @@
-// Check the public filter and a disposable local draft without reaching any booking service.
+// Check combined restaurant discovery and booking links without visiting a booking service.
 const assert = require('node:assert/strict')
 const {chromium, webkit} = require('playwright')
-const signup = require('./test-account.cjs')
 const url = process.env.URL
 assert(['localhost','127.0.0.1'].includes(new URL(url).hostname))
 
@@ -16,65 +15,53 @@ async function review(engine, executablePath) {
     await p.route('**/api',route => ['venueMenu','checkPolicy'].includes(route.request().postDataJSON().action)
       ? route.fulfill({json:{sections:[]}}) : route.continue())
     const tap = action => p.locator('#app [data-a="'+action+'"]').first().click()
-    const filter = p.locator('#app .booking-filter')
+    const noProviderChoice = async () => {
+      assert.equal(await p.locator('#app .booking-filter').count(), 0)
+      assert.doesNotMatch(await p.locator('#app').innerText(), /All reservable|OpenTable|Resy/i)
+    }
     const screen = name => process.env.OUT && p.screenshot({path:process.env.OUT+'/'+engine.name()+name+'.png'})
     const { exploreCatalog } = await import('../web/explore.js')
     const { venues } = await import('../netlify/server/meal.mjs')
     const { bookable } = await import('../web/reservations.js')
     const { cityPlaces } = await import('../web/nyc.js')
     const directory = cityPlaces(require('../web/nyc.json'),venues)
-    const total = channel => bookable(directory,channel).length.toLocaleString('en-US') + ' restaurants'
+    const total = bookable(directory).length.toLocaleString('en-US') + ' restaurants'
     await p.goto(url)
     await p.locator('#app .venue-row').first().waitFor()
-    assert.deepEqual(await filter.locator('option').allTextContents(), ['All reservable','Resy','OpenTable'])
-    for(const channel of ['Resy','OpenTable','']) {
-      await filter.selectOption(channel)
-      const expected = bookable(exploreCatalog(venues), channel).filter(v => v.area==='Tribeca')
-      const names = await p.locator('#app .venue-copy strong').allTextContents()
-      assert.deepEqual(names.slice(0,expected.length).sort(), expected.map(v=>v.name).sort())
-    }
+    await noProviderChoice()
+    const expected = bookable(exploreCatalog(venues)).filter(v => v.area==='Tribeca')
+    const names = await p.locator('#app .venue-copy strong').allTextContents()
+    assert.deepEqual(names.slice(0,expected.length).sort(), expected.map(v=>v.name).sort())
     if (engine===chromium) {
       await tap('cityMap')
       await p.locator('#app .city-list .branch').first().waitFor()
-      const count = () => p.locator('#app .city-panel h2').textContent().then(parseInt)
-      const all = await count()
-      await filter.selectOption('OpenTable')
-      await p.locator('#app .city-list .branch').first().waitFor()
-      assert.ok(await count() < all)
+      await noProviderChoice()
       await p.locator('#app .area-map[data-loaded]').waitFor()
       await screen('map')
       await tap('explore')
-      assert.equal(await filter.inputValue(),'OpenTable')
     }
     await tap('browse')
-    await filter.selectOption('')
-    await p.getByText(total(''),{exact:true}).waitFor()
-    await filter.selectOption('Resy')
-    await p.getByText(total('Resy'),{exact:true}).waitFor()
+    await p.getByText(total,{exact:true}).waitFor()
+    await noProviderChoice()
     await p.fill('#app [name=kind]', 'Italian')
     await p.locator('#app .branch').first().waitFor()
     assert.match(await p.locator('#app .branch').first().innerText(),/Italian/i)
     await tap('explore')
     await tap('new')
     await p.fill('#plan [name=area]', 'Tribeca')
-    await tap('saveplan')
-    await signup(p,'Booking review')
     await tap('newplace')
+    await noProviderChoice()
     const input = p.locator('#app #restaurant-query')
-    await filter.selectOption('OpenTable')
     await input.fill('Lupes East LA')
-    await p.locator('#app #restaurant-results').getByText(/No matches/).waitFor()
-    await filter.selectOption('Resy')
     await p.locator('#app .branch').filter({hasText:'Lupe'}).first().waitFor()
     await screen('add')
     await tap('branch:0')
     assert.match(await p.locator('#app a[href*="resy.com"]').first().getAttribute('href'),/lupes-east-l-a-kitchen/)
     await tap('add')
-    await filter.selectOption('')
     await input.fill('bakery')
     await p.locator('#app #restaurant-results').getByText(/No matches/).waitFor()
     assert.deepEqual(errors,[])
-    console.log(engine.name(), 'reservation filter passed')
+    console.log(engine.name(), 'combined reservations passed')
   } finally { await browser.close() }
 }
 ;(async () => {

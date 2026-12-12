@@ -27,16 +27,11 @@ test('reservation links cover each branch once and agree across search, feed and
     assert.deepEqual(searchCity(directory, text), [], text)
   }
 })
-test('the provider filter partitions each catalog and rejects missing evidence', () => {
+test('both reservation providers appear together and missing evidence is rejected', () => {
   for (const list of [directory, feed]) {
-    let total = 0
-    for (const channel of ['Resy','OpenTable']) {
-      const group = bookable(list,channel)
-      assert.ok(group.length && group.every(p => provider(p) === channel))
-      total += group.length
-    }
-    assert.equal(total,list.length)
-    assert.equal(bookable([...list, {book:'https://example.org/'}]).length,list.length)
+    const results = bookable([...list, {book:'https://example.org/'}])
+    assert.deepEqual(results, list)
+    assert.deepEqual(new Set(results.map(provider)), new Set(['Resy', 'OpenTable']))
   }
 })
 test('inspection imports cannot add unverified venues or transfer a booking link', () => {

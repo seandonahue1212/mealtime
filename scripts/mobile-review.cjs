@@ -37,6 +37,12 @@ async function run([label, engine, width, height]) {
       await get(a).click()
       await p.waitForTimeout(170)
     }
+    async function expectEstimate(size, optedIn) {
+      await host.locator('#app').getByText(`${optedIn} of ${size} opted in`).waitFor()
+      const amount = label => host.locator('#app .ticket .between').filter({hasText:label}).locator('b').innerText()
+      assert.equal(await amount('Full table estimate'), `$${size * 95}.00`)
+      assert.equal(await amount('Opted-in subtotal'), `$${optedIn * 95}.00`)
+    }
     async function inspect(screen, ready) {
       await get(ready).waitFor()
       const branded = screen === 'home' || screen === 'explore'
@@ -55,7 +61,7 @@ async function run([label, engine, width, height]) {
       const metrics = await p.evaluate(() => {
         const box = (e) => e.getBoundingClientRect()
         const entries = Array.from(
-          document.querySelectorAll('#app :is(a,button,select,input,textarea)'),
+          document.querySelectorAll('#app :is(a,button,select,input,textarea,summary)'),
         ).filter((e) => box(e).width)
         const small = entries
           .filter((e) => {
@@ -134,7 +140,20 @@ async function run([label, engine, width, height]) {
     await p.locator('.done-pref').click()
     assert.equal(await p.inputValue('#reply [name=diet]'), 'Sesame allergy')
     await p.selectOption('#reply [name=sharing]', 'share')
+    if (label === 'small') {
+      p = host
+      await tap('detail:gran')
+      await p.getByRole('heading', { name: 'For 1 diner', exact: true }).waitFor()
+      await tap('menu')
+      await expectEstimate(1, 0)
+      p = guest
+    }
     await tap('reply')
+    if (label === 'small') {
+      await expectEstimate(2, 0)
+      await host.locator('#app .top [data-nav=back]').click()
+      await host.locator('#app [data-screen=table]').waitFor()
+    }
     await tap('add')
     await tap('addid:pep')
     p = host
@@ -176,11 +195,57 @@ async function run([label, engine, width, height]) {
     assert.doesNotMatch(await p.locator('body').innerText(), /with String|usestring/i)
     await p.locator('.venue-menu').evaluate(el => el.scrollIntoView({ block: 'start' }))
     await inspect('menu', 'slots')
+    if (label === 'small') {
+      const headings = p.locator('#app .menu-section summary')
+      await headings.first().focus()
+      for (let i = 0; i < await headings.count(); ++i) {
+        if (i) await p.keyboard.press('Tab')
+        const exposed = await headings.nth(i).evaluate(el => {
+          const { top, bottom, x, width } = el.getBoundingClientRect()
+          return el === document.activeElement && [top + 1, bottom - 1].every(y =>
+            el.contains(document.elementFromPoint(x + width / 2, y)))
+        })
+        assert.ok(exposed, 'Menu heading ' + i + ' must remain visible on keyboard focus')
+      }
+    }
     await tap('table')
     await tap('review')
     await inspect('review', 'confirm')
+    assert.ok(await p.locator('#app .foot a[href="https://www.opentable.com/r/gran-morsi-new-york"]').isVisible())
     await tap('receipt')
     await inspect('receipt', 'checkout')
+    if (label === 'small') {
+      await expectEstimate(2, 0)
+      p = guest
+      await tap('detail:gran')
+      await tap('menu')
+      await tap('agree')
+      await expectEstimate(2, 1)
+      assert.equal(await p.locator('#app [data-a=checkout]').count(), 0)
+      await p.locator('#app .top [data-nav=back]').click()
+      await p.locator('#app [data-screen=detail]').waitFor()
+      await tap('menu')
+      await tap('agree')
+      await expectEstimate(2, 0)
+      await tap('agree')
+      await expectEstimate(2, 1)
+      await p.mouse.move(20, 200)
+      await p.mouse.down()
+      await p.mouse.move(250, 200, { steps: 8 })
+      await p.mouse.up()
+      await p.locator('#app [data-screen=detail]').waitFor()
+      assert.equal(await p.locator('#app [data-a=confirm]').count(), 0)
+      await tap('menu')
+      p = host
+      await tap('checkout')
+      await p.locator('#app').getByText(/1 of 2 opted in/).waitFor()
+      p = guest
+      await tap('agree')
+      await host.locator('#app').getByText(/0 of 2 opted in/).waitFor()
+      p = host
+      await tap('receipt')
+      await expectEstimate(2, 0)
+    }
     await tap('review')
     await p.getByText(/Food allergies: Sesame/).waitFor()
     await p.locator('[name=relayed]').check()

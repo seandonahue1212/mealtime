@@ -243,7 +243,11 @@ export function argumentsFor(tool, plan, place, match, slot, note = '') {
   }
   const request = slot && noteRequest(tool, note)
   if (request) args[request.name] = request.value
-  if ((spec.required || []).some((k) => args[k] == null)) return
+  // The host chooses this field on the review screen. reserve() requires
+  // that selection to be one of the options returned by both inventory reads.
+  const chooseSeat = tool.name === 'make_reservation' && spec.properties.reservation_attribute &&
+    Array.isArray(slot?.row.reservation_attributes) && slot.row.reservation_attributes.length
+  if ((spec.required || []).some(k => args[k] == null && !(chooseSeat && k === 'reservation_attribute'))) return
   if (tool.purpose === 'search') return Object.keys(args).length ? args : undefined
   if (slot && bound.has('slot')) return args
   if (bound.has('venue') && bound.has('date') && bound.has('count') && (!slot || bound.has('time')))

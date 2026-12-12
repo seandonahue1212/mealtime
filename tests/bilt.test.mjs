@@ -134,6 +134,17 @@ test('Only a one-time review can book. Re-query binds a fresh slot token', async
   await assert.rejects(submit(ticket))
   assert.doesNotMatch(JSON.stringify(getView(m, guest)), /confirmationNumber|slot_id|private/)
 })
+test('An inventory check expiring during policy verification cannot authorize review', async t => {
+  const { m, member, token } = await group()
+  const now = Date.now()
+  let elapsed = 0
+  t.mock.method(Date, 'now', () => now + elapsed)
+  const request = { pid: 'gran', time: 1185, rev: m.rev }
+  await assert.rejects(previewWithPolicy(member, token, m, request, async () => {
+    elapsed = 301000
+    return { status: 'verified' }
+  }), /latest table/)
+})
 test('Stale reviews, changed terms, paid seating and missing tables prevent writes', async () => {
   for (const change of [
     (m) => m.rev++,
@@ -358,6 +369,24 @@ test('Bilt merchant catalog and wall times bind the host-selected OpenTable seat
     },
   ])
   assert.equal(m.booked.source, 'Bilt')
+})
+
+test('A required seat is chosen during review and never submitted by default', async () => {
+  const { m, token } = await group()
+  const member = biltDining()
+  const schema = member.booking.inputSchema
+  schema.required.push('reservation_attribute')
+  delete m.places[0].biltId
+  applyLookup(m, await lookup(member, m, 'gran'))
+  const preview = () => previewBooking(member, token, m, { pid: 'gran', time: 1185, rev: m.rev })
+  const review = await preview()
+  assert.deepEqual(review.seats, ['indoor', 'bar', 'highTop'])
+  await assert.rejects(reserve(member, token, m, {
+    ticket: review.ticket, confirmed: true,
+  }, async () => {}), /Choose one/)
+  schema.properties.reservation_attribute.enum = ['outdoor']
+  await assert.rejects(preview(), /seating directly/)
+  assert.equal(member.calls.some(([name]) => name === 'make_reservation'), false)
 })
 
 test('Redirect-only inventory never authorizes a booking or shares links with guests', async () => {

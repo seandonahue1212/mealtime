@@ -9,6 +9,23 @@ import {
   privateRecommendations,
 } from '../netlify/server/bilt.mjs'
 import { cuisineMatches } from '../web/dining.js'
+import { recommendations } from '../scripts/personalize.mjs'
+
+test('Bilt reports source availability without disclosing personal records or inventing matches', async () => {
+  const tools = [
+    { name: 'get_bilt_card_transactions', purpose: 'history' },
+    { name: 'get_offers', purpose: 'offers' },
+  ]
+  const read = (scope, history, offers) => recommendations({
+    tools, scope, read: async name => name === 'get_offers' ? offers : history,
+  }, () => true, '2026-12-12', '')
+  assert.deepEqual(await read('tables'), {})
+  assert.deepEqual(await read('offers', null, { error: 'private' }), { sources: { offers: 'unavailable' } })
+  assert.deepEqual(await read('historyAndOffers', { transactions: [] }, ['failure', { message: 'private' }]),
+    { sources: { history: 'checked', offers: 'unavailable' } })
+  assert.deepEqual(await read('historyAndOffers', [{ success: false }], { success: true, data: { offers: [] } }),
+    { sources: { history: 'unavailable', offers: 'checked' } })
+})
 
 test('cuisine labels use full categories and recognized aliases', () => {
   assert.ok(cuisineMatches('Tuscan', 'Italian'))
@@ -70,12 +87,13 @@ test('Bilt consent is bound to one login and only its ranking signals are reused
   assert.deepEqual(await read(), {})
   assert.deepEqual(calls, [])
   await login('offers')
-  await read()
+  assert.deepEqual(await read(), { sources: { offers: 'checked' } })
   assert.deepEqual(calls, ['get_offers'])
   await login('historyAndOffers')
   assert.equal(memberState(token).personalized, true)
   const [result, second] = await Promise.all([read(), read()])
   assert.equal(result.order[0], 'pep')
+  assert.deepEqual(result.sources, { history: 'checked', offers: 'checked' })
   assert.deepEqual(second, result)
   assert.deepEqual(calls, ['get_offers', 'get_bilt_card_transactions', 'get_offers'])
   assert.doesNotMatch(JSON.stringify(result), /987654|unlisted|amount|access_token|42 Main St/i)

@@ -1,5 +1,6 @@
 const gateway = 'https://staging.partnerapi.biltrewards.com/partner/checkout/v1/checkout-sessions'
 const staging = 'https://staging.biltrewards.com'
+const sessionIdPattern = /^[a-zA-Z0-9_-]{8,128}$/
 let token,
   expires = 0
 async function auth() {
@@ -8,6 +9,7 @@ async function auth() {
     throw Error('Staging credentials unavailable')
   const r = await fetch(staging + '/realms/enterprise-partner/protocol/openid-connect/token', {
     method: 'POST',
+    redirect: 'error',
     signal: AbortSignal.timeout(10000),
     body: new URLSearchParams({
       grant_type: 'client_credentials',
@@ -64,23 +66,45 @@ export async function checkout(count, orderId, back = 'http://localhost:45454/re
       },
     }),
   })
+  if (!r.ok) throw Error('Checkout staging ' + r.status)
   const j = await r.json()
-  if (!r.ok || !j.data?.sessionId)
-    throw Error('Checkout staging ' + r.status + ' ' + String(j.code || j.error?.code || ''))
+  validateHosted(j.data)
   const { sessionId, launchCode } = j.data
-  if (!/^[a-zA-Z0-9_-]{8,128}$/.test(sessionId)) throw Error('Invalid staging session')
+  verifySession(j.data, { sessionId, count, order: orderId })
   return {
     sessionId,
     // After a launch has been consumed, an idempotent replay may only return metadata.
     url: launchCode ? staging + '/checkout/' + sessionId + '#launchCode=' + encodeURIComponent(launchCode) : undefined,
   }
 }
+// Bilt's hosted projection always echoes the partner order. Browser redirect
+// parameters can refer to a different (internal) order and are never used.
+function validateHosted(data) {
+  if (typeof data?.sessionId !== 'string' || !sessionIdPattern.test(data.sessionId) ||
+      data.mode !== 'hosted' || typeof data.orderId !== 'string' || !data.orderId ||
+      !Number.isFinite(Date.parse(data.expiresAt))) throw Error('Invalid staging session')
+}
 export async function sessionInfo(sid) {
   const r = await send(gateway + '/' + encodeURIComponent(sid))
   if (!r.ok) throw Error('Status unavailable')
   const { data } = await r.json()
-  if (data?.sessionId !== sid) throw Error('Unexpected checkout session')
+  validateHosted(data)
+  if (data.sessionId !== sid) throw Error('Unexpected checkout session')
   return data
+}
+// A timeout may lose the session ID after Bilt creates the cart. A read-only
+// refresh can still find it without minting another one-time launch code.
+export async function sessionForOrder(cart) {
+  const r = await send(gateway + '?' + new URLSearchParams({ orderId: cart.order }))
+  if (!r.ok) throw Error('Order status unavailable')
+  const { data } = await r.json()
+  if (data?.orderId !== cart.order || !Array.isArray(data.sessions) || data.sessions.length > 1)
+    throw Error('Unexpected checkout sessions')
+  if (!data.sessions.length) return
+  const row = data.sessions[0]
+  validateHosted(row)
+  verifySession(row, { ...cart, sessionId: row.sessionId })
+  return row.sessionId
 }
 export async function status(sid) {
   return (await sessionInfo(sid)).status
@@ -105,7 +129,7 @@ export function verifySession(data, cart) {
 
 // Check only the hosted HTML shell. Never send a launch code or partner token.
 export async function hostedAccess(sessionId, request = fetch) {
-  if (!/^[a-zA-Z0-9_-]{8,128}$/.test(sessionId)) return 'unknown'
+  if (typeof sessionId !== 'string' || !sessionIdPattern.test(sessionId)) return 'unknown'
   try {
     const r = await request(staging + '/checkout/' + sessionId, {
       redirect: 'manual', signal: AbortSignal.timeout(4500), headers: { Accept: 'text/html' },

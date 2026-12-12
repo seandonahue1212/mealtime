@@ -5,6 +5,7 @@ import { completeMenu, parseMenu, policyEvidence, savedMenu, seedTime, sources }
 import { htmlMenu, structuredMenu, foodPdf, policyText } from './menu-html.mjs'
 import { restaurantMenu } from './menu-formats.mjs'
 import { featuredKey } from '../../web/neighborhoods.js'
+import { policyCache } from './policy-cache.mjs'
 
 export { publicPage }
 
@@ -120,6 +121,7 @@ async function page(url, signal, policy = false) {
   return text.slice(0, 300000)
 }
 
+const unavailablePolicy = url => ({ status:'unavailable', url, mode:null, checkedAt:null, evidence:[] })
 async function readPolicy(policy, mode) {
   const { url } = policy
   const deadline = AbortSignal.timeout(17000)
@@ -141,33 +143,38 @@ async function readPolicy(policy, mode) {
     })
     if (response.status === 200 && /^text\/html\b/i.test(response.headers.get('content-type'))) {
       const match = policyEvidence(policy, policyText(await readText(response)))
-      if (match.status === 'verified')
+      if (match.status !== 'unavailable')
         return { ...match, url, mode: 'restaurant', checkedAt: Date.now() }
     } else await response.body?.cancel()
   } catch {
     // No verification is safer than a stale match or an error payload.
   }
-  return { status: 'unavailable', url, mode: null, checkedAt: null, evidence: [] }
+  return unavailablePolicy(url)
 }
 
 // Only a catalog ID selects a policy. A meal's user-supplied URL never does.
 // Coalesce simultaneous taps, preserving the time of the original read.
 const checks = new Map()
+const policies = policyCache()
+export const cachedPolicy = policies.current
+export const syncPolicies = policies.sync
 export async function checkPolicy(place) {
   const policy = sources.get(place?.id)?.policy
   if (!policy)
     return { status: 'unsupported', url: null, mode: null, checkedAt: null, evidence: [] }
   const mode = process.env.STRING_API_KEY?.trim() ? 'browser' : 'web-access'
-  const key = mode + ':' + policy.url
-  const prior = checks.get(key)
-  if (prior && prior.until > Date.now()) return prior.result
-  const entry = { until: Infinity }
-  entry.result = readPolicy(policy, mode).then((result) => {
-    entry.until = Date.now() + (!result.checkedAt ? 15000 : result.mode === 'restaurant' ? 30000 : 5 * 60000)
-    return result
-  })
-  checks.set(key, entry)
-  return entry.result
+  const id = place.id
+  const cached = cachedPolicy(id).policy
+  if (cached) return cached
+  if (!checks.has(id)) {
+    const check = readPolicy(policy, mode).then(async result => {
+      await policies.record(id, result).catch(() => {})
+      // A slow shared write must never extend the lifetime of a booking check.
+      return cachedPolicy(id).policy ?? unavailablePolicy(policy.url)
+    }).finally(() => checks.delete(id))
+    checks.set(id, check)
+  }
+  return checks.get(id)
 }
 
 // The only direct requests allowed here are fixed public restaurant URLs from

@@ -57,7 +57,7 @@ export function cuisineMatches(kind, favorite) {
   return kindKey(kind) === kindKey(favorite)
 }
 function* records(value, depth = 0) {
-  if (!value || typeof value !== 'object' || depth > 9 || value.success === false) return
+  if (!value || typeof value !== 'object' || depth > 9 || value.success === false || value.error || value.error_code) return
   if (!Array.isArray(value)) yield value
   for (const child of Object.values(value)) yield* records(child, depth + 1)
 }
@@ -109,18 +109,26 @@ function localMatch(p, candidates) {
     return null
   return matches.length === 1 ? matches[0] : null
 }
-function* charges(history, pool) {
+function* charges(history, pool, now) {
   for (const o of records(history)) {
     if (
       o.amount == null &&
       o.amountCents == null &&
       o.transactionAmount == null &&
+      o.transaction_amount == null &&
       o.amount_cents == null
     )
       continue
+    // A provider may return records outside the requested date range.
+    const date = o.transactionDate ?? o.transaction_date ?? o.postedDate ?? o.posted_date ?? o.date
+    if (date != null) {
+      const time = Date.parse(date)
+      if (!(time >= now - 90 * dayMs && time <= now)) continue
+    }
     if (
       o.pending ||
       o.isPending ||
+      o.is_pending ||
       /credit|refund|revers|declin|pending|cancel|payment|dispute|void|failed/i.test(
         [o.status, o.type, o.transactionType, o.transaction_type].join(' '),
       )
@@ -137,7 +145,9 @@ function* charges(history, pool) {
       o.merchant?.category,
       o.mcc,
       o.merchantCategoryCode,
+      o.merchant_category_code,
       o.transactionCategory,
+      o.transaction_category,
       o.merchant_category,
     ].join(' ')
     const dining =
@@ -146,9 +156,9 @@ function* charges(history, pool) {
     yield { p, dining }
   }
 }
-function unmatched(catalog, history) {
+function unmatched(catalog, history, now = Date.now()) {
   const names = new Map()
-  for (const { p, dining } of charges(history, catalog)) {
+  for (const { p, dining } of charges(history, catalog, now)) {
     if (dining && !p.kind && !localMatch(p, catalog) && !/[0-9]{5}|@|https?:/i.test(p.name))
       names.set(merchant(p.name), p.name)
   }
@@ -176,9 +186,9 @@ function diningProfile(catalog, history, offers, search, now = Date.now()) {
   }
   for (const o of records(search)) {
     const p = venueInfo(o)
-    if ((o.restaurantName || o.restaurant || o.name || o.displayName) && p.name) add(p)
+    if ((o.restaurantName || o.restaurant || o.name || o.displayName || o.markdown_link) && p.name) add(p)
   }
-  for (const { p, dining } of charges(history, pool)) {
+  for (const { p, dining } of charges(history, pool, now)) {
     const match = localMatch(p, pool)
     if (!match && !dining && !p.kind) continue
     const place = match || (dining ? add(p) : null)
@@ -204,19 +214,21 @@ function diningProfile(catalog, history, offers, search, now = Date.now()) {
       o.eligibility?.eligible === false ||
       o.active === false ||
       o.isActive === false ||
-      o.redeemed ||
-      (o.requiresActivation && !o.activated) ||
+      o.redeemed || o.isRedeemed || o.is_redeemed ||
+      ((o.requiresActivation || o.requires_activation) &&
+        !(o.activated === true || o.isActivated === true || o.is_activated === true)) ||
       /expired|inactive|redeemed|unavailable|ineligible/i.test(o.status)
     )
       continue
     const p = venueInfo(o)
     if (benefits.some((b) => exact(b, p))) continue
-    const from = o.validFrom || o.startDate || o.startsAt || o.valid_from || o.start_date
+    const from = o.validFrom || o.startDate || o.startsAt || o.valid_from || o.start_date || o.starts_at
     const through =
       o.validUntil ||
       o.expirationDate ||
       o.expiresAt ||
       o.endDate ||
+      o.expiration_date ||
       o.expires_at ||
       o.end_date ||
       o.valid_until
@@ -227,7 +239,9 @@ function diningProfile(catalog, history, offers, search, now = Date.now()) {
     if (!(starts <= now && expires > now)) continue
     const text = clean(
       o.benefitDescription ||
+        o.benefit_description ||
         o.rewardDescription ||
+        o.reward_description ||
         o.benefit?.description ||
         o.description ||
         o.title,
@@ -237,7 +251,7 @@ function diningProfile(catalog, history, offers, search, now = Date.now()) {
     const place =
       pool.find((v) => exact(v, p)) || (o.restaurant || o.restaurantName || p.kind ? add(p) : null)
     if (!place) continue
-    const conditions = clean(o.terms || o.conditions || o.termsAndConditions, 200)
+    const conditions = clean(o.terms || o.conditions || o.termsAndConditions || o.terms_and_conditions, 200)
     benefits.push({
       name: place.name,
       address: place.address,

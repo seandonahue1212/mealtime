@@ -1,6 +1,6 @@
 import { scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
-import { check, hash, id, member, getView } from './meal.mjs'
+import { check, hash, id, hasReply, getView } from './meal.mjs'
 
 const derive = promisify(scrypt)
 const lifetime = 30 * 86400
@@ -127,7 +127,7 @@ export function updateProfile(account, x) {
 export function dinerKey(account, meal) {
   if (!account) return id()
   const old = account.legacyKey
-  if (old && !member(meal, account.key) && (member(meal, old) || meal.pending[hash(old)]))
+  if (old && !hasReply(meal, account.key) && hasReply(meal, old))
     return old
   return account.key
 }
@@ -139,7 +139,7 @@ export async function dashboard(account, read) {
         const meal = (await read(mid))?.data
         if (!meal || meal.demo) return
         const key = dinerKey(account, meal)
-        if (!member(meal, key) && !meal.pending[hash(key)]) return
+        if (!hasReply(meal, key)) return
         const v = getView(meal, key)
         if (v.closed) return
         const { id, title, area, date, guests, host, waiting, pending } = v

@@ -1,8 +1,8 @@
 import { futureSeating } from '../../web/meal-time.js'
-import { checkPolicy } from './string.mjs'
+import { cachedPolicy, checkPolicy } from './string.mjs'
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { start, connect, snapshot, resumeMember } from './member.mjs'
-import { checkout, sessionInfo, verifySession, hostedAccess } from './checkout.mjs'
+import { checkout, sessionInfo, sessionForOrder, verifySession, hostedAccess } from './checkout.mjs'
 import {
   argumentsFor, noteRequest,
   findTables,
@@ -223,11 +223,14 @@ async function recheck(member, m, x, verify) {
     check(policy.status === 'verified',
       'The current group terms could not be confirmed. Review them and book directly with the restaurant.')
   }
+  // Policy recovery can restore a budget limit. Inventory can also expire during either read.
+  allowed(m, x)
   const seats = slot.row.reservation_attributes || []
+  const attribute = member.booking?.inputSchema?.properties?.reservation_attribute
   check(
     Array.isArray(seats) &&
-      seats.every((v) => typeof v === 'string' && v.length < 60) &&
-      (!seats.length || member.booking?.inputSchema.properties.reservation_attribute),
+      seats.every(v => attribute && !attribute.readOnly && typeof v === 'string' && v.trim() &&
+        v.length < 60 && (!attribute.enum || attribute.enum.includes(v))),
     'Choose your seating directly with the restaurant.',
   )
   const note = reservationNote(m)
@@ -318,7 +321,7 @@ export async function reserve(member, token, m, x, persist, verify = checkPolicy
   await persist()
   check(outcome === 'confirmed', 'Bilt declined this reservation. Check available times again.')
 }
-export async function cartFor(m, x, persist, provider = { checkout, sessionInfo, hostedAccess }) {
+export async function cartFor(m, x, persist, provider = { checkout, sessionInfo, sessionForOrder, hostedAccess }) {
   const diners = people(m)
   const count = diners.filter(u => u.menu).length
   check(
@@ -327,14 +330,24 @@ export async function cartFor(m, x, persist, provider = { checkout, sessionInfo,
   )
   const launch = x.action === 'biltCheckout'
   const create = launch || x.action === 'biltPrepare'
+  const checkPrice = () => check(!cachedPolicy('gran').policyReview, 'The menu price changed. Review the restaurant terms.')
+  if (create) checkPrice()
   if (create) check(count > 0 && (diners.length < 12 || count === diners.length),
     'Choose family style first. Parties of 12 or more need everyone to opt in.')
   if (create) check(bookingRevision(m) === x.rev && x.count === count, 'The meal changed. Review the subtotal again.')
   let cart = m.staging
-  const verify = async () => {
+  // Only Bilt sees the host's browser credentials. Its anonymous HTML probe
+  // can be protected even when access has been granted to that browser.
+  const browser = launch && x.stagingAccess === true
+  if (browser) check(cart?.sessionId && cart.status === 'OPEN' && cart.access === 'protected',
+    'Verify the test cart with Bilt first.')
+  if (cart && !cart.sessionId && provider.sessionForOrder)
+    cart.sessionId = await provider.sessionForOrder(cart)
+  const verify = async (handoff = false) => {
     const data = await provider.sessionInfo(cart.sessionId)
     const status = verifySession(data, cart)
-    if (status !== cart.status || !cart.verifiedAt) {
+    // A conditional save at handoff also detects meal edits on another server.
+    if (handoff || status !== cart.status || !cart.verifiedAt) {
       cart.status = status
       cart.verifiedAt = Date.now()
       if (Number.isFinite(Date.parse(data.expiresAt))) cart.expiresAt = Date.parse(data.expiresAt)
@@ -348,17 +361,18 @@ export async function cartFor(m, x, persist, provider = { checkout, sessionInfo,
       cart.access = state
       await persist()
     }
-    return state === 'available'
+    return state === 'available' || (browser && state === 'protected')
   }
   const sameMeal = () => cart.count === count && cart.date === m.date &&
     (!cart.party || cart.party === menuParty(m))
   if (cart?.sessionId) {
     const status = await verify()
-    if (!create || status === 'COMPLETED' || status === 'PROCESSING')
+    if (!create || status === 'COMPLETED' || status === 'PROCESSING' || (launch && status !== 'OPEN'))
       return { status, count: cart.count }
     if (status !== 'OPEN') cart = null
     else {
       check(sameMeal(), 'The open test cart has a different date or headcount, or different participants. Wait for it to expire.')
+      check(!cart.expiresAt || cart.expiresAt > Date.now(), 'Bilt is updating this expired cart. Refresh payment status.')
       const available = await access()
       if (!launch || !available) return { status, count }
     }
@@ -376,10 +390,12 @@ export async function cartFor(m, x, persist, provider = { checkout, sessionInfo,
     cart.sessionId = result.sessionId
     await persist()
   }
-  const status = await verify()
+  const status = await verify(launch)
   check(sameMeal(), 'The original test cart was recovered. The meal has changed since then.')
   if (status === 'OPEN' && (!launch || !cart.access) && !(await access())) return { status, count }
   if (launch && status === 'OPEN') {
+    checkPrice()
+    check(!cart.expiresAt || cart.expiresAt > Date.now(), 'This test cart expired. Refresh payment status.')
     check(result.url, 'This checkout was already opened. Return to Bilt or refresh payment status.')
     return { status, count, url: result.url }
   }

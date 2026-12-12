@@ -6,6 +6,7 @@ import { seatingInstant, futureSeating, futureMessage, nyClock } from './meal-ti
 import { agendaWatch } from './agenda.js'
 import { findMenuUrl } from './menu-link.js'
 import { menuSectionTitle } from './menu-title.js'
+import { partyPricing, policyChanged, policyExpiry } from './party-terms.js'
 import { nycMenu } from './nyc-menus.js'
 import { directory, searchCity, sameVenue } from './nyc.js'
 import { mountCityMap } from './city-map.js'
@@ -192,7 +193,6 @@ const modalPages = [
   'signup',
   'slots',
   'review',
-  'receipt',
   'share',
   'confirm',
   'create',
@@ -333,7 +333,10 @@ async function api(action, params = {}) {
 async function change(a, x = {}) {
   const next = await api(a, x)
   if (a === 'create') { mid = next.id; checks.clear() }
-  if (a !== 'link' && a !== 'message') pages.clear()
+  // A guest's own menu choice doesn't change the restaurant or table behind
+  // the receipt. Keep swipe-back unless another edit arrived in the meantime.
+  const guestMenu = a === 'menu' && !m.host && next.rev === m.rev + 1
+  if (a !== 'link' && a !== 'message' && !guestMenu) pages.clear()
   m = next
   if (a === 'vote' || a === 'reply' || a === 'slots') selected = null
   saveMeal(a === 'create' || a === 'join')
@@ -389,18 +392,40 @@ async function refresh() {
     const v = await api('read')
     if (last !== m || token !== account || !v.rev || v.rev < m.rev) return
     syncStatus(false)
+    const previousPlace = p => last.places?.find(place => place.id === p.id)
     const expired = v.places?.some(p => {
-      const previous = find(p.id)?.times
+      const previous = previousPlace(p)?.times
       return previous && (!p.times || previous.some(time => !p.times.includes(time)))
-    })
-    if (v.rev === m.rev && !expired) return
+    }) || (last.recoverable?.length || 0) > (v.recoverable?.length || 0)
+    const changed = v.places?.filter(p => policyChanged(previousPlace(p), p)) || []
+    if (v.rev === m.rev && !expired && !changed.length) return
     if (expired && !v.booked) toast('Availability changed. Recheck before booking.')
     const sameReview = !expired && v.bookingRev != null && v.bookingRev === last.bookingRev
-    if (!sameReview) pages.clear()
+    const disputeChanged = changed.some(p => !!p.policyReview !== !!previousPlace(p)?.policyReview)
+    if (!sameReview || disputeChanged) pages.clear()
     m = v
     saveMeal()
-    if (sameReview && ['review','reserve','manageBooking'].includes(screen)) return
+    // The table behind restaurant details remains mounted for swipe-back.
+    for (const p of changed) updatePartyRule(p)
+    // Evidence alone should not close a menu or interrupt an active form.
+    if (sameReview && v.rev === last.rev && !disputeChanged && screen !== 'reserve') {
+      const panel = $('.reservation-terms')
+      for (const p of changed) {
+        if (panel?.dataset.pid === p.id) void fillTerms(p)
+        if (screen === 'table' && p.rule && !policyResult(p)) void loadPolicy(p.id)
+      }
+      return
+    }
+    if (sameReview && ['review','reserve','manageBooking'].includes(screen)) {
+      const place = changed.find(p => p.id === lastReview?.pid)
+      if (place) {
+        if (screen === 'review') preserveSource(app, review)
+        if (screen === 'reserve' && (policyDisputed(place) || policyResult(place)?.status !== 'verified')) return go('review')
+      }
+      return
+    }
     if (v.closed) return go('closed')
+    if (v.pending && !last.pending) return go('pending')
     if (v.dateVersion !== last.dateVersion && ['rsvp','receipt','checkout','edit'].includes(screen)) {
       toast('The date changed. Review the new date before continuing.')
       return go(v.invited ? 'invitation' : 'table')
@@ -421,6 +446,7 @@ async function refresh() {
     if (!v.host && !v.suggest && (screen === 'add' || (screen === 'cityMap' && cityBack === 'add') ||
       (screen === 'pick' && (previewBack === 'add' || (previewBack === 'cityMap' && cityBack === 'add'))))) return go('table')
     if (['review','reserve','manageBooking'].includes(screen)) {
+      if (screen === 'review' && resumeConfirmation(lastReview)) return
       toast('The meal changed. Review the table again.')
       return go('table')
     }
@@ -439,7 +465,7 @@ async function refresh() {
     }
     if (!modalPages.includes(screen) && !document.activeElement?.matches('input,textarea')) {
       let y = scrollY
-      render()
+      preserveSource(app, render)
       scrollTo(0, y)
     }
   } catch {
@@ -493,6 +519,14 @@ function home() {
   leaveMeal()
   go('home')
 }
+function saveMealRoute() {
+  // Whop returns to /#whop. Keep the validated invite reloadable until the reply is saved.
+  if (m.invited) history.replaceState(null, '', '#join/' + mid + '/' + code)
+  else if (m.me || m.pending) {
+    code = ''
+    history.replaceState(null, '', '#meal/' + mid)
+  }
+}
 async function openMeal(i, c = '', navigate = go) {
   disconnect()
   checks.clear()
@@ -507,8 +541,8 @@ async function openMeal(i, c = '', navigate = go) {
     throw err
   }
   saveMeal()
+  saveMealRoute()
   connect()
-  if (m.me) history.replaceState(null, '', '#meal/' + mid)
   navigate(
     m.closed
       ? 'closed'
@@ -523,34 +557,54 @@ async function openMeal(i, c = '', navigate = go) {
 }
 
 
-let dining, diningExpiry
+let dining, diningExpiry, diningSources
+function sourceSummary() {
+  if (!biltState.personalized) return 'Tables only. No dining history or offers requested.'
+  if (!diningSources) return 'Checking your private dining preferences…'
+  const labels = { history: 'Dining history', offers: 'Eligible offers' }
+  const reads = Object.entries(labels).filter(([key]) => diningSources[key])
+    .map(([key, label]) => label + (diningSources[key] === 'checked' ? ' checked' : ' unavailable'))
+  if (!reads.length) return 'Dining preferences unavailable. You can still check tables.'
+  return reads.join(' · ') + '. ' + (localDining() ? 'Matches personalize your suggestions.' :
+    'No matches to apply to your suggestions.')
+}
 function localDining() {
   return connected() && dining?.profile || null
 }
 function resetDining() {
   clearTimeout(diningExpiry)
   dining = null
+  diningSources = null
   app.querySelectorAll('[data-private-dining]').forEach(note => note.remove())
   explore.clearDining()
   pages.clear()
 }
 async function refreshDining() {
   const state = biltState
-  if (!connected() || !state.personalized) return
+  if (!connected()) return
+  clearTimeout(diningExpiry)
+  diningExpiry = setTimeout(() => {
+    resetDining()
+    if (['explore','home','allPicks','pick','connection','bilt'].includes(screen)) render()
+  }, Math.max(0, state.until - Date.now()))
+  if (!state.personalized) return
   try {
     const date = today()
     const cuisine = account.cuisine
     const result = await api('biltRecommendations', {date})
-    if (state !== biltState || !connected() || !result.profile) return
+    if (state !== biltState || !connected()) return
+    diningSources = result.sources || {}
+    if (!result.profile) return
     dining = {profile: validateProfile(result.profile), order: result.order, date, cuisine}
-    diningExpiry = setTimeout(() => {
-      resetDining()
-      if (['explore','home','allPicks','pick','connection'].includes(screen)) render()
-    }, Math.max(0, state.until - Date.now()))
     // Never replace a form or interrupt a diner already scrolling through results.
     if (['explore','home','allPicks'].includes(screen) && !scrollY && !$('.plate-button.opening')) render()
   } catch {
-    // Keep the regular cuisine and neighborhood recommendations available.
+    if (state === biltState && connected()) diningSources = {}
+  } finally {
+    // The member may have navigated to connection settings during the read.
+    if (state === biltState && connected()) {
+      document.querySelectorAll('[data-bilt-sources]').forEach(el => { el.textContent = sourceSummary() })
+    }
   }
 }
 let displayedPicks=[]
@@ -750,25 +804,65 @@ function recentPolicy(pid) {
   const entry = policies.get(pid)
   return entry?.until > Date.now() ? entry.result : undefined
 }
+function policyResult(p) {
+  if (p.policy?.status === 'unavailable') return p.policy
+  const cached = recentPolicy(p.id)
+  const current = p.policy && policyExpiry(p.policy) > Date.now() ? p.policy : undefined
+  return (current?.checkedAt || 0) >= (cached?.checkedAt || 0) ? current || cached : cached
+}
+function policyDisputed(p) {
+  const result = policyResult(p) || policies.get(p.id)?.result
+  return !!(p.policyReview || result?.policyReview || result?.status === 'changed')
+}
 const termsPanel = '<div class=reservation-terms></div>'
-function reservationTerms(p, additional = [], source = p.url) {
-  const terms = [...new Set([p.rule, ...additional].map(t => t?.trim()).filter(Boolean))]
+function policySource(p, disputed) {
+  const result = policyResult(p)
+  const provider = {browser:'String Browser', 'web-access':'String Web Access', restaurant:'Restaurant website (direct)'}[result?.mode]
+  const checked = provider && result.checkedAt && result.status === (disputed ? 'changed' : 'verified')
+  const time = checked && new Date(result.checkedAt).toLocaleString([], {
+    month:'short', day:'numeric', hour:'numeric', minute:'2-digit', timeZoneName:'short',
+  })
+  const quotes = checked ? (result.evidence || []).map(text => '<p>“' + e(text) + '”</p>').join('') : ''
+  const message = checked ? (disputed ? 'Change detected' : 'Verified') + ' by ' + provider + ' · ' + time :
+    result ? 'We couldn’t verify the current terms. Check with the restaurant before booking.' :
+    'Checking the restaurant’s terms…'
+  return `<details class=policy-source>
+    <summary class=link>Source ${ic('ChevronDown',16)}</summary>
+    ${quotes ? '<blockquote>' + quotes + '</blockquote>' : ''}
+    <p class=sm role=status>${e(message)}</p>
+    <a class=link target=_blank rel="noopener noreferrer" href="${e(p.url)}"${checked ? ' title="' + e(provider + ' · ' + time) + '"' : ''}>Restaurant website ${ic('ArrowUpRight',16)}</a>
+  </details>`
+}
+function reservationTerms(p, additional = []) {
+  const disputed = policyDisputed(p)
+  const rule = disputed ? 'The published terms changed. Check the current policy with the restaurant before booking.' : p.rule
+  const terms = [...new Set([rule, ...additional].map(t => t?.trim()).filter(Boolean))]
   if (!terms.length) return ''
   const count = m?.places?.some(place => place.id === p.id) && m.guests?.length
-  const cost = p.id === 'white' && count >= 6 ? 'At least $' + (Math.ceil(250000 / count) / 100).toFixed(2) + ' each if split evenly.' :
-    p.id === 'gran' && count ? (count >= 12 ? 'Required' : count >= 6 ? 'Recommended' : 'Optional') + ' for ' + count + ' · $' + (95 * count).toLocaleString('en-US') + ' before tax and tip.' : ''
+  const cost = !disputed && partyPricing(p, count).detail
+  const saved = p.rule && !disputed && policyResult(p)?.status !== 'verified'
   return `<h2>Reservation terms</h2>
+    ${saved ? '<p class="sm saved-terms">Saved terms · Unverified</p>' : ''}
     ${terms.map(t => '<p class=copy>' + e(t) + '</p>').join('')}
-    ${cost ? '<p class=sm>' + e(cost) + '</p>' : ''}
-    ${p.rule && source ? linkout(source, 'Source') : ''}`
+    ${cost ? '<p class=party-share>' + e(cost) + '</p>' : ''}
+    ${p.rule && p.url ? policySource(p, disputed) : ''}`
 }
 function loadPolicy(pid) {
   if (!policyReads.has(pid)) {
     policyReads.set(pid, api('checkPolicy', {pid})
       .catch(() => ({status:'unavailable'}))
       .then(result => {
-        const until = result.checkedAt ? result.checkedAt + (result.mode === 'restaurant' ? 30000 : 300000) : Date.now() + 15000
-        policies.set(pid,{result,until})
+        const previous = policies.get(pid)?.result
+        if (result.status === 'unavailable' && (previous?.policyReview || previous?.status === 'changed'))
+          result.policyReview = true
+        policies.set(pid,{result,until:policyExpiry(result)})
+        // Matching runs on the server. Reconcile after the public check,
+        // without keeping a diner waiting to reply or see the shortlist.
+        const place = m?.places?.find(p => p.id === pid)
+        if (place?.rule) {
+          updatePartyRule(place)
+          void refresh()
+        }
       })
       .finally(() => policyReads.delete(pid)))
   }
@@ -777,20 +871,22 @@ function loadPolicy(pid) {
 async function fillTerms(p) {
   if (!p?.rule) return
   const panel = $('.reservation-terms')
-  if (!recentPolicy(p.id)) await loadPolicy(p.id)
-  const result = recentPolicy(p.id)
-  if (!panel?.isConnected) return
-  if (result?.status === 'verified') {
-    panel.innerHTML = reservationTerms(p, [], result.url)
-    const provider = {browser:'String Browser','web-access':'String Web Access',restaurant:'Restaurant website'}[result.mode]
-    const source = panel.querySelector('a')
-    if (provider && source) {
-      source.title = provider + ' · ' + new Date(result.checkedAt).toLocaleTimeString()
-      source.setAttribute('aria-description', source.title)
-    }
-  } else {
-    panel.innerHTML = '<p class=soft>We couldn’t confirm the current group terms. Check the restaurant’s policy before booking.</p>' + linkout(p.url, 'Source')
-  }
+  if (!panel) return
+  panel.dataset.pid = p.id
+  const show = () => preserveSource(panel, () => { panel.innerHTML = reservationTerms(p) })
+  show()
+  if (policyResult(p)) return
+  await loadPolicy(p.id)
+  if (panel.isConnected) show()
+}
+function preserveSource(root, update) {
+  const source = root.querySelector('.policy-source')
+  const open = source?.open
+  const focus = source?.contains(document.activeElement) && document.activeElement.localName
+  update()
+  const next = root.querySelector('.policy-source')
+  if (open && next) next.open = true
+  if (focus) next?.querySelector(focus)?.focus({preventScroll:true})
 }
 function showPick(){
   const p=previewPlace
@@ -814,7 +910,7 @@ function memberControls() {
   if (!connected() && !isHostComputer()) return '<p class=copy>Connect Bilt on your laptop with the same account. You can keep planning on this phone.</p>' +
     (m?.host ? b('handoff','Share my laptop link','link') : '')
   if (!connected()) return `<h2>Connect Bilt</h2><p class=copy>Run the laptop companion before signing in. Bilt requests account management access. Checking seats uses no card history and never books a table.</p>
-    <details class=setup><summary>How to connect</summary><p class=copy>On this computer, run <code>npm run host</code> from Mealtime. Leave it running for the return from Bilt. Sign in here and approve Bilt access for up to 15 minutes.</p>
+    <details class=setup><summary>How to connect ${ic('ChevronDown',16)}</summary><p class=copy>On this computer, run <code>npm run host</code> from Mealtime. Leave it running for the return from Bilt. Sign in here and approve Bilt access for up to 15 minutes.</p>
     ${linkout('http://localhost:45454/', 'Check laptop companion')}</details>${sp}
     <label>Use Bilt for<select name=biltScope>
       <option value=tables>Tables only</option>
@@ -825,6 +921,7 @@ function memberControls() {
     ${sp}${b('connectBilt','Connect Bilt')}`
   return `<div class=dining-note><strong>${ic('CircleCheck',18)}Bilt connected</strong>
   <p>Until ${e(new Date(biltState.until).toLocaleTimeString())} · ${biltState.tables ? 'Live table checks enabled' : 'Table checks unavailable'}</p>
+  <p class=sm role=status data-bilt-sources>${e(sourceSummary())}</p>
   ${b('disconnectBilt','Disconnect Bilt','link')}</div>`
 }
 function routeLabel(route) {
@@ -1186,7 +1283,7 @@ function loginPage() {
     <button type=submit data-a=authenticate class="btn pill"><span class=btn-label>${signup ? 'Create account' : 'Sign in'}</span></button>
     ${signup ? b('login', 'Already have an account? Sign in', 'link') : ''}
     </form>
-    ${whopEnabled ? `<details class=pad><summary>Use my Whop account on this device</summary>
+    ${whopEnabled ? `<details class=pad><summary>Use my Whop account on this device ${ic('ChevronDown',16)}</summary>
       <p class=sm>On your signed-in browser, open My profile and choose Sign in on another device. Paste the one-time code here to open the same meals.</p>
       <form id=pair class=stack>${input('device','Device code','','password','autocomplete=off required maxlength=90')}
       <button class="btn pill" type=submit>Sign in with code</button></form></details>` : ''}`)
@@ -1214,8 +1311,11 @@ function profilePage() {
 }
 
 function rsvp() {
-  const u = m.me || account,
+  const u = m.me && !m.me.declined ? m.me : account,
     t = m.time
+  const submit = decline ? 'Send decline' : m.me?.needsReply ? 'Confirm new date'
+    : m.me && !m.me.declined ? 'Save changes'
+    : m.needsAdmission ? 'Request to join' : 'Join meal'
   draw(`${bar(m.me ? 'table' : 'invitation', '<strong>Your reply</strong>', null)}<div class=pad>
  <h1>${decline ? 'Can’t make it?' : 'What works for you?'}</h1><p class=copy>${when(m.date)} · ${fmt(t)} · ${e(areaLabel(m))}</p>${sp}
  ${m.me?.needsReply ? '<p class=soft>The date changed. Confirm your availability for ' + when(m.date) + '.</p>' : ''}
@@ -1224,21 +1324,26 @@ function rsvp() {
    !decline
      ? `
  <div class=duo>${input('start', 'Earliest start', hm(u.start ?? Math.max(0, t - 45)), 'time', 'required')}${input('end', 'Latest start', hm(u.end ?? Math.min(1439, t + 30)), 'time', 'required')}</div>
- <div class=soft>${ic('LockKeyhole', 17)}<span>Only you can see your time range.</span></div><details><summary>Dining preferences ${ic('ChevronDown', 18)}</summary><div class=stack>
+ <div class=soft>${ic('LockKeyhole', 17)}<span>Only you can see your range. We may privately ask about a time up to 30 minutes outside it. A yes lets the host review that time. It never books a table.</span></div><details><summary>Dining preferences ${ic('ChevronDown', 18)}</summary><div class=stack>
  ${diningFields(u)}
- ${m.me && account.diet && m.me.diet !== account.diet ? b('useProfileDiet','Use profile needs · ' + e(account.diet),'link') : ''}
+ ${account.diet && u.diet !== account.diet ? b('useProfileDiet','Use profile needs · ' + e(account.diet),'link') : ''}
  <p class=sm>Menus can change. Confirm any dietary needs directly with the restaurant.</p></div></details>${sharing(u)}`
      : `<p>Send your reply as ${e(account.name)}?</p>`
  }</form></div>
- ${foot(b('reply', decline ? 'Send decline' : m.me?.needsReply ? 'Confirm new date' : m.me ? 'Save changes' : m.invite ? 'Join meal' : 'Request to join') + (m.me && !m.host && !decline ? b('decline', 'Decline instead', 'link') : ''))}`)
+ ${foot(b('reply', submit) + (m.me && !m.me.declined && !m.host && !decline ? b('decline', 'Decline instead', 'link') : ''))}`)
 }
 
 const find = (pid) => m.places.find((v) => v.id === pid)
 const fit = (p) => m.open.find((v) => v.pid === p.id)
 const status = (p) => {
   if (m.awaiting) return 'Waiting for new replies'
+  if (policyDisputed(p)) {
+    const time = fit(p) ? fmt(fit(p).time) + ' fits' :
+      m.statuses[p.id] === 'sold' ? 'No table' : m.statuses[p.id] === 'conflict' ? 'No shared time' : 'Check availability'
+    return time + ' · Price check paused'
+  }
   if (p.checked && !p.times && m.statuses[p.id] === 'unknown') return 'Availability expired or party changed · Recheck'
-  if (m.statuses[p.id] === 'review') return 'Check required group pricing'
+  if (m.statuses[p.id] === 'review') return 'Over the group budget'
   if (fit(p)) return (p.source === 'Bilt' ? 'Bilt · ' : '') + fmt(fit(p).time) + ' works for all ' + m.guests.length
   return (
     {
@@ -1280,28 +1385,27 @@ function currentTime() {
   return m.booked?.time ?? m.open.find((x) => x.pid === selected)?.time ?? m.open[0]?.time ?? m.time
 }
 function partyTerms(p) {
-  const n = m.guests.length
-  if (recentPolicy(p.id)?.status === 'changed') return 'Group terms changed · Review the source'
-  if (p.minimum && n >= p.threshold)
-    return '$' + p.minimum.toLocaleString('en-US') + ' minimum for ' + p.threshold +
-      '+ · $' + (Math.ceil(100*p.minimum/n)/100).toFixed(2) + ' each if split evenly'
-  if (p.id === 'gran')
-    return '$95 each · ' + (n >= p.threshold ? 'Required' : 'Optional') + ' family style'
-  return ''
+  if (policyDisputed(p)) return 'Group terms changed · Review the source'
+  const { summary } = partyPricing(p, m.guests.length)
+  if (!summary) return ''
+  return (policyResult(p)?.status === 'verified' ? '' : 'Saved terms · ') + summary
+}
+function updatePartyRule(p) {
+  for (const rule of document.querySelectorAll('.party-rule[data-a="detail:' + CSS.escape(p.id) + '"] span'))
+    rule.textContent = partyTerms(p)
 }
 function mealChecks(p) {
-  const terms = partyTerms(p)
-  const note = m.me.budget && p.id === 'gran' && m.me.budget < p.price
-    ? 'The $95 menu is above your limit. ' : ''
-  const price = m.statuses[p.id] === 'review' ? 'The required price doesn’t fit this group. ' : ''
-  return '<p class=sm>' + price + e(terms || 'Check menu prices with the restaurant.') +
-    '</p><p class=sm>' + note + 'Confirm dietary needs directly with the restaurant.</p>'
+  const note = policyDisputed(p) ? 'We can’t compare this restaurant with the group’s budget yet. ' :
+    m.me.budget && p.id === 'gran' && m.me.budget < p.price ? 'Family style is above your limit. ' :
+    !p.rule ? 'Check menu prices with the restaurant. ' : ''
+  return '<p class=sm>' + note + 'Confirm dietary needs directly with the restaurant.</p>'
 }
 function recovery() {
   if (!m.host || m.awaiting || m.waiting || !m.places.length || m.open.length) return ''
   const values = Object.values(m.statuses)
   if (values.every(x => x === 'unknown')) return '<p class=sm>Check current times for this guest count. No seats are held.</p>'
-  const reason = values.includes('review') ? 'A required menu is over budget. Try a place without a group minimum.' :
+  const reason = m.places.some(p => !policyDisputed(p) && m.statuses[p.id] === 'review') ?
+    'Group pricing is over budget. Check another restaurant for this party size.' :
     values.includes('conflict') ? 'No shared time yet. Try a different date or check another restaurant.' :
     'No seats found. Check a different time or area.'
   return '<p class=sm>' + reason + '</p>' + b('editplan','Change the plan','link')
@@ -1313,6 +1417,7 @@ function table() {
     )
   if (m.booked) return done()
   if (m.reserving) return pendingReservation()
+  for (const p of m.places) if (p.rule && !policyResult(p)) void loadPolicy(p.id)
   const count = m.guests.length
   const sorted = [...m.places].sort(
     (a, b) => (fit(a) ? m.open.indexOf(fit(a)) : 50) - (fit(b) ? m.open.indexOf(fit(b)) : 50),
@@ -1324,7 +1429,7 @@ function table() {
   const t = currentTime()
   const canShare = m.host || m.invite
   draw(`${bar('home', '', canShare ? 'share' : 'options', canShare ? 'Share' : 'Ellipsis')}<div class="pad">
- <div class=mid><h1>${e(m.title)}</h1><div class=sm style="font-size:15px">${when(m.date)} &nbsp;·&nbsp; ${fmt(t)}</div></div>
+ <div class=mid><h1>${e(m.title)}</h1><div class="sm table-when">${when(m.date)} · ${fmt(t)} · <strong>${count} ${count === 1 ? 'diner' : 'diners'}</strong></div></div>
  ${m.zone || !sorted.length ? b('map', ic('MapPin', 16) + e(areaLabel(m)), 'link mid-link') : ''}
  ${tableArt()}
  <div class=tools>${tool('in', 'PencilLine', 'My reply')}${tool('chat', 'MessageCircle', 'Chat')}${tool('map', 'Map', 'Map')}${sorted.length ? tool('vote', 'Heart', 'Vote') : ''}${tool('options', 'Ellipsis', 'More')}</div>
@@ -1335,6 +1440,9 @@ function table() {
  ${m.reopened ? '<p class="soft mid">The host reported a cancellation at ' + e(m.reopened.name) + '. Review your availability for the new plan.</p>' : ''}
  ${m.ask ? b('ask', ic('LockKeyhole', 16) + 'A private time request', 'btn pill') : m.waiting ? '<div class="soft mid">No table fits yet. Checking a small change.</div>' : ''}
  ${m.requests.length ? b('settings', m.requests.length + ' waiting for approval', 'link') : ''}
+ ${m.host && m.recoverable?.length ? `<details><summary class=link>Already booked? Record it here ${ic('ChevronDown', 16)}</summary>
+ <p class=sm>These checks expired. Choose only a time the restaurant already confirmed for your group.</p>
+ <div class=stack>${m.recoverable.map(({pid, time}) => b('matchSeat:' + pid + ':' + time, e(find(pid).name) + ' · ' + fmt(time), 'link')).join('')}</div></details>` : ''}
  ${sorted.length ? `<div class=between><span class=sec>${m.open.length ? 'Times that work' : 'Our shortlist'}</span>${m.host || m.suggest ? b('add', ic('Plus', 17) + 'Add place', 'link') : ''}</div>` : emptyPlaces()}
  ${m.open.length ? '<p class=sm>Times fit everyone who replied. Closest times come first, then votes and cuisine preferences. Verify menu prices and dietary needs separately.</p>' : recovery()}
  ${sorted
@@ -1343,7 +1451,7 @@ function table() {
        p,
        i,
      ) => `${i === 0 && m.open.length ? '' : i > 0 && fit(sorted[i - 1]) && !fit(p) ? '<h2>Other options</h2>' : ''}
- <div class="between choice">${place(p, 'detail:' + p.id, status(p))}${fit(p) ? b('select:' + p.id, ic(selected === p.id ? 'CircleCheck' : 'Circle', 24, selected === p.id ? red : '#948d8e'), 'ball', `aria-pressed="${selected === p.id}" aria-label="Choose ${e(p.name)}"`) : ''}</div>${partyTerms(p) ? b('detail:' + p.id, e(partyTerms(p)) + ic('ChevronRight',15), 'party-rule') : ''}`,
+ <div class="between choice">${place(p, 'detail:' + p.id, status(p))}${fit(p) ? b('select:' + p.id, ic(selected === p.id ? 'CircleCheck' : 'Circle', 24, selected === p.id ? red : '#948d8e'), 'ball', `aria-pressed="${selected === p.id}" aria-label="Choose ${e(p.name)}"`) : ''}</div>${partyTerms(p) ? b('detail:' + p.id, '<span>' + e(partyTerms(p)) + '</span>' + ic('ChevronRight',15), 'party-rule') : ''}`,
    )
    .join('')}
  ${m.host && m.open.length ? privateTie() + '<div class="sm mid">Tap a restaurant for times and menus.</div>' : ''}</div>
@@ -1414,9 +1522,9 @@ function detail() {
   const p = find(focused),
     v = fit(p)
   draw(`${bar('table', '<b>Restaurant</b>', null)}<div class=pad>${p.id.startsWith('nyc-') && !hasPhoto(p) ? '' : `<img src=${photo(p)} alt="" class=hero-photo>`}<h1>${e(p.name)}</h1><p class=copy>${e(p.kind)} · ${e(p.address || m.area)}</p>
- ${benefit(p,m.date)}<h2>For ${m.guests.length} diners</h2><div class=soft>${e(status(p))}</div>${mealChecks(p)}${notePanel('copy')}
+ ${benefit(p,m.date)}<h2>For ${m.guests.length} ${m.guests.length === 1 ? 'diner' : 'diners'}</h2><div class=soft>${e(status(p))}</div>${mealChecks(p)}${notePanel('copy')}
  ${termsPanel}
- ${p.id === 'gran' ? b('menu', 'Family-style estimate · $95 each', 'link') : ''}
+ ${p.id === 'gran' && !policyDisputed(p) ? b('menu', 'Family-style estimate · $95 each', 'link') : ''}
  ${p.checked ? `<p class=sm>${e(p.source)} checked for ${p.count} at ${new Date(p.checked).toLocaleTimeString()}.</p>` : ''}
  ${p.times?.length ? `<h2>Table times</h2><div class=row style="flex-wrap:wrap">${p.times.map((t) => (m.open.some((s) => s.time === t && s.pid === p.id) ? b('time:' + t, fmt(t), 'tag') : `<span class=sm>${fmt(t)} · Conflict</span>`)).join('')}</div>` : ''}
  ${m.host && !m.awaiting && connected() && biltState.tables ? b('liveTable:' + p.id, 'Check with Bilt', 'btn pill') : ''}
@@ -1440,48 +1548,83 @@ function slots() {
  <form id=slots class=stack>${[0, 1, 2, 3].map((i) => input('time', 'Time ' + (i + 1), p.source === 'Host' && p.times?.[i] != null ? hm(p.times[i]) : '', 'time')).join('')}</form></div>
  ${foot(b('times', 'Save available times') + b('none', 'No tables available', 'link'))}`)
 }
+function resumeConfirmation(previous) {
+  if (!m.host || !previous || m.bookingRev !== previous.rev ||
+      !m.recoverable?.some(s => s.pid === previous.pid && s.time === previous.time)) return false
+  selected = previous.pid
+  pickedTime = previous.time
+  go('review')
+  return true
+}
 function review() {
+  if (!m.host || m.booked || m.reserving) return go('table')
   const p = find(selected),
     t = pickedTime ?? (p && fit(p)?.time)
-  if (!p || !m.open.some((a) => a.pid === p.id && a.time === t)) return go('table')
+  const matches = s => s.pid === selected && s.time === t
+  const existing = m.recoverable?.some(matches)
+  if (!p || (!existing && !m.open.some(matches))) return go('table')
+  lastReview = { pid: p.id, count: m.guests.length, time: t, rev: m.bookingRev ?? m.rev }
+  const details = `<h1>${e(p.name)}</h1><p class=copy>${e(p.address || m.area)}</p>${sp}
+ ${field('CalendarDays', 'Date', when(m.date))}${field('Clock', 'Local time', fmt(t))}${field('UsersRound', 'Party size', m.guests.length)}`
+  if (existing) {
+    Object.assign(lastReview, { recordExisting: true, date: m.date, checked: p.checked })
+    draw(`${bar('table', '<b>Existing booking</b>', null)}<div class=pad>${details}${sp}
+    <p class=soft>The availability check expired. Check these details against your confirmation. Saving updates the group only. It won’t send a reservation.</p>
+    ${notePanel('manual')}${mealChecks(p)}${termsPanel}</div>
+    ${foot(b('confirm', 'Record existing booking') + backButton('table', 'Back to table', 'link'))}`)
+    return fillTerms(p)
+  }
   const route = p.routes?.[t]
-  const live = p.source === 'Bilt' && connected() && route?.method==='api' && biltState.booking
+  const live = p.source === 'Bilt' && connected() && route?.method==='api' && biltState.booking && !policyDisputed(p)
   const redirect = p.source === 'Bilt' && connected() && route?.method==='redirect'
   const handoff = redirect && bookingPreview?.mid === mid && bookingPreview.pid === p.id &&
     bookingPreview.time === t && bookingPreview.rev === m.bookingRev && bookingPreview.url
-  lastReview = { pid: p.id, count: m.guests.length, time: t, rev: m.bookingRev ?? m.rev }
+  const direct = linkout(dest(p), reservation(p) || p.book ? 'Restaurant reservations' : 'Find reservations')
+  const action = live ? b('previewBooking', 'Review reservation with Bilt') :
+    handoff ? linkout(handoff, 'Open ' + e(route.platform)) :
+    redirect ? b('previewBooking', 'Review ' + e(route.platform) + ' link') : direct
   draw(`${bar('table', '<b>Review table</b>', null)}
- <div class=pad><img class=hero-photo src=${photo(p)} alt=""><h1>${e(p.name)}</h1><p class=copy>${e(p.address || m.area)}</p>${sp}
- ${benefit(p,m.date)}${field('CalendarDays', 'Date', when(m.date))}${field('Clock', 'Local time', fmt(t))}${field('UsersRound', 'Party size', m.guests.length)}
+ <div class=pad><img class=hero-photo src=${photo(p)} alt="">${details}${benefit(p,m.date)}
  ${sp}<div class=soft>${route?.payment ? 'This seating may require a card or deposit. Review the cancellation terms and complete payment only with ' + e(route.platform || 'the restaurant') + '. Return after the booking is confirmed.' : redirect ? 'Bilt found this seating. Finish on ' + e(route.platform) + ' and return after confirmation.' : live ? 'Bilt found this table. Check the latest terms before confirming a real reservation.' : 'Recheck the table and terms, then reserve directly. Mark it booked only after receiving confirmation.'}</div>${sp}
  <p class=sm>Recheck by ${new Date(p.checked + (p.source === 'Bilt' ? 5 : 15) * 60000).toLocaleTimeString()}. No seat is held.</p>
  ${notePanel('manual')}${mealChecks(p)}${termsPanel}${menuPanel}
- ${handoff ? linkout(handoff, 'Open ' + e(route.platform)) : ''}
- ${p.id === 'gran' ? b('receipt', ic('ReceiptText', 17) + 'Review group menu', 'link') : ''}
+ ${live ? direct : ''}
+ ${p.id === 'gran' && !policyDisputed(p) ? b('receipt', ic('ReceiptText', 17) + 'Review group menu', 'link') : ''}
  ${b('bilt', 'Bilt dining options', 'link')}</div>
- ${foot((live ? b('previewBooking', 'Review reservation with Bilt') : handoff ? linkout(handoff, 'Open ' + e(route.platform)) : redirect ? b('previewBooking','Review ' + e(route.platform) + ' link') : '') + b('confirm', 'I have a confirmed booking', live || redirect ? 'link' : 'btn'))}`)
+ ${foot(action + b('confirm', 'I have a confirmed booking', live || redirect ? 'link' : 'btn'))}`)
   fillMenu(p)
   fillTerms(p)
 }
+function familyMenu() {
+  const gran = find('gran')
+  if (!gran || policyDisputed(gran) || !m.me || m.me.declined || m.me.needsReply) return
+  if (!m.booked || m.booked.pid === 'gran') return gran
+}
 function receipt() {
+  const gran = familyMenu()
+  if (!gran) return go('table')
   const count = m.guests.length
+  const back = pages.previous() === 'detail' ? 'detail:gran' :
+    m.host && !m.booked && selected === 'gran' && fit(gran) ? 'review' : 'table'
+  const chosen = m.open.find(slot => slot.pid === 'gran' && selected === 'gran' && slot.time === pickedTime)
+  const seating = m.booked?.time ?? chosen?.time ?? fit(gran)?.time
   draw(
-    `${bar(m.booked ? 'table' : 'review', '<strong>Meal details</strong>', null)}
+    `${bar(back, '<strong>Meal details</strong>', null)}
  <div style="filter:drop-shadow(0 4px 10px #321b0d12)"><div class=ticket>
  <div class=mid style="font:900 40px var(--t);letter-spacing:-1px">GRAN MORSI</div><div class=mid>22 Warren St, Tribeca</div>${sp}
  ${[
    ['Date', when(m.date)],
-   ['Seating', fmt(m.booked?.time ?? pickedTime ?? fit(find('gran'))?.time ?? m.time)],
-   ['Guests', count + ' people'],
-   ['Full table estimate', '$' + 95 * count + '.00'],
-   ['Test subtotal · ' + m.menuAgree + ' of ' + count, '$' + 95 * m.menuAgree + '.00'],
+   [seating == null ? 'Preferred time' : 'Seating', fmt(seating ?? m.time)],
+   ['Guests', count === 1 ? '1 person' : count + ' people'],
+   ['Full table estimate', '$' + gran.price * count + '.00'],
+   ['Opted-in subtotal · ' + m.menuAgree + ' of ' + count, '$' + gran.price * m.menuAgree + '.00'],
  ]
    .map(
      ([t, v]) =>
        `<div class=between style="border-top:1px dashed #bbb;padding:14px 0">${t}<b>${v}</b></div>`,
    )
    .join('')}
- <div class=sm>Before tax and tip · $95 per guest</div>${sp}
+ <div class=sm>${e(partyPricing(gran, count).summary)}. Before tax and tip.</div>${sp}
  <div class=between>${faces()}<b class=red style="transform:rotate(-8deg);border:4px double;padding:5px;font:800 17px var(--t)">${count} GOING</b></div>
  <div style="width:200px;margin:24px auto 6px;height:35px;background:repeating-linear-gradient(90deg,#222 0 2px,white 2px 4px,black 4px 5px,white 5px 7px,black 7px 11px,white 11px 14px,black 14px 15px,white 15px 17px)"></div></div></div>
  <div class="pad mid"><p class=sm>${m.menuAgree} of ${count} opted in. Only opted-in diners count toward checkout. Parties of 12 or more need everyone. No order or payment.</p>${b('agree', m.me.menu ? 'Withdraw menu choice' : 'I’m in for family style', 'link')}</div>
@@ -1509,7 +1652,7 @@ function done() {
  <div style="font-size:17px;line-height:1.7">${when(m.date)} · ${fmt(m.booked.time)}<br>${e(p.address || m.area)}</div>
  ${benefit(p,m.date)}${menuPanel}
  ${linkout('https://maps.apple.com/?q=' + encodeURIComponent(p.name + ' ' + (p.address || m.area)), 'Directions')}
- ${p.id === 'gran' ? b('receipt', 'Group menu estimate', 'link') : ''}
+ ${p.id === 'gran' && !policyDisputed(p) ? b('receipt', 'Group menu estimate', 'link') : ''}
  </div>${foot(b('shareDone', ic('Share', 19) + 'Share meal plans', 'btn pill') + b('calendar', ic('CalendarPlus', 17) + 'Add to calendar', 'link').replace('class="link"', 'class="link" style="margin:auto"'))}`)
   fillMenu(p)
 }
@@ -2127,7 +2270,7 @@ async function action(cmd, source) {
         shareAllergies: o.sharing === 'share',
         declined: decline,
       })
-      if (m.me) history.replaceState(null, '', '#meal/' + mid)
+      saveMealRoute()
       return go(m.pending ? 'pending' : m.ask ? 'ask' : 'table')
     }
     case 'yes':
@@ -2185,12 +2328,18 @@ async function action(cmd, source) {
       return go('table')
     }
     case 'confirm': {
+      const reviewed = lastReview
+      if (!m.host || screen !== 'review' || !reviewed || reviewed.rev !== (m.bookingRev ?? m.rev)) return go('table')
       const relayed = !!$('[name=relayed]')?.checked
       if (m.reservationNote && !relayed) return toast('Add the note or tell the restaurant, then check the box.')
+      if (reviewed.recordExisting && !await decision(
+        'Does your confirmation match ' + find(reviewed.pid).name + ' on ' + when(reviewed.date) +
+        ' at ' + fmt(reviewed.time) + ' for ' + reviewed.count + '?', 'Yes, save booking')) return
       try {
-        await change('confirm', { ...lastReview, confirmed: true, relayed })
+        await change('confirm', { ...reviewed, confirmed: true, relayed })
       } catch (err) {
         await openMeal(mid, code)
+        if (!reviewed.recordExisting && resumeConfirmation(reviewed)) return
         throw err
       }
       return go('table')
@@ -2215,9 +2364,11 @@ async function action(cmd, source) {
       }
       return go('table')
     case 'menu':
-      selected = 'gran'
+    case 'receipt':
+      if (screen === 'checkout') return go('receipt')
       return push('receipt')
     case 'agree':
+      if (!familyMenu()) return go('table')
       await change('menu', { ok: !m.me.menu })
       return render()
     case 'message': {
@@ -2293,6 +2444,8 @@ async function action(cmd, source) {
       return checkCart('prepare')
     case 'launchCart':
       return checkCart(true)
+    case 'browserCart':
+      return checkCart('browser')
     case 'refreshCart':
       return checkCart(false)
     case 'handoff':
@@ -2421,7 +2574,7 @@ async function boot() {
   if (!catalog.length) {
     const [opening, data] = await Promise.all([
       Promise.resolve(window.openingPlaces).catch(() => null).then(value =>
-        value || fetch('/places?menus=1&v=3', {signal:AbortSignal.timeout(15000)}).then(r => r.json())),
+        value || fetch('/places?menus=1&v=4', {signal:AbortSignal.timeout(15000)}).then(r => r.json())),
       api('session'),
     ])
     // Older servers can still return the inline menu array during a rolling update.
@@ -2596,6 +2749,7 @@ function pendingReservation() {
 }
 
 function checkoutPage() {
+  if (!m.host || m.awaiting || !familyMenu()) return go('table')
   const cart = m.checkout
   const count = m.menuAgree
   const eligible = count > 0 && (m.guests.length < 12 || count === m.guests.length)
@@ -2607,24 +2761,27 @@ function checkoutPage() {
   const open = cart?.status === 'OPEN' && !expired
   const locked = ['COMPLETED','PROCESSING'].includes(cart?.status) || (changed && open)
   const accessible = cart?.access === 'available'
+  const protectedCart = open && cart.access === 'protected'
   const action = open ? (accessible ? b('launchCart','Open Bilt test page','link') :
+    protectedCart ? b('browserCart','Open with Bilt staging access','link') :
     b('prepareCart','Check access again','link')) :
     b('prepareCart',cart?.status === 'STARTING' ? 'Recover test cart' : 'Verify cart with Bilt')
   const asTime = t => e(new Date(t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}))
   draw(`${bar('receipt','<b>Bilt Checkout</b>',null)}<div class=pad><h1>Test checkout</h1>
     <p class=copy>Gran Morsi · Family style · ${when(m.date)}</p>${sp}
-    ${field('UsersRound','Guests',count + ' × $95')}${field('ReceiptText','Subtotal','$' + 95 * count + '.00')}
-    <p class=sm>${count} of ${m.guests.length} opted in. ${eligible ? '' : 'Return to the menu to opt in. Parties of 12 or more need everyone.'} Before tax and tip. Staging only. No real charge, restaurant order or reservation.</p>
+    ${open && !changed ? '' : field('UsersRound','Guests',count + ' × $95') + field('ReceiptText','Subtotal','$' + 95 * count + '.00')}
+    <p class=sm>${count} of ${m.guests.length} opted in. $95 each before tax and tip. ${eligible ? '' : 'Return to the menu to opt in. Parties of 12 or more need everyone. '}Test data only. No charge, order or reservation.</p>
     ${cart ? `<div class=dining-note role=status><strong>${e(expired ? 'Cart needs a refresh' : labels[cart.status] || 'Status unavailable')}</strong>
       <p>${when(cart.date)} · ${cart.count} ${cart.count===1?'guest':'guests'} · $${95 * cart.count} subtotal</p>
       ${cart.verifiedAt ? '<p>Verified at ' + asTime(cart.verifiedAt) + (open && cart.expiresAt ? ' · Expires ' + asTime(cart.expiresAt) : '') + '</p>' : ''}
       ${changed ? '<p>This cart belongs to an earlier group or date. It does not cover the new plan.</p>' : ''}</div>` : ''}
     ${!biltState.staging ? '<p class=copy>Staging checkout is unavailable on this server.</p>' :
-      open && !changed ? '<p class=copy>Your cart is verified and unpaid. ' +
-        (accessible ? 'The Bilt test page is available.' : cart.access === 'protected' ?
-          'Bilt requires staging access to open the test form. You can return to the meal.' :
+      open && !changed ? '<p class=sm>Your cart is verified and unpaid. ' +
+        (accessible ? 'The Bilt staging page is available.' : protectedCart ?
+          'Bilt requires staging access in this browser.' :
           'Couldn’t verify access to the Bilt test page. Try again or return to the meal.') + '</p>' :
       !locked ? '<p class=copy>Check the guest count and subtotal with Bilt before opening the test payment form.</p>' : ''}
+    ${biltState.staging && eligible && protectedCart && !changed ? b('prepareCart','Check access again','link') : ''}
     ${termsPanel}
     </div>${foot((biltState.staging && eligible && !locked ? action : '') +
       (cart && biltState.staging ? b('refreshCart','Refresh payment status','link') : '') + backButton('receipt','Back to menu',open || locked ? 'btn pill' : 'link'))}`)
@@ -2635,7 +2792,8 @@ async function checkCart(create, retries = 5) {
   const action = create === 'prepare' ? 'biltPrepare' : create ? 'biltCheckout' : 'biltStatus'
   let result
   try {
-    result = await api(action, {rev:m.bookingRev ?? m.rev,count:m.menuAgree})
+    result = await api(action, {rev:m.bookingRev ?? m.rev,count:m.menuAgree,
+      ...(create === 'browser' && {stagingAccess:true})})
   } catch (err) {
     const meal = await api('read').catch(() => null)
     if (meal && mid === meal.id && screen === 'checkout') {
@@ -2647,11 +2805,14 @@ async function checkCart(create, retries = 5) {
   }
   const {meal,cart} = result
   if (mid !== meal.id || screen !== 'checkout') return
+  const firstCheck = create === 'prepare' && !m.checkout?.verifiedAt
   if (m.rev !== meal.rev) pages.clear()
   m = meal
   saveMeal()
   render()
-  if (create && cart.url) {
+  if (screen !== 'checkout') return
+  if (firstCheck) $('.dining-note')?.scrollIntoView({block:'center'})
+  if (action === 'biltCheckout' && cart.status === 'OPEN' && cart.url) {
     sessionStorage.biltMid = mid
     location.assign(cart.url)
   } else if (cart.status === 'COMPLETED') {

@@ -15,7 +15,7 @@ import {
   session, accountStore, authenticated, signIn, setSession, updateProfile,
   publicProfile, dinerKey, dashboard,
 } from './accounts.mjs'
-import { checkPolicy, menuService, seedRefresh } from './string.mjs'
+import { cachedPolicy, checkPolicy, menuService, seedRefresh, syncPolicies } from './string.mjs'
 import { savedMenu, sources } from './menus.mjs'
 import { menuStore } from './menu-cache.mjs'
 const cloud = !!process.env.PORT && !process.env.MEAL_LOCAL
@@ -264,7 +264,10 @@ async function api(x, req, res, ip) {
       const extra = mutate(m, key, { ...x, name: account.profile.name })
       const view = getView(m, key, x.code)
       if (x.action === 'join') await remember(m.id)
-      await save(m.id, m, mealSnap.etag, x.action)
+      // Declining an invitation leaves the party unchanged. A member withdrawing
+      // via "reply" still invalidates the host's review.
+      const action = x.action === 'join' && view.me?.declined ? 'decline' : x.action
+      await save(m.id, m, mealSnap.etag, action)
       if (x.action === 'add') void menuFor(m.places.at(-1))
       notify(m)
       return { ...view, rev: m.rev, bookingRev: bookingRevision(m), ...extra }
@@ -403,6 +406,13 @@ const server = createServer(async (req, res) => {
         check(false, 'Invalid request.')
       }
       check(typeof x?.action === 'string')
+      // Read shared policy evidence separately from the meal and account
+      // queues. Only a policy or booking check ever waits on a live page.
+      if (cloud && !['locations','venueMenu'].includes(x.action)) {
+        const booking = ['confirm','biltPreview','biltReserve','biltPrepare','biltCheckout'].includes(x.action)
+        const shared = syncPolicies(getStore({name:'venue-policies-v1', consistency:'strong'}), booking)
+        if (booking || ['checkPolicy','read','session','respond'].includes(x.action)) await shared
+      }
       if (x.action === 'checkPolicy') {
         const p = venues.find(v => v.id === x.pid)
         check(p && sources.get(p.id)?.policy, 'No published group terms for this restaurant.')
@@ -410,7 +420,8 @@ const server = createServer(async (req, res) => {
         const n = rate.get(bucket) || 0
         check(n < 30, 'Try checking the policy again in a minute.')
         rate.set(bucket,n + 1)
-        return res.end(JSON.stringify(await checkPolicy(p)))
+        const policy = await checkPolicy(p)
+        return res.end(JSON.stringify({ ...policy, policyReview:cachedPolicy(p.id).policyReview }))
       }
       if (x.action === 'venueMenu') {
         res.end(JSON.stringify(await venueMenu(x, req)))

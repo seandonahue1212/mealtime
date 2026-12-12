@@ -1,7 +1,7 @@
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
-import { checkout, sessionInfo, verifySession, hostedAccess } from './checkout.mjs'
+import { checkout, sessionInfo, sessionForOrder, verifySession, hostedAccess } from './checkout.mjs'
 import { connect, start } from './member.mjs'
 const base = 'http://localhost:45454'
 let login,
@@ -121,11 +121,16 @@ createServer(async (req, res) => {
     if (path === '/checkout' && !active) {
       active = true
       try {
+        if (!Number.isInteger(x.count) || x.count < 1 || x.count > 32)
+          return send({error:'Choose a party of 1 to 32.'},400)
+        if (cart && !cart.sessionId) cart.sessionId = await sessionForOrder(cart)
         const previous = cart?.sessionId && await cartStatus()
-        if (!cart || cart.count !== x.count || ['EXPIRED','CANCELLED','FAILED','REVERSED'].includes(previous))
+        if (!cart || ['EXPIRED','CANCELLED','FAILED','REVERSED'].includes(previous))
           cart = {count:x.count, order:'meal-' + randomUUID()}
         else if (previous && previous!=='OPEN')
           return send({error:'Check the existing payment status.'},400)
+        else if (cart.count !== x.count)
+          return send({error:'Check the existing test cart before changing the guest count.'},400)
         const v = await checkout(cart.count, cart.order)
         if (cart.sessionId && cart.sessionId!==v.sessionId) throw Error()
         cart.sessionId = v.sessionId

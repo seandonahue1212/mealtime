@@ -518,6 +518,13 @@
   display: flex;
   gap: 10px;
 }
+#credentials + details > summary,
+.setup > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 8px;
+}
 #reply summary {
   display: flex;
   justify-content: space-between;
@@ -784,6 +791,17 @@ details[open] > summary svg:last-child {
 .venue-menu {
   text-align: left;
   overflow-wrap: anywhere;
+}
+/* Keep the actions visible without covering dishes or focused headings. */
+@media (min-height: 480px) and (max-height: 640px) {
+  section:not([data-screen='pick']):has(.venue-menu) {
+    height: calc(100dvh - env(safe-area-inset-top));
+  }
+  section:not([data-screen='pick']) > .pad:has(.venue-menu) {
+    flex: 1;
+    overflow-y: auto;
+    scroll-padding-block: 10px;
+  }
 }
 .menu-access [role=status]:not(:empty) {
   display: block;
@@ -1317,3 +1335,28 @@ body:has(.pref-menu[open]) { overflow: hidden; }
 .pref-menu.compact .other-pref:not([hidden]) { min-height: 38px; }
 .pref-menu.compact .close-pref { height: 32px; }
 .pref-menu.compact .done-pref { padding-block: 8px; }
+
+.table-when { font-size: 15px; text-wrap: balance; }
+.table-when strong { color: var(--b); white-space: nowrap; }
+.party-share {
+  font-size: 15px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.saved-terms { margin-bottom: 4px; }
+.policy-source .link {
+  min-height: 48px;
+  justify-content: flex-start;
+  margin-block: 4px;
+}
+.policy-source .link:focus-visible {
+  outline-offset: 0;
+}
+.policy-source blockquote {
+  margin: 0 0 10px;
+  padding-left: 12px;
+  border-left: 2px solid var(--l);
+  font-size: 15px;
+  line-height: 1.45;
+}
+.policy-source blockquote p + p { margin-top: 4px; }

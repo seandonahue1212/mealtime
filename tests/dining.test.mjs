@@ -135,6 +135,61 @@ test('Discover read schemas, resolve an unfamiliar restaurant, and combine avail
   assert.ok(!JSON.stringify(venue(p.extra[0])).includes('visited'))
 })
 
+test('Bilt uses the consent window and only looks up recent dining merchants by name', async () => {
+  const calls = []
+  const charge = { transaction_amount: 456789, transaction_category: 'Dining' }
+  const { profile } = await collect({
+    tools: [
+      { name: 'get_bilt_card_transactions', purpose: 'history', inputSchema: {
+        properties: { start_date: { default: '2000-01-01' }, end_date: {}, limit: { default: 1000 } },
+      } },
+      { name: 'get_restaurant_by_name', purpose: 'search', inputSchema: {
+        properties: { name: {}, location_name: {}, result_limit: {} },
+        required: ['name', 'location_name', 'result_limit'],
+      } },
+    ],
+    async read(name, args) {
+      calls.push({ name, args })
+      if (name === 'get_bilt_card_transactions') return { transactions: [
+        { ...charge, merchant_name: 'Past Diner', transaction_date: '2026-09-12' },
+        { ...charge, merchant_name: 'Upcoming Diner', posted_date: '2026-12-13' },
+        { ...charge, merchant_name: 'Pending Diner', is_pending: true },
+        { ...charge, merchant_name: 'Local Diner', transaction_date: '2026-12-11' },
+      ] }
+      return { data: { merchants: [{
+        markdown_link: '[Local Diner](https://example.org)', cuisine_type: 'Italian',
+        address: { street: '10 West Street', city: 'New York' },
+      }] } }
+    },
+  }, now)
+  assert.deepEqual(calls, [
+    { name: 'get_bilt_card_transactions', args: {
+      start_date: '2026-09-13T19:00:00.000Z', end_date: '2026-12-12T19:00:00.000Z', limit: 50,
+    } },
+    { name: 'get_restaurant_by_name', args: {
+      name: 'Local Diner', location_name: 'New York', result_limit: 5,
+    } },
+  ])
+  assert.deepEqual(profile.visited, ['localdiner'])
+  assert.deepEqual(profile.kinds, ['italian'])
+})
+
+test('Bilt offer activation, redemption and validity checks apply to snake case responses', () => {
+  const offer = {
+    merchant_name: pep.name, address: pep.address, is_eligible: true,
+    benefit_description: 'Sample', terms_and_conditions: 'Sample conditions',
+    expiration_date: '2026-12-13',
+  }
+  const benefits = fields => diningProfile(venues, [], [{ ...offer, ...fields }], [], now).benefits
+  for (const fields of [
+    { is_redeemed: true }, { requires_activation: true }, { requires_activation: true, activated: 'false' },
+    { starts_at: '2026-12-14' }, { expiration_date: '2026-12-11' },
+  ]) assert.deepEqual(benefits(fields), [])
+  const [perk] = benefits({ requires_activation: true, is_activated: true })
+  assert.equal(perk.through, '2026-12-13')
+  assert.equal(perk.conditions, 'Sample conditions')
+})
+
 test('Transfer requires the secret, authenticates the box, strips unsafe fields, and expires', async () => {
   const profile = diningProfile(
     venues,

@@ -11,7 +11,7 @@ for (const { photo } of featured) sources.get(photo).featured = true
 // to their actual policy so unrelated prices cannot verify a changed rule.
 sources.get('gran').policy = {
   url: sources.get('gran').url,
-  topic: /family[- ]style|parties of/i,
+  topic: /family[- ]style/i,
   terms: [
     /\$95 per person family[- ]style menu\b/i,
     /\brecommended for parties of 6 or more\b/i,
@@ -27,7 +27,7 @@ sources.get('pep').policy = {
 }
 sources.get('white').policy = {
   url: 'https://onewhitestreetnyc.com/faqs',
-  topic: /large group|parties of|minimum spend/i,
+  topic: /large group|food and beverage minimum|minimum spend/i,
   terms: [
     /\bparties of 6 or more are considered a large group reservation which has a food and beverage minimum spend of \$2,?500(?!\d|[.,]\d)/i,
   ],

@@ -80,7 +80,7 @@ async function review(engine, executablePath) {
     const direct = await select('a')
     await checkMenuLink()
     assert.equal(await link.getAttribute('href'),'https://www.crownshy.nyc/menus/')
-    await page.locator('#app .menu-access [role=status]').getByText(/Looking for dishes/).waitFor()
+    await page.locator('#app .menu-access [role=status]').getByText('Prepping supper...', {exact:true}).waitFor()
     assert(await button('addBranch').isEnabled())
     assert.equal(calls.filter(c=>c.pid==='nyc-50086442').length,1)
     await tap('add')

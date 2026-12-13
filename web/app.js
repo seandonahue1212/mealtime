@@ -794,7 +794,7 @@ async function fillMenu(p) {
     return
   }
   const hint = !saved && setTimeout(() => {
-    if (panel.isConnected) status.textContent = 'Looking for dishes…'
+    if (panel.isConnected) status.textContent = 'Prepping supper...'
   }, 400)
   const menu = await loadMenu(request)
   clearTimeout(hint)

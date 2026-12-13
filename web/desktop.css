@@ -1,0 +1,308 @@
+/* Wide windows share the same controls and document order as the phone. */
+:root {
+  --gutter: clamp(24px, 4vw, 72px);
+  --gap: clamp(36px, 5vw, 80px);
+  --bar: clamp(74px, 10vh, 86px);
+  --pad: 0px;
+}
+html { scroll-padding-top: calc(var(--bar) + 20px) }
+body { background: white }
+main, .back-layer {
+  width: min(1320px, 100% - 2 * var(--gutter));
+  box-shadow: none;
+}
+section {
+  --measure: 620px;
+  padding-bottom: 48px;
+}
+section:not(:has(.foot)) { padding-bottom: 48px }
+section > :where(.pad, .foot, .sp, .mid, .gingham) {
+  width: min(100%, var(--measure));
+  margin-inline: auto;
+}
+section > .foot {
+  margin-top: 10px;
+  padding-bottom: 20px;
+}
+section > .foot > :where(.btn, .stack) {
+  max-width: 440px;
+  margin-inline: auto;
+}
+.btn { min-height: 48px; font-size: 16px }
+.nav-trim {
+  position: relative;
+  min-height: var(--bar);
+  padding: 0 0 12px;
+  margin-bottom: clamp(26px, 4vh, 48px);
+  background: var(--paper);
+}
+.nav-trim::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  --check: 6px;
+  height: calc(2 * var(--check));
+  border-radius: 3px;
+}
+.top { grid-template-columns: 1fr minmax(0, 2fr) 1fr }
+.top > .ball:first-child { justify-self: start }
+.top > .ball:last-child { justify-self: end }
+:is(.masthead, .top) .ball {
+  gap: 7px;
+  width: auto;
+  padding: 0 14px;
+  font-size: 15px;
+  border-radius: 24px;
+}
+:is(.masthead, .top) .ball::after, .masthead .plate-button:not(.account-entry)::after {
+  content: attr(aria-label);
+}
+.bar-title, section:not(:has(h1)) .bar-title > :is(strong,b) {
+  font: 400 30px/1.1 var(--s);
+  letter-spacing: -.025em;
+}
+.bar-title > :is(strong,b) { font-weight: 400 }
+.masthead .word { font-size: 34px }
+.masthead .row { gap: clamp(12px, 1.7vw, 28px) }
+.masthead .ball { background: white }
+.masthead .plate-button { font-size: 15px }
+.masthead .plate-button:not(.account-entry) { padding-right: 12px }
+.masthead :is(.ball, .plate-button):hover, .top .ball:hover {
+  color: var(--r);
+  background: var(--p);
+}
+.agenda-alert:not(:empty) { margin-bottom: 18px }
+
+/* Explore. Keep the table actions available while browsing long lists. */
+[data-screen='explore'] { padding-bottom: 48px !important }
+[data-screen='explore']:has(.venue-row)::after,
+.explore-content:has(.venue-row) .explore-dock::before { display: none }
+.explore-content {
+  position: static;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.explore-head { display: contents }
+.explore-content > *, .explore-head > :is(.masthead, .agenda-alert) { grid-column: 1/-1 }
+.explore-head .masthead {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+}
+.explore-dock {
+  position: static;
+  display: flex;
+  width: auto;
+  padding: 0;
+}
+.explore-dock .btn {
+  width: auto;
+  padding: 0 clamp(14px, 1.5vw, 24px);
+  white-space: nowrap;
+  min-height: 44px;
+  font-size: 15px;
+  --edge: none;
+}
+.explore-dock .btn.ghost { border: 1px solid var(--l) }
+.explore-head h1 {
+  font-size: clamp(48px, 4.65vw, 68px);
+  margin: 0;
+}
+.feed-location { margin: 0; text-align: left; gap: 14px }
+.feed-location:hover .area-label { color: var(--r) }
+.explore-tools { margin: 0; gap: 10px; padding-left: 24px }
+.explore-tools .city-link {
+  border: 1px solid var(--l);
+  border-radius: 32px;
+  padding-inline: 18px;
+  gap: 8px;
+}
+.explore-tools .city-link:hover {
+  text-decoration: none;
+  background: var(--p);
+  border-color: var(--p);
+}
+.feed-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 34px clamp(18px, 2vw, 32px);
+  margin-top: clamp(24px, 3.4vh, 38px);
+}
+.feed-list .nearby-label {
+  grid-column: 1/-1;
+  font-size: 42px;
+  margin: 12px 0 -10px;
+}
+.venue-row {
+  align-content: start;
+  margin: 0;
+  gap: 14px;
+  border-radius: 18px;
+}
+.venue-row > img, .venue-row:first-of-type > img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1.54;
+  border-radius: 18px;
+}
+.venue-copy { gap: 6px }
+.venue-copy strong { font-size: clamp(28px, 2.5vw, 36px) }
+.venue-copy .sm { font-size: 15px }
+.feed-list .venue-row:nth-child(n+14) {
+  contain-intrinsic-block-size: auto calc(min(30vw, 420px) / 1.54 + 86px);
+}
+@media (max-width: 1000px) {
+  .feed-list { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .masthead .signup-label { display: none }
+}
+@media (hover: hover) {
+  .venue-row:hover strong, .pick-card:hover strong, .branch:hover strong,
+  .place:hover .name, .meal-row:hover .name { color: var(--r) }
+  .day:not(.on):hover, .tools button:hover, button.line:hover { background: var(--p) }
+  .venue-row:hover img { filter: brightness(.94) }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .venue-row img, .venue-row strong { transition: filter 160ms, color 160ms }
+}
+[data-screen='around'] #area-search { width: min(100%, 860px); margin: auto }
+.wheel-actions .ball { width: auto; gap: 6px; padding-inline: 14px; border-radius: 24px }
+.wheel-actions .ball::after { content: attr(aria-label) }
+.wheel-gps { bottom: 7vh }
+
+/* The week and the selected day's plans sit beside suggestions. */
+[data-screen='home'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  grid-template-rows: auto auto auto auto 1fr;
+  column-gap: var(--gap);
+  align-content: start;
+  align-items: start;
+}
+.datebook { grid-column: 1/-1; width: 100% }
+.agenda-main { display: block; grid-column: 1 }
+.agenda-heading { margin: 0 0 22px }
+.week { margin-inline: 0 }
+.calendar-head { margin-right: 0 }
+.day { width: 54px }
+[data-screen='home'] > :is(.agenda, .mid-link, .foot) { grid-column: 1 }
+[data-screen='home'] > .agenda { width: 100% }
+[data-screen='home'] > .mid-link { margin-top: 14px }
+[data-screen='home'] > .foot { position: static; padding-top: 4px; margin-top: 0 }
+.pick-shelf { grid-area: 2 / 2 / -1; margin: 0 }
+.pick-shelf h2 { font-size: 38px }
+.pick-card { grid-template-columns: 112px 1fr; padding-block: 16px }
+
+/* Places, table and planning use the same two-column alignment. */
+:is([data-screen='pick'], [data-screen='detail']):has(.pick-photo),
+section:has(#plan), [data-screen='table']:has(.meal-overview),
+[data-screen='invitation'], [data-screen='preview'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  column-gap: var(--gap);
+  align-content: start;
+  align-items: start;
+  max-width: 1100px;
+  margin-inline: auto;
+}
+.top { grid-column: 1/-1 }
+section:has(.restaurant-intro .pick-photo, .meal-overview) > .pad, #plan { display: contents }
+.restaurant-intro, .meal-overview, .plan-hero {
+  display: block;
+  grid-area: 2 / 1 / 4;
+  min-width: 0;
+}
+.plan-settings, .meal-options { display: block; min-width: 0 }
+:is(section:has(.meal-overview), section:has(#plan), [data-screen='invitation'], [data-screen='preview']) > .foot {
+  grid-column: 2;
+  width: 100%;
+}
+:is(.plan-settings, .meal-options) { grid-column: 2 }
+#plan .plan-hero { margin-top: 24px }
+.plan-hero img { width: min(88%, 390px) }
+#plan .form-line { min-height: 60px }
+#plan + .foot > .btn, section:has(.meal-overview) > .foot > .btn { max-width: none }
+.meal-overview .tools { margin-inline: 0 }
+section:has(.meal-overview, #plan, .restaurant-intro .pick-photo) {
+  grid-template-rows: auto auto 1fr;
+}
+.restaurant-intro:has(.pick-photo) { grid-row: 2 }
+.pick-photo { height: auto; aspect-ratio: 1.34; margin: 0 }
+.restaurant-intro h1 { margin-top: 22px }
+.pick-details { min-width: 0 }
+section:has(.restaurant-intro .pick-photo) .pick-details {
+  grid-area: 2 / 2 / 4;
+  padding-block: 6px 24px;
+}
+section:has(.restaurant-intro .pick-photo) .foot {
+  grid-area: 3 / 1;
+  position: sticky;
+  top: 18px;
+  bottom: auto;
+  margin-top: 0;
+  padding-top: 12px;
+}
+section:has(.restaurant-intro .pick-photo) .foot > .btn { max-width: none }
+:is([data-screen='invitation'], [data-screen='preview']) {
+  max-width: 960px;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+}
+:is([data-screen='invitation'], [data-screen='preview']) > :nth-child(2) {
+  grid-area: 2 / 1 / 4;
+  width: 100%;
+}
+:is([data-screen='invitation'], [data-screen='preview']) > .pad { align-self: end }
+:is([data-screen='invitation'], [data-screen='preview']) > .foot { position: static }
+:is([data-screen='share'], [data-screen='login'], [data-screen='signup'], [data-screen='joinLink']) {
+  --measure: 460px;
+}
+[data-screen='receipt'] { max-width: 760px; margin-inline: auto }
+[data-screen='receipt'] > :has(> .ticket) { width: min(100%, 540px); margin-inline: auto }
+[data-screen='chat'] { --measure: 760px; padding-bottom: 0 }
+[data-screen='chat'] > .foot { margin-top: auto }
+[data-screen='ask'] > div:not(.top) { max-width: 620px; width: 100%; margin-inline: auto !important }
+[data-screen='vote'] { --measure: 680px }
+[data-screen='vote'] .taste-card > img { height: clamp(190px, 35vh, 360px) }
+#slots { grid-template-columns: 1fr 1fr }
+[data-screen='review'] .hero-photo { height: clamp(180px, 28vh, 290px) }
+
+/* Search and maps */
+[data-screen='browse'], [data-screen='add'], [data-screen='allPicks'] { --measure: 1040px }
+.filters { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px }
+.filters label + label { border: 0 }
+#restaurant-results, .manual-places, [data-screen='allPicks'] > .pad {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 38px;
+}
+#restaurant-results > :is(.city-status, .link) { grid-column: 1/-1 }
+#restaurant-results .branch { border-top: 1px solid var(--l); border-bottom: 0 }
+.manual-places > :is(h2, #custom), [data-screen='allPicks'] .mid-link { grid-column: 1/-1 }
+:is(.manual-places, [data-screen='allPicks']) .place { border-top: 1px solid var(--l) }
+#custom { grid-template-columns: 1fr 1fr }
+#custom .btn { grid-column: 1/-1; max-width: 420px; margin-inline: auto }
+section:has(> .area-canvas) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(340px, 34vw, 460px);
+  grid-template-rows: auto 1fr auto auto;
+  column-gap: 32px;
+  min-height: max(540px, 100dvh);
+  height: 100dvh;
+  padding-bottom: 26px;
+}
+section:has(> .area-canvas) .top { margin-bottom: 22px }
+section:has(> .area-canvas) .area-canvas {
+  grid-area: 2 / 1 / -1;
+  min-height: 0;
+  border-radius: 20px;
+}
+.city-panel, .area-details {
+  grid-column: 2;
+  min-height: 0;
+  height: auto;
+}
+.city-panel { padding-bottom: 0 }
+.area-details { overflow-y: auto }
+[data-screen='cityMap']:has(> .area-canvas) { padding-bottom: 26px !important }
+[data-screen='areaPicker']:has(> .area-canvas) { grid-template-rows: auto auto auto 1fr }
+[data-screen='areaPicker'] .foot { align-self: start }

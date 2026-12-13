@@ -43,6 +43,7 @@
 }
 /* Size the checks to the surface, from a narrow trim to the full tablecloth. */
 .gingham,
+.nav-trim::after,
 .trim::before,
 .mealart::before,
 .explore-dock::before {
@@ -531,6 +532,11 @@ input[type='checkbox']:checked:before {
   .link {
     font-size: 14px;
   }
+}
+
+/* These groups form columns on wider screens. */
+.agenda-main, .plan-settings, .meal-overview, .meal-options, .restaurant-intro {
+  display: contents;
 }
 
 /* Inactive pages retain their own viewport, including sticky and fixed controls. */

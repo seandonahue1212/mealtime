@@ -57,11 +57,19 @@ async function device(context) {
   // Forward the real socket unchanged except during the explicit lost-update test.
   await page.routeWebSocket('**/live', ws => {
     const server = ws.connectToServer()
+    // Explore and My meals subscribe to the agenda, not an individual table.
+    let agenda = false
+    ws.onMessage(raw => {
+      agenda = JSON.parse(raw).agenda === true
+      server.send(raw)
+    })
     wire.close = () => Promise.all([ws.close(), server.close()])
     server.onMessage(raw => {
       let frame
       try { frame = JSON.parse(raw) } catch {}
-      if (!Number.isSafeInteger(frame?.revision) || Object.keys(frame).length !== 1) wire.errors++
+      if (agenda) {
+        if (raw !== '{"ready":true}' && raw !== '{"changed":true}') wire.errors++
+      } else if (!Number.isSafeInteger(frame?.revision) || Object.keys(frame).length !== 1) wire.errors++
       else wire.frames.push(frame.revision)
       if (!wire.paused) ws.send(raw)
     })
@@ -177,6 +185,12 @@ async function scenario(hostContext, guestContext, owner, diners, { restricted, 
   if (restricted) {
     await button(host, 'settings').waitFor()
     check(joined.pending && (await owner('read', { mid })).guests.length === 5, 'Approval bypassed')
+    await tap(guest, 'explore')
+    await guest.locator('#app [data-screen=explore]').waitFor()
+    check(!new URL(guest.url()).hash, 'Explore kept the pending meal route')
+    await tap(guest, 'home')
+    await tap(guest, 'open:' + mid)
+    await guest.locator('#app [data-screen=pending]').waitFor()
     const other = await diners[0]('read', { mid })
     check(!other.requests.length && !JSON.stringify(other).includes('"Sam"'), 'Pending guest leaked to another diner')
     await tap(host, 'settings')
@@ -187,6 +201,9 @@ async function scenario(hostContext, guestContext, owner, diners, { restricted, 
   }
   await Promise.all([seats(host, 6), seats(guest, 6)])
   const elapsed = Date.now() - start
+  check(await host.locator('#app .invite-seat').count() === 1, 'Host invite missing')
+  check(await guest.locator('#app .invite-seat').count() === Number(!restricted), 'Guest invite permission mismatch')
+  check(await guest.locator('#app .mealart .num').count() === 0, 'Unexpected guest counter in the table')
   check(h.frames.includes(joined.rev), 'Join did not reach the host socket')
   const six = await owner('read', { mid })
   check(!six.open.length && six.places.every(p => p.times === null), 'Five-person availability survived')

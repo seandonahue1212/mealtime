@@ -1653,10 +1653,11 @@ function invitation() {
  ${foot('<p class="sm mid">' + e(inviteStatus()) + '</p>' + (m.timing?.state === 'reserving' ? '' : b('in', 'Count me in', 'btn pill') + `<div class=between style="padding:12px 12px 0">${m.agreement ? '' : b('flex', 'Suggest a time', 'link')}${b('decline', 'Can’t make it', 'link')}</div>`))}`)
 }
 function preference(name, title, value, empty) {
+  const dialog = name === 'cuisine' && screen !== 'rsvp'
   const trigger = b('preference:' + name, '<span>' + e(value || empty) + '</span>' + ic('ChevronDown', 18),
-    'pref-trigger' + (value ? '' : ' empty'), 'aria-expanded="false"' + (name === 'cuisine' ? ' aria-haspopup="dialog"' : ''))
+    'pref-trigger' + (value ? '' : ' empty'), 'aria-expanded="false"' + (dialog ? ' aria-haspopup="dialog"' : ''))
   const field = `<label>${title}<input type=hidden name="${name}" value="${e(value)}">${trigger}</label>`
-  return field
+  return name === 'cuisine' && !dialog ? `<div class=diet-field>${field}</div>` : field
 }
 function dietField(u) {
   const selected = u.shareAllergies ? u.diet : u.bookingDiet
@@ -1718,7 +1719,6 @@ function profilePage() {
         ${input('defaultArea', 'Usual area', account.defaultArea, 'text', 'maxlength=60 placeholder="City or area"')}
         <h2>Dining preferences</h2>
         <div class=stack>${diningFields(account)}</div>
-        <p class=sm>Defaults for future meals. Edit My reply for existing plans.</p>
         <button type=submit data-a=profileSave class="btn pill"><span class=btn-label>Save profile</span></button>
       </form>
     </div>`)
@@ -1808,7 +1808,7 @@ function tableArt() {
   const center = m.booked
     ? `<div class=num><div class=red>${fmt(m.booked.time).split(' ')[0]}</div>${m.booked.source === 'Walk-in' ? 'walk-in' : 'reserved'}</div>`
     : m.host || m.invite ? b('share', `<span>${ic('Plus', 18)}</span>Invite`, 'invite-seat')
-    : `<div class=num><div class=red>${m.guests.length}</div>going</div>`
+    : ''
   return `<div class="mealart${seats.length > 7 ? ' crowded' : ''}">
     <svg viewBox="0 0 340 256" aria-hidden="true">
       <ellipse cx="170" cy="128" rx="124" ry="85" fill="none" stroke="#df9ba5"/>
@@ -2412,7 +2412,7 @@ function render() {
       )
     case 'pending':
       return draw(
-        `${bar('home', '', null)}<div class="pad mid"><img width=170 src=cheers.svg alt=""><h1>Waiting for the host</h1><p class=copy>${when(m.date)} · ${timeLabel()}</p><p class=sm>No seat held. We’ll open the table when the host approves your request.</p></div>${foot(b('retry', 'Check again')+(canUpgrade()?b('upgrade','Create an account','link'):''))}`,
+        `${bar('home', '', null)}<div class="pad mid"><img width=170 src=cheers.svg alt=""><h1>Waiting for the host</h1><p class=copy>${when(m.date)} · ${timeLabel()}</p><p class=sm>No seat held. We’ll open the table when the host approves your request.</p></div>${foot(b('explore', 'Explore')+(canUpgrade()?b('upgrade','Create an account','link'):''))}`,
       )
     case 'table':
       return table()
@@ -2561,6 +2561,7 @@ async function signedIn(signup) {
 async function action(cmd, source) {
   const [a, i] = cmd.split(':')
   if (!catalog.length && ['explore','availability','add','backup','new','repeat','editplan'].includes(a)) await loadCatalog()
+  if (screen === 'pending' && a === 'explore') leaveMeal()
   if(screen==='explore'||screen==='home') pageBack=screen
   if (screen === 'create' && a === pageBack) sessionStorage.removeItem('pendingPlan')
   if (screen === 'preview') return pages.backTo('share') || go('share')
@@ -2961,8 +2962,6 @@ async function action(cmd, source) {
       return calendar()
     case 'reload':
       return boot()
-    case 'retry':
-      return openMeal(mid, code)
     case 'in':
     case 'decline':
     case 'flex':

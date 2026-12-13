@@ -252,7 +252,7 @@ export function nextVote(card, direction = 0) {
 
 // The next primary action takes the place of the one just pressed. Keep the
 // page itself stationary so fixed controls and scroll offsets stay intact.
-export function animatePrimaryAction(page, start, origin) {
+export function animatePrimaryAction(page, start, origin, action) {
   const animations = []
   const easing = 'cubic-bezier(.22,.76,.24,1)'
   function enter(el, distance, delay) {
@@ -260,6 +260,24 @@ export function animatePrimaryAction(page, start, origin) {
       { opacity:0, transform:'translateY(' + distance + 'px)' },
       { opacity:1, transform:'none' },
     ], { delay, duration:285, easing, fill:'backwards' }))
+  }
+  // Keep the gingham card above the outgoing table as it opens from either button.
+  const qrCard = action === 'share' && page.querySelector('.qr')
+  if (qrCard) {
+    const to = qrCard.getBoundingClientRect()
+    const dx = start.x - to.x + (start.width - to.width) / 2
+    const dy = start.y - to.y + (start.height - to.height) / 2
+    animations.push(page.animate({ backgroundColor:['transparent', 'var(--paper)'], zIndex:[6, 6] }, 155))
+    animations.push(qrCard.animate([
+      { transform:`translate(${dx}px,${dy}px) scale(${start.width / to.width},${start.height / to.height})`,
+        borderRadius:'50%', overflow:'hidden' },
+      { transform:'none', borderRadius:getComputedStyle(qrCard).borderRadius, overflow:'hidden' },
+    ], { duration:420, easing }))
+    animations.push(qrCard.querySelector('img').animate({ opacity:[0, 1] },
+      { delay:145, duration:195, easing, fill:'backwards' }))
+    for (const el of page.querySelectorAll('.top, .pad > :not(.qr), .foot'))
+      enter(el, el.matches('.foot') ? 14 : 7, el.matches('.top, h1') ? 75 : 120)
+    return animations
   }
   if (page.dataset.screen === 'preview') {
     // Let the QR frame open into the invitation. The rotated card's bounding

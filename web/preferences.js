@@ -125,7 +125,7 @@ function searchableList(panel, options, values, select, empty = '') {
   return render
 }
 
-function closeDiet(field, restoreFocus = false) {
+function closeDropdown(field, restoreFocus = false) {
   const trigger = field.querySelector('.pref-trigger')
   trigger.setAttribute('aria-expanded', 'false')
   trigger.removeAttribute('aria-controls')
@@ -136,48 +136,75 @@ function closeDiet(field, restoreFocus = false) {
 // Close after a tap has landed, so collapsing the list can't move its target.
 function closeOutside(event) {
   const field = document.querySelector('main .diet-dropdown')?.parentElement
-  if (field && !field.contains(event.target)) closeDiet(field)
+  if (field && !field.contains(event.target)) closeDropdown(field)
 }
 document.addEventListener('click', closeOutside, true)
 document.addEventListener('keyup', event => {
   if (event.key === 'Tab') closeOutside(event)
 })
 
-function openDiet(trigger, icon) {
+function openDropdown(trigger, icon) {
   const field = trigger.closest('.diet-field')
-  if (field.querySelector('.diet-dropdown')) return closeDiet(field, true)
-  const booking = field.querySelector('[name=bookingDiet]')
-  const saved = trigger.previousElementSibling.value.split(',').map(s => s.trim()).filter(Boolean)
-  const values = new Set(saved.map(s => needs.find(item => normalize(item) === normalize(s)) || s))
-  const options = new Set([...needs, ...values])
+  if (field.querySelector('.diet-dropdown')) return closeDropdown(field, true)
+  const name = trigger.previousElementSibling.name
+  const diet = name === 'diet'
+  const hint = diet ? 'Search dietary needs' : 'Search cuisines'
   const panel = document.createElement('div')
   panel.className = 'diet-dropdown'
-  panel.id = 'diet-options'
+  panel.id = name + '-options'
   panel.setAttribute('role', 'group')
-  panel.setAttribute('aria-label', 'Dietary needs')
+  panel.setAttribute('aria-label', diet ? 'Dietary needs' : 'Favorite cuisine')
   panel.innerHTML = `
     <div class="row diet-search">${icon('Search', 18)}
-      <input type=search aria-label="Search dietary needs" placeholder="Search dietary needs" autocomplete=off enterkeyhint=search>
+      <input type=search aria-label="${hint}" placeholder="${hint}" autocomplete=off enterkeyhint=search>
     </div>
-    <div class=custom-allergen hidden>
+    ${diet ? `<div class=custom-allergen hidden>
       <input placeholder="Enter an allergen" aria-label="Custom allergen" maxlength=80 autocomplete=off enterkeyhint=done>
       <button type=button class=link>Add</button>
       <button type=button class=close-custom aria-label="Cancel custom allergen">${icon('X', 17)}</button>
     </div>
-    <div role=alert></div>
+    <div role=alert></div>` : ''}
     <div class=pref-list></div>
     <div class="between diet-actions">
-      <button type=button class="link other-pref">${icon('Plus', 16)}Other</button>
-      <button type=button class="link clear-pref">Clear all</button>
+      ${diet ? `<button type=button class="link other-pref">${icon('Plus', 16)}Other</button>` : ''}
+      <button type=button class="link clear-pref">${diet ? 'Clear all' : 'Clear'}</button>
       <button type=button class=done-pref>Done</button>
     </div>`
   field.append(panel)
   trigger.setAttribute('aria-controls', panel.id)
   trigger.setAttribute('aria-expanded', 'true')
   const find = selector => panel.querySelector(selector)
-  const search = find('input[type=search]'), other = find('.other-pref')
+  const search = find('input[type=search]'), clear = find('.clear-pref'), done = find('.done-pref')
+  const close = () => closeDropdown(field, true)
+  done.onclick = close
+  panel.onkeydown = event => {
+    if (event.isComposing || event.key !== 'Escape') return
+    event.preventDefault()
+    const cancel = find('.custom-allergen:not([hidden]) .close-custom')
+    if (cancel) cancel.click()
+    else close()
+  }
+  const controls = {trigger, panel, search, clear, done, close}
+  if (diet) setupDiet(controls)
+  else setupCuisine(controls)
+  // Leave the mobile keyboard closed for diners who just want to scroll.
+  if (trigger.matches(':focus-visible') || matchMedia('(pointer: fine)').matches)
+    search.focus({preventScroll:true})
+  field.scrollIntoView({
+    block: 'nearest',
+    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+  })
+}
+
+function setupDiet({trigger, panel, search, clear, done, close}) {
+  const booking = panel.parentElement.querySelector('[name=bookingDiet]')
+  const saved = trigger.previousElementSibling.value.split(',').map(s => s.trim()).filter(Boolean)
+  const values = new Set(saved.map(s => needs.find(item => normalize(item) === normalize(s)) || s))
+  const options = new Set([...needs, ...values])
+  const find = selector => panel.querySelector(selector)
+  const other = find('.other-pref')
   const customRow = find('.custom-allergen'), custom = customRow.querySelector('input')
-  const error = find('[role=alert]'), clear = find('.clear-pref'), done = find('.done-pref')
+  const error = find('[role=alert]')
 
   function sync() {
     const value = [...values].join(', ')
@@ -252,37 +279,52 @@ function openDiet(trigger, icon) {
     search.focus({preventScroll:true})
   }
   done.onclick = () => {
-    if (customRow.hidden || !custom.value.trim() || commitCustom()) closeDiet(field, true)
+    if (customRow.hidden || !custom.value.trim() || commitCustom()) close()
   }
-  panel.onkeydown = event => {
-    if (event.isComposing) return
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      if (customRow.hidden) closeDiet(field, true)
-      else find('.close-custom').click()
-    } else if (event.target === custom && event.key === 'Enter') {
+  custom.onkeydown = event => {
+    if (!event.isComposing && event.key === 'Enter') {
       event.preventDefault()
       addButton.click()
     }
   }
   render()
   sync()
-  // Leave the mobile keyboard closed for diners who just want to scroll.
-  if (trigger.matches(':focus-visible') || matchMedia('(pointer: fine)').matches)
+}
+
+function cuisineChoices(value) {
+  const current = cuisines.find(item => normalize(item) === normalize(value)) || value
+  const options = new Set(cuisines)
+  if (current) options.add(current)
+  return {current, options}
+}
+
+function setupCuisine({trigger, panel, search, clear, done}) {
+  const {current, options} = cuisineChoices(trigger.previousElementSibling.value)
+  const values = new Set([current])
+  const empty = 'Any cuisine'
+  function select(value) {
+    panel.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed', 'false')
+    values.clear()
+    values.add(value)
+    updateValue(trigger, value, empty)
+    clear.disabled = !value
+    done.textContent = value ? 'Done (1)' : 'Done'
+  }
+  const render = searchableList(panel, options, values, select, empty)
+  clear.onclick = () => {
+    select('')
+    search.value = ''
+    render()
     search.focus({preventScroll:true})
-  field.scrollIntoView({
-    block: 'nearest',
-    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-  })
+  }
+  select(current)
+  render()
 }
 
 export function openPreference(trigger, icon) {
-  const input = trigger.previousElementSibling
-  if (input.name === 'diet') return openDiet(trigger, icon)
+  if (trigger.closest('.diet-field')) return openDropdown(trigger, icon)
+  const {current, options} = cuisineChoices(trigger.previousElementSibling.value)
   const empty = 'Any cuisine'
-  const current = cuisines.find(item => normalize(item) === normalize(input.value)) || input.value
-  const options = new Set(cuisines)
-  if (current) options.add(current)
   const dialog = document.createElement('dialog')
   dialog.className = 'pref-menu'
   dialog.setAttribute('aria-labelledby', 'pref-title')

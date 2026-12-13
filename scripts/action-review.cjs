@@ -37,7 +37,7 @@ async function review(engine, reducedMotion) {
         if (!layer) return false
         const style = getComputedStyle(layer)
         if (kind === 'forward') return +style.opacity < 1 && document.querySelector('main .foot .btn').getAnimations().length > 0
-        if (kind === 'preview') {
+        if (kind === 'preview' || kind === 'invite') {
           const card = document.querySelector('main .gingham')
           return +style.opacity < 1 && card && new DOMMatrix(getComputedStyle(card).transform).a < .95
         }
@@ -151,8 +151,36 @@ async function review(engine, reducedMotion) {
     assert.equal(await guest.locator('main .preview-label').count(), 0)
     await guest.locator('main [data-a=in]').click()
     await guest.fill('main #reply [name=display]', 'Sam')
+    await guest.locator('#reply summary').click()
+    const cuisine = guest.locator('#reply [data-a="preference:cuisine"]')
+    await cuisine.click()
+    const picker = guest.locator('#reply .diet-dropdown')
+    const query = picker.getByRole('searchbox')
+    await query.fill('sushi')
+    await query.press('Enter')
+    assert.equal(await guest.inputValue('#reply [name=cuisine]'), 'Japanese')
+    assert.equal(await guest.locator('dialog[open]').count(), 0)
+    await guest.waitForFunction(() => {
+      const field = document.querySelector('#reply .pref-trigger').getBoundingClientRect()
+      const menu = document.querySelector('#reply .diet-dropdown').getBoundingClientRect()
+      return Math.abs(field.bottom - menu.top) < 1 && Math.abs(field.width - menu.width) < 1
+    })
+    await picker.locator('.clear-pref').click()
+    assert.equal(await guest.inputValue('#reply [name=cuisine]'), '')
+    await query.fill('Thai')
+    await picker.getByRole('button', {name:'Thai',exact:true}).click()
+    await picker.locator('.done-pref').click()
+    assert.equal(await cuisine.getAttribute('aria-expanded'), 'false')
+    await guest.locator('#reply [data-a="preference:diet"]').click()
+    await query.fill('sesame')
+    await query.press('Enter')
+    await query.press('Escape')
+    assert.equal(await guest.inputValue('#reply [name=bookingDiet]'), 'Sesame')
+    assert.equal(await guest.inputValue('#reply [name=cuisine]'), 'Thai')
     await guest.locator('main [data-a=reply]').click()
     await guest.locator('main [data-screen=table]').waitFor()
+    assert.equal(await guest.locator('main .invite-seat').count(), 1)
+    assert.equal(await guest.locator('main .mealart .num').count(), 0)
     // Opening the original link again should keep the existing seat even
     // while the catalog is stalled, without loading the full dashboard.
     await guest.goto('about:blank')
@@ -176,6 +204,11 @@ async function review(engine, reducedMotion) {
     await navigate(page.locator('main .top [data-nav=close]'), 'share', 'close')
     // Creating a meal clears the stack. The first back arrow still slides.
     await navigate(page.locator('main .top [data-nav=back]'), 'table', 'back')
+    for (const selector of ['.invite-seat', '.top [data-a=share]']) {
+      await navigate(page.locator('main ' + selector), 'share', 'invite')
+      await page.locator('main .qr img').evaluate(img => img.decode())
+      await navigate(page.locator('main .top [data-nav=back]'), 'table', 'swipe')
+    }
     await action('options').tap()
     await action('settings').tap()
     await action('editplan').tap()

@@ -95,7 +95,7 @@ export function installPageSwipes(app, busy, restore) {
   // Capture the origin before navigation, but only animate a successful page
   // change. A validation error or a pending request keeps its original controls.
   function buttonTransition(button) {
-    if (reduced.matches || !button?.matches('.masthead button, .city-link[data-a=browse], .btn, [data-nav], [data-a="preview"]')) return
+    if (reduced.matches || !button?.matches('.masthead button, .city-link[data-a=browse], .btn, [data-nav], [data-a="preview"], [data-a="share"]')) return
     finishMotion?.()
     const origin = app.firstElementChild
     const y = scrollY
@@ -122,7 +122,7 @@ export function installPageSwipes(app, busy, restore) {
         exit = layer.animate([{opacity:1}, {opacity:0}], {duration:145, easing:'ease-out', fill:'forwards'})
         if (page.dataset.screen === 'browse' && button.matches('.city-link'))
           incoming = animateSearch(page, button)
-        else incoming = kind === 'masthead' ? animateMasthead(page, start, origin) : animatePrimaryAction(page, start, origin)
+        else incoming = kind === 'masthead' ? animateMasthead(page, start, origin) : animatePrimaryAction(page, start, origin, button.dataset.a)
       }
       function hideOrigin() {
         layer.classList.remove('leaving-page')

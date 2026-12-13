@@ -1,5 +1,6 @@
 import { bookable, provider } from './reservations.js'
 import { streetStyle, installSymbols } from './map-style.js'
+import { sautePan } from './saute-pan.js'
 
 const centerOf = (p) => [p.lon, p.lat]
 const suburbs = [
@@ -182,7 +183,7 @@ export function mountCityMap(root, listings, view, list) {
     resize.observe(el)
     update()
   }
-  status.textContent = 'Loading restaurants…'
+  status.innerHTML = sautePan
   start().catch(() => {
     if (!disposed) status.textContent = 'Map unavailable. Check your connection.'
   })

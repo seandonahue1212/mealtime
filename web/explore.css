@@ -186,12 +186,14 @@ body {
 .feed-status .link {
   margin-inline: auto;
 }
-.feed-status:has(.saute-pan) {
+.feed-list:empty + .feed-status:has(.saute-pan) {
   display: grid;
   place-items: center;
   min-height: max(110px, 100svh - var(--header-height, 220px) - var(--action-space));
 }
 .saute-pan {
+  display: block;
+  margin-inline: auto;
   width: 80px;
   color: var(--r);
   animation: pan-appear 120ms 420ms both;

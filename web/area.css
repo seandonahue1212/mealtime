@@ -192,6 +192,18 @@
   font-size: 13px;
   font-weight: 600;
 }
+.map-note:has(.saute-pan) {
+  top: 50%;
+  transform: translate(-50%, -50%);
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+.map-note > .saute-pan {
+  background: white;
+  border-radius: 20px;
+  box-shadow: 0 1px 12px #2716191f;
+}
 .area-map .area-marker {
   z-index: 1;
   background: var(--r);

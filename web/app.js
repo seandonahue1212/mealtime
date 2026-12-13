@@ -1,5 +1,6 @@
 import { loadCities, newYork } from './cities.js'
 import { cityFeed } from './city-feed.js'
+import { sautePan } from './saute-pan.js'
 import { reservation, bookable } from './reservations.js'
 import { neighborhood } from './districts.js'
 import { menuGuide, pricedItems, entreeTier } from './menu-guide.js'
@@ -248,6 +249,10 @@ let pageBack='home', pageState
 const pages = installPageSwipes(app, () => loading, page => {
   clearTimeout(cartTimer)
   explore.leave()
+  if (screen === 'home' && page.screen === 'explore') {
+    page.y = 0
+    queueMicrotask(explore.resetOpening)
+  }
   activeMap?.destroy()
   activeMap = page.map
   screen = page.screen
@@ -523,9 +528,11 @@ function go(s) {
 }
 function showPage(s) {
   clearTimeout(cartTimer)
+  const fromCalendar = screen === 'home' && s === 'explore'
   screen = s
   render()
   window.scrollTo(0, s === 'chat' ? document.body.scrollHeight : 0)
+  if (fromCalendar) explore.resetOpening()
 }
 function leaveMeal() {
   disconnect()
@@ -874,14 +881,14 @@ function availabilityPage(result = lastAvailability) {
   if (result?.checked && Date.now()-result.checked>=300000) result=lastAvailability=null
   const {pid,date,time,count} = tableQuery
   draw(`${bar('connection','<b>Live availability</b>',null)}<div class=pad>
-    <h1>Find a table</h1><p class=copy>Check Bilt before you invite anyone. Times are local to the restaurant.</p>${sp}
+    <h1>Find a table</h1>${sp}
     <form id=tableQuery class=stack><label>Restaurant<select name=pid>${catalog.map(p =>
       '<option value="' + e(p.id) + '"' + (pid === p.id ? ' selected' : '') + '>' + e(p.name) + '</option>').join('')}</select></label>
     ${input('date','Date',date,'date','min="'+today()+'" required')}
-    <div class=duo>${input('time','Near',hm(time),'time','required')}${input('count','Guests',count,'number','required min=1 max=32')}</div></form>
+    <div class=duo>${input('time','Local time',hm(time),'time','required')}${input('count','Guests',count,'number','required min=1 max=32')}</div></form>
     ${sp}<div role=status>${result ? result.error ? '<p class=copy>'+e(result.error)+'</p>' :
       '<h2>'+e(catalog.find(p=>p.id===pid).name)+'</h2><p class=sm>' + when(date) + ' · Party of '+count+'</p>' +
-      (result.times.length ? '<p class=copy>Choose a time to start a plan. No table is held.</p>' +
+      (result.times.length ? '<p class=copy>Choose a time to start a plan.</p>' +
       Object.entries(Object.groupBy([...result.times].sort((a,b)=>a-b), t=>routeLabel(result.routes?.[t])))
         .map(([label,times])=>'<h2>'+e(label)+'</h2><div class=row style="flex-wrap:wrap">'+
           times.map(t=>b('planTime:'+t,fmt(t),'tag')).join('')+'</div>').join('') : '<p class=copy>No availability returned for this search.</p>') : ''}</div>
@@ -1184,7 +1191,7 @@ function restaurantSearch(plan, city) {
       target.replaceChildren()
       return
     }
-    if (!target.childElementCount) target.innerHTML = '<p class="sm city-status">Finding restaurants…</p>'
+    if (!target.childElementCount) target.innerHTML = '<div class="city-status">' + sautePan + '</div>'
     try {
       const places = bookable(await listingsFor(city))
       if (!input.isConnected || generation !== id) return
@@ -1452,14 +1459,9 @@ function recovery() {
   if(m.host && m.autoCheck && m.recoverNeeded && !m.awaiting && !connected()) return '<p class=sm>Reconnect Bilt to check the new party size, or enter times directly.</p>'
   if(m.host && m.checkError && !m.open.length) return '<p class=sm>'+e(m.checkError)+'</p>'
   if (!m.host || m.awaiting || m.waiting || !m.places.length || m.open.length) return ''
-  const values = Object.values(m.statuses)
-  if (values.every(x => x === 'unknown')) return '<p class=sm>Check current times for this guest count. No seats are held.</p>'
-  const reason = m.places.some(p => !policyDisputed(p) && m.statuses[p.id] === 'review') ?
-    'Group pricing is over budget. Check another restaurant for this party size.' :
-    values.includes('terms') ? 'The restaurant terms rule out an option. Check another place.' :
-    values.includes('conflict') ? 'No shared time yet. Try a different date or check another restaurant.' :
-    'No seats found. Check a different time or area.'
-  return '<p class=sm>' + reason + '</p>' + b('editplan','Change the plan','link')
+  // Each restaurant already shows its availability or reason for exclusion.
+  if (Object.values(m.statuses).every(x => x === 'unknown')) return ''
+  return b('editplan','Change the plan','link')
 }
 function table() {
   if(canAlert() && account && !m.me.declined) prepareAlerts(api)
@@ -1498,7 +1500,7 @@ function table() {
  <p class=sm>These checks expired. Choose only a time the restaurant already confirmed for your group.</p>
  <div class=stack>${m.recoverable.map(({pid, time}) => b('matchSeat:' + pid + ':' + time, e(find(pid).name) + ' · ' + fmt(time), 'link')).join('')}</div></details>` : ''}
  ${sorted.length ? `<div class=between><span class=sec>${m.open.length ? 'Times that work' : 'Our shortlist'}</span>${m.host || m.suggest ? b('add', ic('Plus', 17) + 'Add place', 'link') : ''}</div>` : emptyPlaces()}
- ${m.open.length && !m.checking ? '<p class=sm>'+ (m.time!==t?'Originally '+fmt(m.time)+' · ':'')+'Time fits everyone. Confirm prices and dietary needs.</p>' : recovery()}
+ ${m.open.length && !m.checking && m.time !== t ? '<p class=sm>Originally ' + fmt(m.time) + '</p>' : recovery()}
  ${sorted
    .map(
      (
@@ -1508,7 +1510,7 @@ function table() {
  <div class="between choice">${place(p, 'detail:' + p.id, status(p))}${m.host && fit(p) ? b('select:' + p.id, ic(selected === p.id ? 'CircleCheck' : 'Circle', 24, selected === p.id ? red : '#948d8e'), 'ball', `aria-pressed="${selected === p.id}" aria-label="Choose ${e(p.name)}"`) : ''}</div>${partyTerms(p) ? b('detail:' + p.id, '<span>' + e(partyTerms(p)) + '</span>' + ic('ChevronRight',15), 'party-rule') : ''}`,
    )
    .join('')}
- ${m.host && m.open.length ? '<div class="sm mid">Tap a restaurant for times and menus.</div>' : ''}</div>
+ </div>
  ${m.host && !m.awaiting && !m.checking && sorted.length ? foot(m.open.length ? b('review', 'Review plan · ' + fmt(t)) : connected() && biltState.tables && !m.waiting ? b('liveTable','Check tables with Bilt') : b('check', 'Check tables')) : ''}`)
 }
 function ask() {
@@ -1602,7 +1604,7 @@ function dest(p) {
 function slots() {
   const p = find(focused)
   draw(`${bar('detail:' + p.id, '<b>Availability</b>', null)}<div class=pad><h1>${e(p.name)}</h1><p class=copy>${when(m.date)} · ${m.guests.length} guests</p>
- ${notePanel('copy')}<div class=pop>Check the restaurant for your exact group. Enter only available seating times. We’ll match them against private replies for 15 minutes.${linkout(dest(p), 'Check restaurant')}</div>
+ ${notePanel('copy')}<div class=pop>Available times expire after 15 minutes.${linkout(dest(p), 'Check restaurant')}</div>
  <form id=slots class=stack>${[0, 1, 2, 3].map((i) => input('time', 'Time ' + (i + 1), p.source === 'Host' && p.times?.[i] != null ? hm(p.times[i]) : '', 'time')).join('')}</form></div>
  ${foot(b('times', 'Save available times') + b('none', 'No tables available', 'link'))}`)
 }
@@ -1645,7 +1647,7 @@ function review() {
   draw(`${bar('table', '<b>Review table</b>', null)}
  <div class=pad><img class=hero-photo src=${photo(p)} alt="">${details}
  ${sp}<div class=soft>${waitingForMenu?'Everyone needs to agree to $95 plus 20% automatic gratuity before booking.':route?.payment ? 'This seating may require a card or deposit. Review the cancellation terms and complete payment only with ' + e(route.platform || 'the restaurant') + '. Return after the booking is confirmed.' : redirect ? 'Bilt found this seating. Finish on ' + e(route.platform) + ' and return after confirmation.' : live ? 'Bilt found this table. Check the latest terms before confirming a real reservation.' : 'Recheck the table and terms, then reserve directly. Mark it booked only after receiving confirmation.'}</div>${sp}
- <p class=sm>Recheck by ${new Date(p.checked + (p.source === 'Bilt' ? 5 : 15) * 60000).toLocaleTimeString()}. No seat is held.</p>
+ <p class=sm>Recheck by ${new Date(p.checked + (p.source === 'Bilt' ? 5 : 15) * 60000).toLocaleTimeString()}.</p>
  ${notePanel('manual')}${mealChecks(p)}${termsPanel}${menuPanel}
  ${live ? direct : ''}
  ${!live && !waitingForMenu ? b('copyPlan','Copy booking details','link') : ''}
@@ -1757,8 +1759,7 @@ function chat(previous, sent = false) {
 
 function emptyPlaces() {
   return `<div class="open-list"><strong>Restaurant undecided</strong>
-  <p class=sm>${m.host ? (m.suggest ? 'You and your guests can suggest places.' : 'Add a place whenever you’re ready.') : m.suggest ? 'Have a place in mind?' : e(m.organizer) + ' will choose a place.'}</p>
-  ${m.host || m.suggest ? b('add', ic('Plus', 17) + 'Suggest the first place', 'link mid-link') : ''}</div>`
+  ${m.host || m.suggest ? b('add', ic('Plus', 17) + 'Suggest the first place', 'link mid-link') : '<p class=sm>' + e(m.organizer) + ' will choose a place.</p>'}</div>`
 }
 function sharedMap(invited = false) {
   const located = m.zone || m.places.some((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon))
@@ -1958,7 +1959,7 @@ function render() {
       return vote()
     case 'check':
       return draw(
-        `${bar('table', '<b>Check tables</b>', null)}<div class=pad><h1>Table for ${m.guests.length}</h1><p class=copy>${when(m.date)} · ${e(m.area)}</p>${sp}${biltState.member ? b(connected() && biltState.tables ? 'liveTable' : 'bilt', 'Check tables with Bilt', 'btn pill') : ''}${automaticChecks()}${m.places.map((p) => place(p, 'detail:' + p.id, status(p))).join('')}<div class=soft>Choose a restaurant to enter seating times you’ve checked.</div>${b('bilt', 'Bilt dining options', 'link')}${b('editplan', 'Change time or area', 'link')}</div>`,
+        `${bar('table', '<b>Check tables</b>', null)}<div class=pad><h1>Table for ${m.guests.length}</h1><p class=copy>${when(m.date)} · ${e(m.area)}</p>${sp}${biltState.member ? b(connected() && biltState.tables ? 'liveTable' : 'bilt', 'Check tables with Bilt', 'btn pill') : ''}${automaticChecks()}${m.places.map((p) => place(p, 'detail:' + p.id, status(p))).join('')}${b('bilt', 'Bilt dining options', 'link')}${b('editplan', 'Change time or area', 'link')}</div>`,
       )
     case 'manageBooking':
       return manageBooking()
@@ -2900,7 +2901,7 @@ function bilt() {
   draw(`${bar(m.open.length && selected ? 'review' : 'table','<b>Bilt dining</b>',null)}<div class=pad>
     <h1>Table for ${m.guests.length}</h1><p class=copy>${when(m.date)} · Near ${fmt(m.time)} · ${e(m.area)}</p>${sp}
     ${connected() && biltState.tables ? b('liveTable','Check shortlist with Bilt','btn pill') +
-    sp + '<p class=sm>Checks last five minutes. A time must fit everyone’s reply before you can reserve.</p>' : ''}
+    sp + '<p class=sm>Checks last five minutes.</p>' : ''}
     ${automaticChecks()}
     <div role=status id=biltProgress>${m.checking?'Checking the shortlist…':e(m.checkError||'')}</div>
     ${m.places.map(p => place(p,'detail:' + p.id, status(p)) +

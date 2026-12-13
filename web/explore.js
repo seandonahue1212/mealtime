@@ -1,3 +1,4 @@
+import { sautePan } from './saute-pan.js'
 import { loadCities, newYork } from './cities.js'
 import { cityFeed, listingPhoto } from './city-feed.js'
 import { bookable } from './reservations.js'
@@ -17,22 +18,6 @@ const geoOK = (p) =>
   Math.abs(p.lon) <= 180
 const known = ['gran', 'white', 'odeon', 'bubby', 'pep', 'nobu', 'tamarind']
 const unavailable = new Set()
-const sautePan = `<svg class="saute-pan" viewBox="0 0 104 84" role="img" aria-label="Finding restaurants">
-  <ellipse cx="43" cy="75" rx="25" ry="2.5" fill="currentColor" opacity=".12"/>
-  <g class="saute-food">
-    <g class="saute-tomato">
-      <circle cx="28" cy="36" r="6" fill="currentColor"/>
-      <path d="M25 35q0-2 2-2" fill="none" stroke="white" stroke-linecap="round" stroke-width="1.6"/>
-    </g>
-    <path class="saute-leaf" fill="currentColor" d="M39 26Q37 14 53 13Q54 28 42 27l7-10Z"/>
-    <path class="saute-slice" d="M48 40q7 4 12-4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
-  </g>
-  <g class="saute-skillet" stroke="currentColor" stroke-width="3" stroke-linejoin="round">
-    <path fill="white" d="M62 53l29-13c4-2 7 4 2 6L63 57Z"/>
-    <path fill="currentColor" d="M13 50h56l-5 10q-3 6-10 6H29q-8 0-11-6Z"/>
-    <path d="M21 54h40" stroke="white" stroke-width="2" stroke-linecap="round"/>
-  </g>
-</svg>`
 // Keep directory IDs for maps, menus and shortlists. Only these reviewed
 // branches can resolve a venue photo, even when a chain shares a name.
 const branches = new Map(listings.map(([row, area]) => {
@@ -128,6 +113,14 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
   }
   window.addEventListener('scroll', () => expandPhoto(), { passive: true })
   reduced.addEventListener('change', () => expandPhoto())
+  function resetOpening() {
+    revealed = false
+    if (!state) return
+    state.scroll = 0
+    state.pinned = true
+    state.list.closest('section').style.setProperty('--intro-distance', introDistance + 'px')
+    expandPhoto(0)
+  }
   // A feed can sit behind a restaurant detail screen while lazy images load.
   // Keep data-a indices stable when dropping a failed card from either layer.
   document.addEventListener(
@@ -306,12 +299,13 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
   }
   function watchNext(s) {
     if (s.city) {
-      s.status.textContent = ''
-      if (s.city.loading) {
-        if (!s.shown.length) s.status.innerHTML = sautePan
-        else if (s.city.localCount != null) s.status.textContent = 'Finding nearby restaurants…'
+      if (s.city.loading && (!s.shown.length || s.city.localCount != null)) {
+        // Keep the animation running when a partial page arrives.
+        if (!s.status.querySelector('.saute-pan')) s.status.innerHTML = sautePan
         return
       }
+      s.status.textContent = ''
+      if (s.city.loading) return
       if (!s.city.hasMore && s.city.error && !s.list.querySelector('.venue-row')) {
         s.status.innerHTML = '<p>Couldn’t load restaurants. Please try again.</p>' + b('explore','Try again','link')
         return
@@ -427,6 +421,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     show,
     leave,
     locationPage,
+    resetOpening,
     resume() {
       if (!locating && app.querySelector('[data-locating]')) go('explore')
     },

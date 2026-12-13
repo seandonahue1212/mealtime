@@ -1481,7 +1481,7 @@ function loginPage() {
     <form id=credentials class="pad stack">
     ${emailInput('username')}
     ${input('password', 'Password', '', 'password', 'required minlength=12 maxlength=256 autocomplete=' + (signup ? 'new-password placeholder="At least 12 characters"' : 'current-password'))}
-    ${signup && canUpgrade() ? '<p class=sm>Your meals and profile will move to your new account. Sign in again on your other devices.</p>' : signup && get('meals', []).length ? '<p class=sm>Meals saved on this device will move to your new account.</p>' : ''}
+    ${signup && canUpgrade() ? '<p class=sm>Your meals and profile will move to your new account. Sign in again on your other devices.</p>' : ''}
     <button type=submit data-a=authenticate class="btn pill"><span class=btn-label>${signup ? 'Create account' : 'Sign in'}</span></button>
     ${signup && !legacySession() ? b('login', 'Already have an account? Sign in', 'link') : ''}
     </form>`)

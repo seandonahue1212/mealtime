@@ -22,7 +22,7 @@ function dinner(answer = true) {
   const place = m.places[0]
   const record = () => ({
     ...seat, count: 2, rev: bookingRevision(m), date: m.date, checked: place.checked,
-    recordExisting: true, confirmed: true, relayed: true,
+    recordExisting: true, confirmed: true,
   })
   return { m, host, guest, place, seat, act, record, reply }
 }
@@ -43,7 +43,7 @@ test('only the host can record an existing booking after a manual check expires'
   assert.throws(() => act(guest, 'confirm', record()), /Host only/)
   const request = record()
   for (const change of [
-    { recordExisting: false }, { confirmed: false }, { relayed: false }, { rev: -1 },
+    { recordExisting: false }, { confirmed: false }, { rev: -1 },
     { pid: 'pep' }, { time: 1170 }, { count: 3 }, { date: '2099-12-20' }, { checked: 0 },
   ]) assert.throws(() => act(host, 'confirm', { ...request, ...change }))
   act(guest, 'message', { text: 'See you there!' })

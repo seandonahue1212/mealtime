@@ -1496,12 +1496,6 @@ function dietField(u) {
   return `<div class=diet-field>${preference('diet', 'Dietary needs', u.diet, 'Optional')}
     <input type=hidden name=bookingDiet value="${e(selected || '')}"></div>`
 }
-function externalNote() {
-  if (!m.reservationNote) return ''
-  return `<p class=copy>${e(m.reservationNote)}</p>
-    ${b('copyNote','Copy allergy note','link')}
-    ${toggle('relayed','I added the note to my external booking or told the restaurant',false)}`
-}
 function diningFields(u) {
   return input('budget', 'Max per person before tax and tip ($)', u.budget || '', 'number', 'min=1 max=100000 placeholder="No limit"') +
     preference('cuisine', 'Favorite cuisine', u.cuisine, 'Any cuisine') +
@@ -1901,7 +1895,7 @@ function review() {
     Object.assign(lastReview, { recordExisting: true, date: m.date, checked: p.checked })
     draw(`${bar('table', '<b>Existing booking</b>', null)}<div class=pad>${details}${sp}
     <p class=soft>The availability check expired. Check these details against your confirmation. Saving updates the group only. It won’t send a reservation. ${menuNotice}</p>
-    ${externalNote()}${mealChecks(p)}${termsPanel}</div>
+    ${mealChecks(p)}${termsPanel}</div>
     ${foot(b('confirm', 'Record existing booking') + backButton('table', 'Back to table', 'link'))}`)
     return fillTerms(p)
   }
@@ -1935,7 +1929,7 @@ function review() {
    <p class=sm>Before tax and tip. Enter 0 only if the restaurant confirmed there’s no minimum. For a group minimum, split evenly and round up to the next cent.</p>
    <label class="between toggle">The restaurant confirmed this amount and can seat ${m.guests.length} at ${fmt(t)} on ${when(m.date)}.<input name=accepted type=checkbox required></label>
    ${b('confirmTerms','Save and check group fit','btn ghost')}</form>` : ''}
- ${live && m.reservationNote ? '<details><summary>Booking outside Mealtime?</summary>' + externalNote() + '</details>' : externalNote()}${mealChecks(p)}${termsPanel}${menuPanel}
+ ${mealChecks(p)}${termsPanel}${menuPanel}
  ${live || (waitingForMenu && needsTermsCheck(p, t)) ? direct : ''}
  ${!live && !waitingForMenu ? b('copyPlan','Copy booking details','link') : ''}
  ${!waitingForMenu && connected() && biltState.tables?b('liveTable','Find a replacement','link'):''}
@@ -2023,6 +2017,7 @@ function done() {
   const p = find(m.booked.pid)
   draw(`${bar('home', '', 'options', 'Ellipsis')}<div class="mid pad">${sp}<div class="ctr red">${ic(m.menuPending ? 'Clock' : 'CircleCheck', 18)}${reservationLabel()}</div><h1>${e(p.name)}</h1><p class=table-when>${when(m.date)} · <strong>${fmt(m.booked.time)}</strong></p>
  ${m.booked.source !== 'Bilt' ? '<p class=sm>Reported by the host</p>' : ''}
+ ${m.booked.source !== 'Bilt' && (m.me.bookingDiet || m.me.shareAllergies) ? '<p class=sm>Mealtime couldn’t send your allergies for this booking. Tell the restaurant directly.</p>' : ''}
  ${needsTermsCheck(p, m.booked.time) ? '<p class=soft>' + e(partyTerms(p)) + '</p>' + restaurantContact(p) : ''}
  ${m.menuRequired ? `<p class=copy>${m.menuAgree} of ${m.guests.length} agreed${m.menuQuote.unavailable ? ' · terms need review' : ' to $' + m.menuQuote.price + ' each before tax'}</p>
    ${b('receipt', m.me.menu ? 'Review or withdraw menu choice' : menuAction(), m.me.menu ? 'link' : 'btn pill')}` : ''}
@@ -2825,16 +2820,6 @@ async function action(cmd, source) {
       try {await navigator.clipboard.writeText(text);return toast('Copied booking details')}
       catch{return shareText(text)}
     }
-    case 'copyNote':
-      if (!m.host || !m.reservationNote) return
-      if (document.querySelector('[data-screen=review]') && lastReview?.rev !== m.bookingRev)
-        return go('table')
-      try {
-        await navigator.clipboard.writeText(m.reservationNote)
-        return toast('Copied. Paste the full note into the reservation.')
-      } catch {
-        return toast('Select the full allergy note above and copy it manually.')
-      }
     case 'proceed': {
       const count = m.guests.length, rev = m.bookingRev
       if (!await decision('Continue with ' + count + ' confirmed? Exclude ' + m.awaiting + ' unanswered guests from this date. They can rejoin before booking.', 'Continue')) return
@@ -2859,19 +2844,11 @@ async function action(cmd, source) {
     case 'confirm': {
       const reviewed = lastReview
       if (!m.host || screen !== 'review' || !reviewed || reviewed.rev !== (m.bookingRev ?? m.rev)) return go('table')
-      const relayed = !!$('[name=relayed]')?.checked
-      if (m.reservationNote && !relayed) {
-        const checkbox = $('[name=relayed]')
-        const details = checkbox?.closest('details')
-        if (details) details.open = true
-        checkbox?.focus()
-        return toast('Add the note or tell the restaurant, then check the box.')
-      }
       if (reviewed.recordExisting && !await decision(
         'Does your confirmation match ' + find(reviewed.pid).name + ' on ' + when(reviewed.date) +
         ' at ' + fmt(reviewed.time) + ' for ' + reviewed.count + '?', 'Yes, save booking')) return
       try {
-        await change('confirm', { ...reviewed, confirmed: true, relayed })
+        await change('confirm', { ...reviewed, confirmed: true })
       } catch (err) {
         await openMeal(mid, code)
         if (!reviewed.recordExisting && resumeConfirmation(reviewed)) return
@@ -3374,7 +3351,7 @@ function reservationPage() {
     ${r.platform ? field('Utensils','Provider',r.platform) : ''}
     ${r.seats?.length ? '<label>Seating<select id=seat required><option value="">Choose a seating type</option>' +
       r.seats.map(v=>'<option value="'+e(v)+'">'+e(({indoor:'Indoor',bar:'Bar',highTop:'High top',outdoor:'Outdoor'})[v] || v)+'</option>').join('') + '</select></label>' : ''}
-    ${r.note ? '<p class=sm>' + e(r.note) + '</p>' : ''}${reservationTerms(p, r.terms)}
+    ${reservationTerms(p, r.terms)}
     ${sp}<div class=soft>This makes a real reservation on your Bilt account. Check the details carefully. Test checkout is separate.</div>
     </div>${foot(b('reserveNow','Confirm real reservation') + b('table','Cancel','link','data-nav=close'))}`)
 }

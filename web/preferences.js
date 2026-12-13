@@ -165,7 +165,6 @@ function openDiet(trigger, icon) {
       <button type=button class=close-custom aria-label="Cancel custom allergen">${icon('X', 17)}</button>
     </div>
     <div role=alert></div>
-    <div class=sm>New allergies go in the host’s booking note.</div>
     <div class=pref-list></div>
     <div class="between diet-actions">
       <button type=button class="link other-pref">${icon('Plus', 16)}Other</button>

@@ -310,7 +310,7 @@ async function recheck(member, m, x, verify) {
   )
   const note = reservationNote(m)
   const field = noteRequest(member.booking, note)?.name
-  check(!note || field, 'Bilt cannot send the full allergy note for this table. Copy it and book directly with the restaurant.')
+  check(!note || field, 'Bilt cannot send all requests for this table. Choose another time or book directly with the restaurant.')
   const args = argumentsFor(member.booking, plan, place, found.match, slot, note)
   check(args, 'This table needs additional information. Reserve directly.')
   const terms = []
@@ -354,7 +354,9 @@ export async function previewBooking(member, token, m, x, verify = checkPolicy) 
   if (details.url) return details
   const ticket = id()
   previews.set(token, { ticket, details, seating, until: Date.now() + 90000 })
-  return { ...details, ticket }
+  // Compare the full note on confirmation, but never send it to the host.
+  const { note, field, ...review } = details
+  return { ...review, ticket }
 }
 // Save a durable lock before sending a non-idempotent request. On an uncertain
 // outcome it survives process restarts, so another click cannot book twice.

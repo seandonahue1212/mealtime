@@ -576,10 +576,10 @@ test('Shared allergy note reaches a supported OpenTable or Resy call only after 
     member.data.platform_info[platform].booking_method = 'api'
     delete m.places[0].biltId
     applyLookup(m, await lookup(member,m,'gran'))
-    assert.equal(getView(m,host).reservationNote,note)
+    assert.doesNotMatch(JSON.stringify(getView(m,host)), /kiwi|reservationNote/i)
     assert.doesNotMatch(JSON.stringify(getView(m,guest)), /Sesame|Vegan|reservationNote/)
     const r = await previewBooking(member,token,m,{pid:'gran',time:1185,rev:m.rev})
-    assert.equal(r.note,note)
+    assert.doesNotMatch(JSON.stringify(r), /kiwi|sesame|peanut|special_requests|guest_notes/i)
     assert.doesNotMatch(JSON.stringify(member.calls), /Sesame|Kiwi|Peanut/)
     await reserve(member, token, m, {confirmed:true, ticket:r.ticket, seat:'indoor'}, async()=>{m.rev++})
     assert.equal(member.calls.at(-1)[1][field],note)
@@ -593,9 +593,9 @@ test('Do not truncate, silently drop, or send changed requests to a booking tool
   const {m, member, preview, submit, calls} = await group()
   const diner = Object.values(m.members)[1]
   Object.assign(diner, {diet:'Peanut allergy',shareAllergies:true})
-  await assert.rejects(preview(), /allergy note/)
+  await assert.rejects(preview(), /cannot send all requests/)
   member.booking.inputSchema.properties.specialRequests = {type:'string',maxLength:5}
-  await assert.rejects(preview(), /allergy note/)
+  await assert.rejects(preview(), /cannot send all requests/)
   member.booking.inputSchema.properties.specialRequests = {anyOf:[{type:'null'}, {type:'string'}]}
   const review = await preview()
   diner.diet = 'Egg allergy'
@@ -603,7 +603,7 @@ test('Do not truncate, silently drop, or send changed requests to a booking tool
   assert.deepEqual(calls, [])
 })
 
-test('External handoff requires acknowledgement and never appends health information to a URL', async () => {
+test('External handoff exposes no group note and can be recorded without a host relay', async () => {
   const {m,host,token} = await group()
   const member = biltDining()
   const [a,b] = Object.values(m.members)
@@ -615,9 +615,9 @@ test('External handoff requires acknowledgement and never appends health informa
   const x = {action:'confirm',pid:'gran',time:1185,count:2,rev:m.rev,confirmed:true}
   const r = await previewBooking(member,token,m,x)
   assert.equal(r.url, member.slot.booking_url)
-  assert.doesNotMatch(getView(m,host).reservationNote,/Egg/)
-  assert.throws(()=>mutate(m,host,x), /allergy note/)
-  mutate(m,host,{...x,relayed:true})
+  assert.doesNotMatch(JSON.stringify(r), /Egg|kiwi|note/i)
+  assert.doesNotMatch(JSON.stringify(getView(m,host)), /Egg|reservationNote/)
+  mutate(m,host,x)
   assert.ok(m.booked)
 })
 

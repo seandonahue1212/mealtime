@@ -504,7 +504,7 @@ export function getView(m, key, code) {
     me: { ...u, menu: menu.participants.includes(u) },
     version: [m.plan, m.booked?.at || 0, m.reopened?.at || 0,
       ...(booked && menuRequired ? [menu.quote.version, menu.pending, m.menuRound || 0] : [])].join('-'),
-    ...(host ? { reservationNote: reservationNote(m), recoverable } : {}),
+    ...(host ? { recoverable } : {}),
     booked: u.needsReply ? undefined : booked,
     closedForMe: !!booked && !!u.needsReply,
     awaiting: awaitingReplies(m),
@@ -853,8 +853,6 @@ export function mutate(m, key, x, verified) {
             (existing ? recoverable : open).some((y) => y.pid === x.pid && y.time === x.time),
           'The group or table changed. Please recheck it.',
         )
-        check(!reservationNote(m) || x.relayed === true,
-          'Add the allergy note to the reservation or contact the restaurant first.')
         check(x.confirmed === true, 'Confirm the booking first.')
         m.booked = { pid: p.id, time: x.time, count: x.count, at: Date.now(), source: 'Host' }
         return

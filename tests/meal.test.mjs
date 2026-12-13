@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { create, mutate, getView, match, id, member } from '../netlify/server/meal.mjs'
+import { create, mutate, getView, match, id, member, reservationNote } from '../netlify/server/meal.mjs'
 import { areaLabel, distance, nearby, radiusAtZoomZero } from '../web/area.js'
 import { purpose, start } from '../scripts/member.mjs'
 const h = id(),
@@ -48,7 +48,7 @@ test('booking notes follow the picker without exposing old private allergies or 
   const { m, act, join } = setup({
     diet:'Vegan, Peanut allergy, Tree nut allergy', bookingDiet:'Peanut, Tree nut, Vegan, bogus',
   })
-  const note = () => getView(m, h).reservationNote
+  const note = () => reservationNote(m)
   join({ diet:'Egg allergy', shareAllergies:false, bookingDiet:'Egg' })
   assert.equal(note(), 'Food allergies: Peanut, Tree nut. Please discuss with diners before serving.')
   assert.doesNotMatch(JSON.stringify(getView(m, g)), /Tree nut|reservationNote/)
@@ -56,6 +56,7 @@ test('booking notes follow the picker without exposing old private allergies or 
   assert.equal(note(), 'Food allergies: Peanut (2 diners), Tree nut, Kiwi. Please discuss with diners before serving.')
   act(g, 'reply', { budget:25 })
   assert.match(note(), /Kiwi/)
+  assert.doesNotMatch(JSON.stringify(getView(m, h)), /Kiwi|Egg allergy|reservationNote/)
   act(g, 'reply', { diet:'Egg allergy', bookingDiet:'' })
   act(h, 'reply', { diet:'Vegan', bookingDiet:'Peanut, Tree nut' })
   assert.ok(!note())
@@ -392,16 +393,16 @@ test('Two people each consent privately, choosing the least group movement', () 
 test('New-date exclusions, declines and pending seats cannot contribute to booking notes or confirmations', () => {
   const {m,act,join} = setup()
   join({diet:'Egg allergy',shareAllergies:true})
-  assert.match(getView(m,h).reservationNote,/Egg/)
+  assert.match(reservationNote(m),/Egg/)
   act(h,'edit',{title:'Later',area:m.area,time:m.time,date:'2099-12-22'})
-  assert.equal(getView(m,h).reservationNote,'')
+  assert.equal(reservationNote(m),'')
   assert.throws(()=>act(g,'proceed',{rev:m.rev,count:1}))
   assert.throws(()=>act(h,'proceed',{rev:m.rev,count:2}))
   act(h,'proceed',{rev:m.rev,count:1})
   assert.equal(getView(m,h).awaiting,0)
   act(h,'settings',{invite:false})
   act(friend,'join',{...act(h,'link'),start:1100,end:1200,diet:'Kiwi',shareAllergies:true,dateVersion:1})
-  assert.equal(getView(m,h).reservationNote,'')
+  assert.equal(reservationNote(m),'')
   act(h,'slots',{pid:'gran',count:1,date:m.date,times:[1170]})
   act(h,'confirm',{pid:'gran',count:1,time:1170,confirmed:true,rev:m.rev})
   assert.equal(getView(m,g).booked,undefined)

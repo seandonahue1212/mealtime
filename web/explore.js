@@ -5,6 +5,7 @@ import { bookable } from './reservations.js'
 import listings from './explore-list.js'
 import { nycPlace } from './nyc.js'
 import { neighborhood } from './districts.js'
+import { lastMealArea, namedArea } from './meal-location.js'
 import { featuredKey, areas, localCatalog, period, serviceScore } from './neighborhoods.js'
 import { distance } from './area.js'
 import { neighborhoodWheel, closeNeighborhoodWheel } from './neighborhood-wheel.js'
@@ -147,7 +148,9 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     },
     true,
   )
+  let lastLabel
   try {
+    lastLabel = localStorage.getItem('lastExploreLabel')
     saved = JSON.parse(localStorage.getItem('exploreArea'))
   } catch {}
   if (!geoOK(saved) || typeof saved.label !== 'string') saved = null
@@ -197,7 +200,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
       locating = false
       selected = p
       try {
-        if (save) localStorage.setItem('exploreArea', JSON.stringify(p))
+        if (save && !p.gps) localStorage.setItem('exploreArea', JSON.stringify(p))
         else localStorage.removeItem('exploreArea')
       } catch {}
     }
@@ -205,6 +208,32 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     state.unsubscribe?.()
     state = null
     closeNeighborhoodWheel(app, () => go('explore'))
+  }
+  async function placeAt(position) {
+    const { latitude: lat, longitude: lon } = position.coords
+    const label = neighborhood({ lat, lon })
+    const city = !label && await loadCities().then(index => index.near({ lat, lon })).catch(() => null)
+    return { ...city, lat, lon, label: label || city?.label || 'Current location', gps: true }
+  }
+  function rememberLocation(place) {
+    // Keep only a public area name between visits, never the device coordinates.
+    if (!namedArea(place.label)) return
+    lastLabel = place.label
+    try { localStorage.setItem('lastExploreLabel', lastLabel) } catch {}
+  }
+  async function editorPosition(signal) {
+    // A manual search can outlive a trip. Refresh only with existing permission.
+    try {
+      const permission = await navigator.permissions?.query({ name: 'geolocation' })
+      if (permission?.state !== 'granted' || signal.aborted) return
+      const position = await currentPosition(true)
+      if (!position || signal.aborted) return
+      const place = await placeAt(position)
+      if (!signal.aborted && namedArea(place.label)) {
+        rememberLocation(place)
+        return place
+      }
+    } catch {}
   }
   function locate(initial = false) {
     const id = ++locationRequest
@@ -216,11 +245,10 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
       if (id !== locationRequest) return
       if (btn && !app.contains(btn) && !app.querySelector('[data-locating]')) { locating = false; return }
       if (position) {
-        const { latitude: lat, longitude: lon } = position.coords
-        const label = neighborhood({ lat, lon })
-        const city = !label && await loadCities().then(index=>index.near({lat,lon})).catch(()=>null)
+        const place = await placeAt(position)
         if (id !== locationRequest) return
-        selected = { ...city, lat, lon, label: label || city?.label || 'Current location', gps: true }
+        selected = place
+        rememberLocation(place)
         if (btn && app.contains(btn)) return choose(selected, false)
         if (!state) warm(selected, true)
       } else if (btn && app.contains(btn)) {
@@ -233,9 +261,10 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     if (!navigator.geolocation) return finish()
     currentPosition(initial).then(finish)
   }
-  function locationPage() {
+  function locationPage(meals) {
     const source = state.list.closest('section').querySelector('.feed-location')
-    const current = source.querySelector('.area-label').textContent
+    const current = namedArea((selected || saved)?.label) || namedArea(lastLabel) ||
+      lastMealArea(meals) || namedArea(state.center.label)
     const prefix = source.querySelector('.meal-prefix').textContent
     draw(
       '<div class="between pad wheel-actions">' +
@@ -244,13 +273,13 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
         '<button class=link type=submit form=area-search hidden>Find</button></div>' +
       '<form id=area-search><div class=area-phrase><h1>' + e(prefix) + '</h1>' +
         '<div class=area-wheel><div class=wheel-names></div>' +
-        '<input aria-label="City or area" role=combobox aria-controls=city-options aria-expanded=false aria-autocomplete=list placeholder="US city" name=q value="' + e(current) +
+        '<input aria-label="City or area" role=combobox aria-controls=city-options aria-expanded=false aria-autocomplete=list placeholder="' + e(current || 'City or area') + '" name=q value="' + e(current) +
         '" autocomplete=off spellcheck=false required maxlength=120 enterkeyhint=search></div></div>' +
         '<div class=area-results id=city-options role=listbox aria-label="Cities and neighborhoods" aria-live=polite></div></form>' +
       b('locate', ic('Navigation', 18) + 'Use my location', 'link wheel-gps'),
     )
     cleanup = new AbortController()
-    neighborhoodWheel(app, source, state.center, choose, cleanup.signal, warm)
+    neighborhoodWheel(app, source, state.center, choose, cleanup.signal, warm, editorPosition)
   }
   function markup(p, i, s) {
     const miles = distance(s.center, p)

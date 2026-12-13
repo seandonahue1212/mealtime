@@ -7,6 +7,7 @@ import { neighborhood } from './districts.js'
 import { menuGuide, pricedItems, entreeTier } from './menu-guide.js'
 import { allergens } from './allergens.js'
 import { seatingInstant, futureSeating, futureMessage, nyClock } from './meal-time.js'
+import { bookingSummary } from './meal-location.js'
 import { agendaWatch } from './agenda.js'
 import { findMenuUrl } from './menu-link.js'
 import { menuSectionTitle, visibleMenu } from './menu-title.js'
@@ -323,7 +324,7 @@ function saveMeal(added = false) {
     version: m.version,
     guests: m.guests,
     host: m.host,
-    address: m.booked && m.places.find((p) => p.id === m.booked.pid)?.name,
+    ...bookingSummary(m),
     waiting: m.waiting,
     ask: m.booked ? undefined : m.ask?.time,
     approvals: m.host && !m.booked ? m.requests.length : 0,
@@ -1886,7 +1887,7 @@ function render() {
     case 'browse':
       return browsePage()
     case 'around':
-      return explore.locationPage()
+      return explore.locationPage(meals)
     case 'home':
       return homePage()
     case 'areaPicker':

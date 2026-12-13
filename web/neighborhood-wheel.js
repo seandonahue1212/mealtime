@@ -31,7 +31,7 @@ export function wheelGlide(position, dy, speed, step, count, reduced) {
   return { to, duration }
 }
 
-export function neighborhoodWheel(app, source, center, choose, signal, warm) {
+export function neighborhoodWheel(app, source, center, choose, signal, warm, editorPosition) {
   const page = app.firstElementChild
   const form = page.querySelector('#area-search')
   const input = form.elements.q
@@ -42,7 +42,9 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm) {
   const find = page.querySelector('[type=submit]')
   const close = page.querySelector('.wheel-actions .ball')
   document.title = source.textContent.trim()
-  const cycle = nearbyCycle(center, input.value)
+  const initial = input.value
+  const cycle = nearbyCycle(center, initial)
+  let prefill = initial === center.label ? center : areas.find(a => a.label === initial)
   const initialPrefix = prefix.textContent
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   const measure = document.createElement('span')
@@ -250,18 +252,32 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm) {
     paint(position + (event.deltaMode ? Math.sign(event.deltaY) : event.deltaY / step))
     timer = setTimeout(() => glide(Math.round(position), 190), 100)
   }, { passive:false })
-  input.onfocus = () => {
+  let checkedPosition = false
+  input.onfocus = async () => {
     stop()
     if (wheel.classList.contains('moving')) settle()
     wheel.classList.add('editing')
     input.select()
+    if (checkedPosition || generation || index !== middle) return
+    checkedPosition = true
+    const place = await editorPosition(signal)
+    if (!place || signal.aborted || generation || index !== middle ||
+        document.activeElement !== input || input.value !== initial) return
+    if (place.label === initial) return
+    prefill = place
+    input.value = input.placeholder = place.label
+    input.select()
+    find.hidden = false
+    underline()
   }
   const results = form.querySelector('.area-results')
   const search = page.querySelector('.city-search')
   let matches = [], active = -1, generation = 0, warmTimer
   void loadCities().then(indexData => {
-    if (!center.cityId || center.cityId === newYork || signal.aborted || index !== middle || motion || drag || form.classList.contains('typing')) return
-    const nearby = indexData.nearby(center).filter(v=>v.cityId !== center.cityId)
+    if (signal.aborted) return
+    prefill ??= indexData.search(initial).find(city => city.label === initial)
+    if (!prefill?.cityId || prefill.cityId === newYork || index !== middle || motion || drag || form.classList.contains('typing')) return
+    const nearby = indexData.nearby(prefill).filter(v=>v.cityId !== prefill.cityId)
     if (nearby.length < n-1) return
     const alternatives = nearby.slice(0,n-1)
     cycle.splice(1,n-1,...alternatives.filter((_,i)=>i%2===0),...alternatives.filter((_,i)=>i%2===1).reverse())
@@ -312,8 +328,9 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm) {
   }
   search.onclick = () => {
     input.focus({preventScroll:true})
-    input.value = ''
-    input.oninput()
+    input.select()
+    startSearch()
+    find.hidden = !input.value
   }
   input.oninput = async () => {
     const previous = matches[0]
@@ -386,9 +403,17 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm) {
     const typed = input.value.trim().toLowerCase()
     return cycle.find(a => a.label.toLowerCase() === typed)
   }
-  close.onclick = () => apply(currentChoice() || (form.classList.contains('typing') ? cycle[0] : cycle[index % n]))
+  close.onclick = () => apply(!generation && index === middle ? cycle[0] :
+    currentChoice() || (form.classList.contains('typing') ? cycle[0] : cycle[index % n]))
   form.addEventListener('submit', async event => {
     event.preventDefault()
+    if (!generation && index === middle) {
+      if (!prefill) await loadCities().catch(() => {})
+      if (generation || signal.aborted || index !== middle) return
+      if (prefill) return choose(prefill, !prefill.gps)
+      return input.oninput()
+    }
+    if (index !== middle && input.value === cycle[index % n].label && active < 0) return apply(cycle[index % n])
     if (!form.classList.contains('typing')) return apply(currentChoice() || cycle[index % n])
     const id = generation
     await loadCities().catch(()=>{})

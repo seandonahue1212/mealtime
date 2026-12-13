@@ -1,6 +1,7 @@
 import { scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import { check, hash, id, hasReply, getView } from './meal.mjs'
+import { bookingSummary } from '../../web/meal-location.js'
 
 const derive = promisify(scrypt)
 const lifetime = 30 * 86400
@@ -173,7 +174,7 @@ export async function dashboard(account, read) {
           excluded: !!v.me?.excluded,
           version: v.version,
           needsReply: !!v.me?.needsReply,
-          address: v.booked && v.places.find((p) => p.id === v.booked.pid)?.name,
+          ...bookingSummary(v),
         }
       }),
     )

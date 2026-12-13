@@ -17,8 +17,12 @@ async function review() {
       if (request.resourceType() === 'image' && request.url().includes('/venue-')) localImages.push(request.url())
     })
     const session = Promise.withResolvers()
+    const meals = [{ done:true, date:'2022-02-01', time:1080, area:'Asheville, NC', diningArea:'Royal Pines, NC' }]
     await page.route('**/api', async route => {
-      if (route.request().postDataJSON().action === 'session') await session.promise
+      if (route.request().postDataJSON().action === 'session') {
+        await session.promise
+        return route.fulfill({ json: { meals } })
+      }
       return route.fulfill({ json: {} })
     })
     await page.route('**/city-restaurants?*', route => {
@@ -54,8 +58,60 @@ async function review() {
     await page.locator('#app .venue-row').first().waitFor()
     assert.deepEqual(localImages, [])
     assert.equal(await page.evaluate(() => localStorage.exploreArea), undefined)
-    assert.deepEqual(errors, [])
     console.log('Local photos started before session completion. Only the city ID and preview flag were sent.')
+    const field = page.locator('main #area-search input')
+    async function edit(expected) {
+      await page.locator('main .feed-location').click()
+      assert.equal(await field.inputValue(), expected)
+      await page.locator('main .city-search').click()
+      assert.equal(await field.inputValue(), expected)
+      assert.equal(await field.evaluate(q => q.value.slice(q.selectionStart,q.selectionEnd)), expected)
+    }
+    await edit('Knoxville, TN')
+    await page.keyboard.type('Boston')
+    assert.equal(await field.inputValue(), 'Boston')
+    await page.context().clearPermissions()
+    await page.addInitScript(() => {
+      if (sessionStorage.noGPS) navigator.geolocation.getCurrentPosition = (ok,fail) => fail()
+    })
+    await page.evaluate(() => { sessionStorage.noGPS = '1' })
+    await page.reload()
+    await edit('Knoxville, TN')
+    await page.evaluate(() => localStorage.removeItem('lastExploreLabel'))
+    await page.reload()
+    await edit('Royal Pines, NC')
+    await field.press('Enter')
+    await page.locator('main .feed-location', {hasText:'Royal Pines, NC'}).waitFor()
+    await page.reload()
+    await edit('Royal Pines, NC')
+    await field.fill('Boston, MA')
+    await field.press('Enter')
+    await page.locator('main .feed-location', {hasText:'Boston, MA'}).waitFor()
+    await page.reload()
+    await edit('Boston, MA')
+    await page.evaluate(() => sessionStorage.removeItem('noGPS'))
+    await page.context().grantPermissions(['geolocation'])
+    await page.reload()
+    await page.evaluate(() => {
+      navigator.geolocation.getCurrentPosition = ok => {
+        window.finishLocation = () => ok({ coords:{ latitude:40.722, longitude:-73.999 } })
+      }
+    })
+    await page.locator('main .feed-location').click()
+    await page.locator('main .city-search').click()
+    await page.waitForFunction(() => window.finishLocation)
+    await page.keyboard.type('Royal')
+    await page.evaluate(() => window.finishLocation())
+    assert.equal(await field.inputValue(), 'Royal')
+    await page.reload()
+    await page.locator('main .feed-location').click()
+    await page.locator('main .city-search').click()
+    await page.waitForFunction(() => document.querySelector('main #area-search input').value === 'Knoxville, TN')
+    await field.press('Enter')
+    await page.locator('main .feed-location', {hasText:'near me'}).waitFor()
+    assert.equal(await page.evaluate(() => localStorage.exploreArea), undefined)
+    assert.deepEqual(errors, [])
+    console.log('Location editing preserved current, remembered, and past meal areas in order.')
   } finally {
     await browser.close()
   }

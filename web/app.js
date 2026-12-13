@@ -2765,7 +2765,6 @@ function checkoutPage() {
     ? b(cart.access === 'protected' ? 'browserCart' : 'launchCart', 'Continue to Bilt')
     : b('prepareCart', cart?.status === 'STARTING' ? 'Resume checkout' : 'Review with Bilt')
   const message = expired ? 'Session expired' : labels[cart?.status]
-  const expiry = open && cart.expiresAt && new Date(cart.expiresAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})
   const notice = !biltState.staging ? 'Checkout is currently unavailable.' :
     !eligible ? (m.guests.length >= 12 ? 'Everyone must choose family style for parties of 12 or more.' :
       'Choose family style on the menu to continue.') :
@@ -2774,7 +2773,7 @@ function checkoutPage() {
     <p class=copy>${when(m.date)}</p>${sp}
     ${field('UsersRound','Family style',count + ' × $95')}
     ${field('ReceiptText','Subtotal','$' + 95 * count + '.00')}
-    <p class=sm>Before tax and tip${expiry ? ' · Expires ' + e(expiry) : ''}</p>
+    <p class=sm>Before tax and tip</p>
     ${message || changed ? `<div class=dining-note role=status>
       ${message ? '<strong>' + e(message) + '</strong>' : ''}
       ${changed ? `<p>This checkout is for an earlier plan. ${when(cart.date)} · ${cart.count} × $95 · $${95 * cart.count} subtotal</p>` : ''}

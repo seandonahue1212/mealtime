@@ -1,12 +1,15 @@
 import { load } from 'cheerio'
-import { extractTerms, pages } from './terms.mjs'
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { extractTerms, pages, termsVersion } from './terms.mjs'
 import { menuLocation, menuResults } from './menu-match.mjs'
 import { branchMenus, publicPage, venuePage } from '../../web/menu-link.js'
 import { nycMenu } from './nyc-menus.mjs'
 import { completeMenu, parseMenu, policyEvidence, savedMenu, seedTime, sources } from './menus.mjs'
 import { htmlMenu, structuredMenu, foodPdf, policyText } from './menu-html.mjs'
 import { restaurantMenu } from './menu-formats.mjs'
+import { addressText } from '../../web/nyc.js'
 import { featuredKey } from '../../web/neighborhoods.js'
+import { hiddenDinnerPanel, readDinnerPanel } from './dinner-panel.mjs'
 import { policyCache } from './policy-cache.mjs'
 
 export { publicPage }
@@ -53,12 +56,17 @@ function samePage(finalUrl, url) {
   return publicPage(finalUrl)?.replace(/\/$/, '') === url.replace(/\/$/, '')
 }
 
+// Count actual outbound menu attempts separately from browser previews,
+// policy checks and location searches. No restaurant or account identifiers.
+const menuAttempts = new AsyncLocalStorage()
 async function request(endpoint, body, signal, policy = false) {
   const key = process.env.STRING_API_KEY?.trim()
   const browser = endpoint === 'content'
   if (Date.now() < (browser ? browserResumeAt : resumeAt)) throw Error('Paused')
   if (key && policy) takePolicyRequest(browser)
   const api = browser ? 'https://browser.usestring.ai/v1/' : 'https://request.usestring.ai/v1/'
+  const counters = menuAttempts.getStore()
+  if (counters) counters[endpoint === 'search' ? 'searchAttempts' : 'fetchAttempts']++
   const response = await fetch(api + endpoint, {
     method: 'POST',
     redirect: 'error',
@@ -409,9 +417,10 @@ export const stringPausedUntil = () => resumeAt
 export const seedRefresh = seedTime + 7 * 24 * hour
 export function menuService(load = fetchMenu, now = Date.now, store) {
   const cache = new Map()
+  const stats = { shortlists:0, previews:0, foreground:0, hits:0, joined:0, deferred:0, loads:0, fetchAttempts:0, searchAttempts:0 }
+  let lastReport = now()
   async function refresh(p, key, entry, preview) {
-    if (store && !entry.checked) {
-      const saved = await store.read(key).catch(() => null)
+    function useSaved(saved) {
       if (
         usableMenu(saved) &&
         (saved.sections.length || !entry.menu.sections.length) &&
@@ -420,25 +429,54 @@ export function menuService(load = fetchMenu, now = Date.now, store) {
       ) {
         entry.menu = completeMenu(p.id, saved)
         entry.until = saved.updatedAt + (saved.sections.length ? 12 * hour : 60000)
+        entry.previewMiss = false
       }
+      return entry.until > now()
+    }
+    if (store && !store.acquire && !entry.checked) {
+      useSaved(await store.read(key).catch(() => null))
       entry.checked = true
     }
     const time = now()
     if (entry.until > time || (time < resumeAt && !sources.get(p.id)?.featured)) return entry.menu
-    const menu = completeMenu(p.id, await load(p, entry.menu).catch(() => entry.menu))
+    let publish
+    if (store?.acquire) {
+      publish = await store.acquire(key, preview, now, useSaved).catch(() => null)
+      if (!publish) {
+        if (entry.until > now()) stats.hits++
+        else stats.deferred++
+        return entry.menu
+      }
+    }
+    stats.loads++
+    const result = await menuAttempts.run(stats, async () => load(p, entry.menu)).catch(() => entry.menu)
+    const menu = completeMenu(p.id, result)
     const available = menu.sections.length || menu.source
     const changed = available && menu.updatedAt > (entry.menu.updatedAt || 0)
     const saveLink = !preview && entry.previewMiss && menu.source && !menu.sections.length
     // A preview miss only throttles other previews. Persisting it would
     // suppress the first explicit request on a different server instance.
-    entry.previewMiss = preview && !menu.sections.length
-    entry.until = now() + (!menu.sections.length ? 60000 : changed ? 12 * hour : hour / 2)
+    const miss = preview && !menu.sections.length
+    const until = now() + (!menu.sections.length ? 60000 : changed ? 12 * hour : hour / 2)
+    if (publish) {
+      const saved = miss ? null : available ? menu : entry.menu
+      const written = await publish(saved, changed && !miss ? 0 : until, miss).catch(() => false)
+      // An expired owner cannot populate the local cache with a stale result either.
+      if (!written) return entry.menu
+    } else if (store && !miss && (changed || saveLink)) await store.write(key, menu).catch(() => {})
+    entry.previewMiss = miss
+    entry.until = until
     if (available) entry.menu = menu
-    if (store && !entry.previewMiss && (changed || saveLink)) await store.write(key, menu).catch(() => {})
     return entry.menu
   }
 
-  return async function menuFor(p, preview = false) {
+  async function menuFor(p, preview = false) {
+    if (store?.acquire && now() - lastReport >= 60000) {
+      console.info('menu-usage', JSON.stringify(stats))
+      for (const k of Object.keys(stats)) stats[k] = 0
+      lastReport = now()
+    }
+    stats[preview ? 'previews' : 'foreground']++
     const featured = featuredKey(p)
     if (featured) p = { id: featured }
     const key = cacheKey(p)
@@ -458,15 +496,27 @@ export function menuService(load = fetchMenu, now = Date.now, store) {
       }
       cache.set(key, entry)
     }
-    if (!entry.pending) {
-      if (!preview && entry.previewMiss) entry.until = 0
-      if (entry.until > now()) return entry.menu
-      entry.pending = refresh(p, key, entry, preview).finally(() => {
-        delete entry.pending
-      })
+    if (entry.pending) {
+      stats.joined++
+      if (preview || !entry.previewing) return entry.pending
+      await entry.pending
+      if (entry.pending) return entry.pending
     }
+    if (!preview && entry.previewMiss) entry.until = 0
+    if (entry.until > now()) {
+      stats.hits++
+      return entry.menu
+    }
+    entry.previewing = preview
+    entry.pending = refresh(p, key, entry, preview).finally(() => {
+      delete entry.pending
+    })
     return entry.pending
   }
+  menuFor.stats = () => ({ ...stats })
+  // Count a persisted transition from no choices to a non-empty shortlist.
+  menuFor.recordShortlist = () => { stats.shortlists++ }
+  return menuFor
 }
 
 // Only the city directory calls these with canonical city labels and vetted listing URLs.
@@ -478,39 +528,209 @@ export async function listingSearch(label, signal, nearby = false) {
 }
 export const listingPage = (url, signal) => request('fetch', { url, format:'raw', executeJS:false }, signal)
 
+// Keep headings and paragraphs distinct. In particular, an inline <strong>
+// around a number or <br> within a deposit policy does not start a new rule.
+function policyBlocks(html) {
+  const $ = load(html)
+  // Keep static policy paragraphs printed on a booking form, never its
+  // controls, values or submitted data. FAQ answers must also be published
+  // in the page's structured data and match a visible question.
+  $(
+    'style,nav,footer,template,svg,noscript,iframe,[hidden],input,select,textarea,[contenteditable],form button',
+  ).remove()
+  $('form').each((_, form) => {
+    const paragraphs = $(form)
+      .find('p')
+      .filter((_, el) =>
+        /\b(?:parties|groups|reservations) (?:of |for |larger than |over )?\d+/.test(
+          $(el).text().toLowerCase(),
+        ),
+      )
+    $(form).replaceWith(paragraphs)
+  })
+  const published = []
+  $('script[type="application/ld+json"]').each((_, script) => {
+    let faq
+    try {
+      faq = JSON.parse($(script).text())
+    } catch {
+      return
+    }
+    if (faq?.['@type'] !== 'FAQPage' || !Array.isArray(faq.mainEntity)) return
+    for (const item of faq.mainEntity.slice(0, 40)) {
+      const text = item?.acceptedAnswer?.text
+      if (
+        typeof text !== 'string' ||
+        text.length > 3500 ||
+        typeof item.name !== 'string' ||
+        !/\breservations?\b/i.test(item.name)
+      )
+        continue
+      const answer = load(text)
+      answer('script,style,form,iframe,[hidden],[aria-hidden="true"]').remove()
+      answer('br,p').after(' ')
+      published.push({
+        question: item.name.trim(),
+        answer: answer('body').text().replace(/\s+/g, ' ').trim(),
+      })
+    }
+  })
+  $('script,head,[aria-hidden="true"],.w-tab-pane:not(.w--tab-active)').remove()
+  const blocks = []
+  let length = 0,
+    pending = ''
+  function flush(level) {
+    const text = pending
+      .replace(/[\u200b-\u200d]/g, ' ')
+      .replace(/[^\S\u2028]+/g, ' ')
+      .trim()
+    pending = ''
+    if (text) blocks.push({ text, level })
+  }
+  const stack = $('body').contents().toArray().reverse()
+  while (stack.length && length < 180000) {
+    const node = stack.pop()
+    if (!node) {
+      flush()
+      continue
+    }
+    if (node.type === 'text') {
+      pending += node.data
+      length += node.data.length
+      continue
+    }
+    if (node.type !== 'tag') continue
+    if (
+      node.name === 'button' &&
+      node.attribs['aria-expanded'] === 'false' &&
+      node.attribs['aria-controls']
+    ) {
+      flush()
+      const text = $(node).text().trim()
+      if (text.endsWith('?')) {
+        length += text.length
+        blocks.push({ text, level: 6, collapsed: true })
+        continue
+      }
+    }
+    if (
+      /^h[1-6]$|^(?:p|li|dt|dd|summary|blockquote|tr)$/.test(node.name) &&
+      !$(node).find('p,li,div,h1,h2,h3,h4,h5,h6').length
+    ) {
+      flush()
+      $(node).find('td,th').after(' ')
+      $(node).find('br').replaceWith('\u2028')
+      pending = $(node).text()
+      length += pending.length
+      flush(/^h/.test(node.name) ? +node.name[1] : undefined)
+      continue
+    }
+    if (/^(?:br|div|section|article|aside|address|header|main|li|ul|ol|table)$/.test(node.name)) {
+      flush()
+      stack.push(null)
+    }
+    for (let i = node.children.length - 1; i >= 0; i--) stack.push(node.children[i])
+  }
+  flush()
+  for (const { question, answer } of published) {
+    if (blocks.some((b) => b.text === question) && !blocks.some((b) => b.text === answer))
+      blocks.push({ text: question, level: 1 }, { text: answer })
+  }
+  return blocks
+}
+
+export function termsFromHtml(html, url) {
+  return extractTerms(policyBlocks(html), url)
+}
+
+// A correct street in a search result cannot resolve a page which mixes
+// locations. Only reviewed location URLs may bypass the search-result check.
+function otherLocation(blocks, address) {
+  const street = addressText(
+    address
+      .split(',')[0]
+      .replace(/\s*\([^)]+\)$/, '')
+      .replace(/^Near /i, ''),
+  )
+  if (!/^\d/.test(street)) return false
+  return blocks.some(({ text }) => {
+    const rest = (' ' + addressText(text) + ' ').replaceAll(' ' + street + ' ', ' ')
+    return /\b\d+ (?:[\p{L}\d]+ ){0,5}(?:st|ave|rd|blvd|broadway|pl|place|lane|ln|drive|dr|way|parkway|pkwy)\b/u.test(
+      rest,
+    )
+  })
+}
+
 // Only reviewed URLs or an official result matched to the branch can affect
 // eligibility. A submitted booking link alone never establishes a policy.
 const termsReads = new Map()
 export async function discoverTerms(p) {
   if (!process.env.STRING_API_KEY?.trim() || !p?.id || !p.address || !p.name) return
   const known = pages[p.id] || branchMenus.get(p.id)
-  const key=JSON.stringify([known||'',p.name,p.address])
-  const now=Date.now(), old=termsReads.get(key)
-  if(old && old.until>now) return old.read
-  const signal=AbortSignal.timeout(12500)
-  const read=(async()=>{
-    const targets=known?[{url:known}]:(await searchMenus(p,null,'official reservations group policies FAQ',signal))
-      .filter(r=>r.official && (r.branch || r.verify))
-    const rules=[], seen=new Set()
-    for(const target of targets){
-      if(!venuePage(target.url) || seen.has(target.url) || seen.size>=2 || signal.aborted) continue
+  const key = JSON.stringify([termsVersion, known || '', p.name, p.address])
+  const now = Date.now(),
+    old = termsReads.get(key)
+  if (old && old.until > now) return old.read
+  const signal = AbortSignal.timeout(12500)
+  const read = (async () => {
+    const targets = known
+      ? [{ url: known }]
+      : (await searchMenus(p, null, 'official reservations group policies FAQ', signal)).filter(
+          (r) => r.official && (r.branch || r.verify),
+        )
+    const rules = [],
+      seen = new Set()
+    let verified = false
+    for (const target of targets) {
+      if (!venuePage(target.url) || seen.has(target.url) || seen.size >= 2 || signal.aborted) continue
       seen.add(target.url)
-      const page=await request('content',{url:target.url,format:'html',timeout:'8s'},signal,true).catch(()=>null)
-      if(!page) continue
-      const $=load(page.html)
-      $('script,style,nav,footer,head,template,svg,noscript,iframe,[hidden],[aria-hidden="true"]').remove()
-      $('br,p,li,div,section,h1,h2,h3,h4,h5,h6').after('\n')
-      const body=$.root().text()
-      if(target.verify && !target.verify(body)) continue
-      rules.push(...extractTerms(body,target.url))
-      if(rules.length>=40) break
+      const page = await request(
+        'content',
+        { url: target.url, format: 'html', timeout: '8s' },
+        signal,
+        true,
+      ).catch(() => null)
+      if (!page) continue
+      const blocks = policyBlocks(page.html)
+      const body = blocks.map((b) => b.text).join('\n')
+      if (
+        !body ||
+        /access denied|just a moment|verify (?:you are|you're) human|page not found/i.test(body) ||
+        (target.verify && !target.verify(body)) ||
+        (!known && otherLocation(blocks, p.address))
+      )
+        continue
+      verified = true
+      rules.push(...extractTerms(blocks, target.url))
+      if (
+        target.url === pages.pep &&
+        !rules.some((r) => r.type === 'wholeTable' && r.service === 'dinner') &&
+        hiddenDinnerPanel(load(page.html)) &&
+        !signal.aborted &&
+        Date.now() >= browserResumeAt
+      ) {
+        // Only the visible, activated panel can supplement the ordinary read.
+        try {
+          takePolicyRequest(true)
+          const panel = await readDinnerPanel(signal)
+          if (panel)
+            rules.push(
+              ...termsFromHtml(panel, pages.pep)
+                .filter((r) => r.type === 'wholeTable' && r.service === 'dinner')
+                .map((r) => ({ ...r, interactive: true })),
+            )
+        } catch {
+          /* Preserve the verified public page if the panel could not open. */
+        }
+      }
+      if (rules.length >= 40) break
     }
-    if(!rules.length) return
-    return {rules:rules.slice(0,40),checkedAt:Date.now(),mode:'browser'}
-  })().catch(()=>undefined)
-  if(termsReads.size>=500) termsReads.delete(termsReads.keys().next().value)
-  const entry={read,until:now+600000}
-  termsReads.set(key,entry)
-  if(await read) entry.until=now+12*hour
+    if (!verified) return
+    return { version: termsVersion, rules: rules.slice(0, 40), checkedAt: Date.now(), mode: 'browser' }
+  })().catch(() => undefined)
+  if (termsReads.size >= 500) termsReads.delete(termsReads.keys().next().value)
+  const entry = { read, until: now + 600000 }
+  termsReads.set(key, entry)
+  if ((await read)?.rules.length) entry.until = now + 12 * hour
   return read
 }

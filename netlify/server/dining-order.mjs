@@ -21,28 +21,64 @@ function directory(venues) {
   return catalogs.get(venues)
 }
 
+// A one-time check returns only these status labels to the authorizing session.
+// Never reuse cached matches, attach the result to a meal or enable ranking.
+export async function checkMemberDining(member, venues, now = Date.now()) {
+  const report = {history:'unavailable',offers:'skipped'}
+  await readDining(member, venues, now, report)
+  if (member.until <= Date.now()) throw Error('Connect Bilt again.')
+  return report
+}
+
+export async function memberDining(member, venues, now = Date.now()) {
+  return readDining(member, venues, now, {})
+}
+
 // No discovery request carries a member's merchant names. Match only known
 // branches and discard descriptions, transaction amounts and dates immediately.
-export async function memberDining(member, venues, now = Date.now()) {
+async function readDining(member, venues, now, report) {
   const { places } = directory(venues)
   async function rows(name, field) {
     const tool = member.tools.find(t => t.name === name && t.inputSchema && (!t.inputSchema.type || t.inputSchema.type === 'object'))
     const args = tool && argsFor(tool, now)
     if (!args || (field === 'transactions' && !(args.start_date && args.end_date))) return
-    const result = await member.read(name, args)
+    const status = field === 'transactions' ? 'history' : 'offers'
+    let result
+    try {
+      result = await member.read(name, args)
+    } catch (error) {
+      if (error.retryAt || error.message === 'Connect Bilt again.') throw error
+      if (status === 'history' && error.code === 'CARD_NOT_FOUND') report.history = 'noCard'
+      return
+    }
     const values = [result].flat()
-    if (values.some(v => !v || v.error || v.error_code || v.success === false)) return
-    const payloads = values.map(v => v.data ?? v)
-    if (payloads.some(v => v.error || v.error_code || v.success === false)) return
+    const payloads = values.map(v => v?.data ?? v)
+    const all = [...values,...payloads]
+    if (status === 'history' && all.some(v => v?.error_code === 'CARD_NOT_FOUND')) report.history = 'noCard'
+    if (all.some(v => !v || v.error || v.error_code || v.success === false)) return
     const lists = payloads.map(v => v[field]).filter(Array.isArray)
-    if (lists.length) return lists.flat()
+    if (!lists.length) { report[status] = 'unrecognized'; return }
+    const rows = lists.flat()
+    if (!rows.length) report[status] = 'empty'
+    else if (status === 'history') {
+      const recognized = rows.some(row => {
+        const date = row?.transaction_date ?? row?.transactionDate ?? row?.posted_date ?? row?.postedDate ?? row?.date
+        const amount = row?.amount_cents ?? row?.amountCents ?? row?.transaction_amount ?? row?.transactionAmount ?? row?.amount
+        return typeof date === 'string' && Number.isFinite(Date.parse(date)) &&
+          ['string','number'].includes(typeof amount) && String(amount).trim() && Number.isFinite(Number(amount))
+      })
+      if (!recognized) { report.history = 'unrecognized'; return }
+      report.history = 'returned'
+    } else report.offers = 'returned'
+    return rows
   }
   const history = await rows('get_bilt_card_transactions', 'transactions')
   if (!history) return
-  const offers = await rows('get_offers', 'offers').catch(error => {
-    if (error.retryAt || error.message === 'Connect Bilt again.') throw error
-  })
+  report.offers = 'unavailable'
+  const offers = await rows('get_offers', 'offers')
   const profile = diningProfile(places, history, offers, [], now, true)
+  if (profile.branches.length) report.history = 'matched'
+  if (profile.benefits.length) report.offers = 'matched'
   if (member.until <= Date.now() || !(profile.branches.length || profile.benefits.length)) return
   return {
     until: member.until, branches: profile.branches, kinds: profile.kinds,

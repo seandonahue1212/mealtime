@@ -2,9 +2,10 @@ import { check, hash, id, partyKey, match, bookingRevision, awaitingReplies, pos
 import { localWindow } from './tables.mjs'
 import { lookup, applyLookup } from './bilt.mjs'
 import { discoverTerms, checkPolicy } from './string.mjs'
+import { currentTerms, termsVersion } from './terms.mjs'
 
-// No session material goes in the meal. A replacement worker needs its own
-// authenticated host session and may resume only these read-only checks.
+// No session material goes in the meal. A replacement worker needs either a
+// host session or an active background grant for these read-only checks.
 const signature = (m) =>
   hash(JSON.stringify([partyKey(m), m.plan, m.roster, m.date, m.time, m.places.map((p) => p.id)]))
 const current = (m, job) => m.rechecking?.id === job.id && m.rechecking.owner === job.owner &&
@@ -62,7 +63,20 @@ export async function recoveryPolicy(p, discover = discoverTerms, verify = check
   if (facts || !p.rule || p.termsData?.rules?.length || !process.env.STRING_API_KEY?.trim()) return facts
   const result = await verify(p)
   if (result.status === 'verified')
-    return { rules:[], checkedAt:result.checkedAt, mode:result.mode, dedicated:true }
+    return { version:termsVersion, rules:[], checkedAt:result.checkedAt, mode:result.mode, dedicated:true }
+}
+
+// Resumed jobs and background refreshes can finish out of order. A current
+// extraction supersedes an older parser, even if both read the page at once.
+export function applyTerms(place, facts) {
+  if (!currentTerms(facts)) return false
+  const previous = place.termsData
+  if (facts.dedicated && previous?.rules?.length) return false
+  if (currentTerms(previous) && (facts.checkedAt <= previous.checkedAt ||
+      (previous.rules.length && !facts.rules.length))) return false
+  place.termsData = facts
+  delete place.termsPending
+  return true
 }
 
 // Persist each response independently. Checkpoints do not publish a partial
@@ -81,7 +95,7 @@ export async function gather(job, m, member, find = lookup, policy = recoveryPol
   // Leave enough time for application of the result before its freshness limit.
   for (const row of results) {
     if (row.data && job.until - row.data.checked >= 120000) delete row.data
-    if (row.terms && job.until - row.terms.checkedAt >= 12 * 3600000) {
+    if (row.terms && !currentTerms(row.terms, job.until)) {
       delete row.terms
       delete row.policyDone
     }
@@ -124,12 +138,12 @@ export function finishCheck(m, job, results, retryAt) {
   for (const { id } of job.places) {
     const p = m.places.find((p) => p.id === id)
     const row = results.find((r) => r.pid === id)
-    if (row?.terms && !(row.terms.dedicated && p.termsData?.rules?.length) && (!p.termsData || p.termsData.checkedAt < row.terms.checkedAt)) p.termsData = row.terms
+    applyTerms(p, row?.terms)
     if (row?.data?.pid === id) {
       try {
         applyLookup(m, row.data)
         delete p.checkFailed
-        if (!row.terms && !row.policyDone && !(p.termsData?.checkedAt > Date.now() - 12 * 3600000)) {
+        if (!currentTerms(p.termsData) && (!row.policyDone || row.terms || p.termsData)) {
           p.termsPending = true
           pending++
         } else delete p.termsPending

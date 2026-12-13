@@ -118,6 +118,7 @@ async function review(engine, reducedMotion) {
     await search.press('Escape')
     assert.equal(await diet.getAttribute('aria-expanded'), 'false')
     assert.equal(await page.inputValue('#plan [name=diet]'), '')
+    await page.locator('main #plan [name=invite]').check()
     await navigate(action('saveplan'), 'share', 'forward')
     assert.equal(await page.locator('main h1').innerText(), 'Dinner with friends')
     const invite = await page.locator('main .qr img').evaluate(img => new URL(img.src).searchParams.get('url'))
@@ -132,9 +133,45 @@ async function review(engine, reducedMotion) {
     if (process.env.OUT) await page.screenshot({path:process.env.OUT + '/' + engine.name() + '-preview.png'})
     assert.equal(new URL(invite).origin, new URL(url).origin)
     const guest = await browser.newPage()
+    guest.setDefaultTimeout(6500)
+    const catalog = Promise.withResolvers()
+    let agendaRequests = 0
+    await guest.route('**/places?*', async route => {
+      await catalog.promise
+      await route.continue()
+    })
+    await guest.route('**/api', async route => {
+      const { action, invite } = route.request().postDataJSON()
+      if (action === 'session' && !invite) agendaRequests++
+      if (action === 'venueMenu' || action === 'checkPolicy') return route.fulfill({json:{}})
+      return route.continue()
+    })
     await guest.goto(invite)
-    await guest.locator('main [data-screen=invitation] .gingham').waitFor({timeout:6500})
+    await guest.locator('main [data-screen=invitation] .gingham').waitFor()
     assert.equal(await guest.locator('main .preview-label').count(), 0)
+    await guest.locator('main [data-a=in]').click()
+    await guest.fill('main #reply [name=display]', 'Sam')
+    await guest.locator('main [data-a=reply]').click()
+    await guest.locator('main [data-screen=table]').waitFor()
+    // Opening the original link again should keep the existing seat even
+    // while the catalog is stalled, without loading the full dashboard.
+    await guest.goto('about:blank')
+    const session = guest.waitForResponse(r => r.url().endsWith('/api') &&
+      r.request().postDataJSON()?.action === 'session')
+    await guest.goto(invite)
+    await guest.locator('main [data-screen=table]').waitFor()
+    const profile = await (await session).json()
+    assert.equal(profile.account.name, 'Sam')
+    assert.equal('meals' in profile, false)
+    assert.equal(agendaRequests, 0)
+    catalog.resolve()
+    const agenda = guest.waitForResponse(r => r.url().endsWith('/api') &&
+      r.request().postDataJSON()?.action === 'session')
+    await guest.locator('main [data-a=home]').first().click()
+    assert.equal((await (await agenda).json()).meals.length, 1)
+    await guest.locator('main .meal-item').first().waitFor()
+    await guest.locator('main [data-a=explore]').first().click()
+    await guest.locator('main .venue-row').first().waitFor()
     await guest.close()
     await navigate(page.locator('main .top [data-nav=close]'), 'share', 'close')
     // Creating a meal clears the stack. The first back arrow still slides.

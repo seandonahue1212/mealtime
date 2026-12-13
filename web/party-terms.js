@@ -2,6 +2,7 @@
 // restaurant's minimum is binding. Rounding the split up keeps it covered.
 export function partyPricing(place, count, quote) {
   if (!count) return {}
+  if (place.termsUnclear || place.policyReview) return {summary:'Confirm current terms with the restaurant'}
   const { minimum, threshold, price } = place
   const dollars = value => '$' + value.toLocaleString('en-US')
   if (minimum) {
@@ -31,9 +32,10 @@ export function policyExpiry(result, now = Date.now()) {
   return result?.checkedAt ? result.checkedAt + (result.mode === 'restaurant' ? 30000 : 300000) : now + 15000
 }
 
-// Policy evidence is public and can change without a new meal revision.
+// A policy may expire or be disputed without a new meal revision.
 export function policyChanged(previous, place) {
-  return !!previous?.policyReview !== !!place.policyReview ||
+  return !!previous?.termsUnclear !== !!place.termsUnclear ||
+    !!previous?.policyReview !== !!place.policyReview ||
     previous?.policy?.status !== place.policy?.status ||
     previous?.policy?.mode !== place.policy?.mode ||
     previous?.policy?.checkedAt !== place.policy?.checkedAt

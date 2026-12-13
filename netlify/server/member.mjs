@@ -106,6 +106,9 @@ export async function resumeMember(saved) {
     function parse(msg) {
       const detail = JSON.stringify(msg)
       if (/RATE_LIMITED/.test(detail)) retry(detail, result.headers.get('Retry-After'))
+      if (params.name === 'get_bilt_card_transactions' && (msg.error || msg.result?.isError) &&
+          /\bCARD_NOT_FOUND\b/.test(detail))
+        throw Object.assign(Error('Bilt Card unavailable.'), { code:'CARD_NOT_FOUND' })
       if (msg.error || msg.result?.isError)
         throw Error(
           /ACCESS_NOT_ENABLED/.test(JSON.stringify(msg))

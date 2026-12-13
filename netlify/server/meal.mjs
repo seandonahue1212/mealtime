@@ -174,13 +174,21 @@ export function create(x, key, verified) {
   return m
 }
 export const people = (m) => Object.values(m.members).filter((a) => !a.declined && !a.needsReply)
+// All surfaces use the same service, party and dedicated price check. Only
+// restaurant terms and freshness metadata are sent to clients.
+export function termsFor(place, date, time, count) {
+  return evaluate(place, date, time, count, Date.now(), !!cachedPolicy(place.id).policyReview)
+}
+export function policyStatus({ status, mode, checkedAt }) {
+  return { status, mode, checkedAt }
+}
 // Approval follows a diner and the actual menu obligation. Inventory refreshes
 // and unrelated replies can change the meal revision without changing either.
 export function menuAgreement(m, seat = m.booked ?? match(m).open[0]) {
   const place = m.places.find(p => p.id === 'gran')
   if (!place || (m.booked && m.booked.pid !== place.id)) return { participants: [], pending: false }
   const group = people(m)
-  const info = evaluate(place, m.date, seat?.pid === place.id ? seat.time : m.time, group.length)
+  const info = termsFor(place, m.date, seat?.pid === place.id ? seat.time : m.time, group.length)
   const required = group.length >= place.threshold
   const fee = info.fee || 0
   const price = Math.round(place.price * (100 + fee)) / 100
@@ -224,7 +232,7 @@ export const partyKey = m => hash(people(m).map(u=>u.id).sort().join(','))
 export function quoteKey(m){
   const seat=m.booked??match(m).open[0]
   const place=m.places.find(p=>p.id==='gran')
-  const info=evaluate(place||{},m.date,seat?.time??m.time,people(m).length)
+  const info=termsFor(place||{},m.date,seat?.time??m.time,people(m).length)
   return hash(JSON.stringify([m.plan,m.date,seat?.time??m.time,seat?.pid,place?.price,
     partyKey(m),menuParty(m),menuAgreement(m,seat).quote?.version,m.menuRound||0,info.detail]))
 }
@@ -248,22 +256,12 @@ export function match(m, { includeExpired = false, window } = {}) {
     statuses = {}
   for (const p of m.places) {
     const times = slots(m, p)
-    const eligible = t => {
-      const info = evaluate(p,m.date,t,group.length)
+    const eligible = (t, info = termsFor(p,m.date,t,group.length)) => {
       if (info.problem || incompatible(info,group)) return 'terms'
       if (group.some(u=>u.budget && Math.max(info.each||0,(info.minimum||0)/group.length)>u.budget)) return 'review'
       return ''
     }
-    const conflict = !cachedPolicy(p.id).policyReview && p.threshold <= group.length &&
-      group.some(u => u.budget && (p.price || p.minimum / group.length) > u.budget)
-    statuses[p.id] = conflict
-      ? 'review'
-      : times === null
-        ? 'unknown'
-        : times.length
-          ? 'conflict'
-          : 'sold'
-    if (conflict) continue
+    statuses[p.id] = times === null ? 'unknown' : times.length ? 'conflict' : 'sold'
     if (window) {
       statuses[p.id] = 'terms'
       for (let t = window.start; t <= window.end; t++) {
@@ -273,7 +271,10 @@ export function match(m, { includeExpired = false, window } = {}) {
     }
     const candidates = times ?? (includeExpired && slots(m, p, true))
     if (!candidates || !candidates.length) {
-      statuses[p.id] = eligible(m.time) || statuses[p.id]
+      // A restaurant taking larger groups by phone can have no online
+      // inventory. Preserve the direct path without manufacturing a seat.
+      const info = termsFor(p,m.date,m.time,group.length)
+      statuses[p.id] = eligible(m.time, info) || (info.contact ? 'contact' : statuses[p.id])
       continue
     }
     const options = candidates.filter(t=>!eligible(t))
@@ -350,6 +351,7 @@ function recoveryView(m, statuses) {
   const job = m.rechecking
   const interrupted = job && job.until <= Date.now()
   const retry = interrupted && job.retries === 0 && (!job.auto || m.autoCheck)
+  const background = m.autoCheck && m.autoGrant && m.autoUntil > Date.now()
   const progress = { checked: 0, failed: 0, pending: 0, total: m.places.length, remaining: 0 }
   for (const p of m.places) {
     const received = !interrupted && job?.rows?.some(row => row.pid === p.id && row.data)
@@ -361,8 +363,10 @@ function recoveryView(m, statuses) {
   }
   return {
     progress,
+    ...(background && { autoUntil:m.autoUntil }),
     preferBilt: !!m.preferBilt, autoCheck: !!m.autoCheck, recoverNeeded: !!(m.recoverNeeded || retry),
-    checkError: interrupted ? retry ? 'Check interrupted. Reconnect Bilt to resume or enter times directly.'
+    checkError: interrupted && retry && job.auto && background ? 'Check interrupted. Automatic retry pending.'
+      : interrupted ? retry ? 'Check interrupted. Reconnect Bilt to resume or enter times directly.'
       : 'Check interrupted. Check tables again or enter times directly.' : m.checkError,
     confirmation: m.confirmation,
   }
@@ -448,17 +452,23 @@ export function getView(m, key, code) {
       const visible = publicLinks(v)
       const site = venues.find(p => p.id === v.id)?.book || menuLocation(v.id)?.url
       if (site) visible.book = site
-      const detailAt = t=>evaluate(place,m.date,t,guests.length)
+      const detailAt = t=>termsFor(place,m.date,t,guests.length)
+      const { policy, policyReview } = cachedPolicy(v.id)
       const terms=detailAt(booked?.pid === v.id ? booked.time : ask?.pid === v.id ? ask.time : open.find(s=>s.pid===v.id)?.time ?? m.time)
+      const byTime = host && times && times.map(time => [time, detailAt(time)])
       return {
         ...visible,
         // Older plans only described the twelve-person requirement.
         ...(v.id === 'gran' && familyStyle),
-        ...cachedPolicy(v.id),
+        ...(policy && { policy:policyStatus(policy) }),
+        ...(policyReview && { policyReview }),
         terms:terms.detail,
-        ...(terms.source && terms.detail && {termsSource:terms.source, termsChecked:terms.checkedAt}),
+        ...(terms.contact && {contactRequired:true}),
         termsUnclear:!!(terms.uncertain || v.termsPending),
-        ...(host && times && {slotTerms:Object.fromEntries(times.map(t=>[t,detailAt(t).detail]))}),
+        ...(byTime && {
+          slotTerms:Object.fromEntries(byTime.map(([time, terms]) => [time, terms.detail])),
+          slotUnclear:byTime.filter(([, terms]) => terms.uncertain).map(([time]) => time),
+        }),
         times: host || !times ? times : open.filter(s => s.pid === v.id).map(s => s.time),
         ...(host && times && routes ? { routes } : {}),
       }

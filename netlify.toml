@@ -27,3 +27,6 @@
 
 [functions."reconcile-checkout"]
  node_bundler="esbuild"
+
+[functions."recover-dinner"]
+ node_bundler="esbuild"

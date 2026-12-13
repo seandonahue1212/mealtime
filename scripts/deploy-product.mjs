@@ -12,7 +12,9 @@ if (JSON.parse(readFileSync('.netlify/state.json', 'utf8')).siteId !== site)
   throw Error('Link this checkout to mealtime-supper first.')
 const cli = realpathSync(execFileSync('which', ['netlify'], {encoding:'utf8'}).trim())
 const vars = parseEnv(readFileSync('.env', 'utf8'))
-const keys = ['BILT_CLIENT_ID', 'BILT_CLIENT_SECRET', 'STRING_API_KEY']
+const keys = ['BILT_CLIENT_ID', 'BILT_CLIENT_SECRET', 'STRING_API_KEY', 'MEAL_RECOVERY_KEY']
+if (!/^[a-f0-9]{64}$/i.test(vars.MEAL_RECOVERY_KEY || ''))
+  throw Error('MEAL_RECOVERY_KEY must be a 32-byte hex secret.')
 for (const name of keys) {
   if (!vars[name]?.trim()) throw Error('Missing ' + name)
   delete process.env[name]

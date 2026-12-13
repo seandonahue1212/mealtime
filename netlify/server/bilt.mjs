@@ -12,8 +12,7 @@ import {
   providerLink,
   localWindow,
 } from './tables.mjs'
-import {evaluate} from './terms.mjs'
-import { check, id, quoteKey, menuParty, menuAgreement, reservationNote, match, people, bookingRevision, awaitingReplies } from './meal.mjs'
+import { check, id, quoteKey, menuParty, menuAgreement, reservationNote, match, people, bookingRevision, awaitingReplies, termsFor } from './meal.mjs'
 import { recommendations } from '../../scripts/personalize.mjs'
 
 const sessions = new Map(),
@@ -49,6 +48,7 @@ export function sealBilt(auth, account) {
   const member = get(sessions, token)
   const state = memberState(token)
   row.biltTablesUntil = state.tables ? state.until : undefined
+  row.biltConnection = state.tables ? member.connection : undefined
   row.biltRetryAt = state.retryAt
   if (!member?.dining || row.biltGroup?.until !== member.until) delete row.biltGroup
   const data = {
@@ -84,7 +84,7 @@ export function mergeBiltCalls(auth, row, customer) {
   if (!data.member || data.member.connection !== customer.connection) return false
   const current = snapshot(customer)
   const prev = data.member
-  prev.retryAt = Math.max(prev.retryAt || 0, current.retryAt || 0)
+  prev.retryAt = Math.max(prev.retryAt || 0, current.retryAt || 0, row.biltRetryAt || 0)
   // Preserve parallel calls made in the same millisecond.
   const calls = current.lastCalls.slice()
   const known = [...(prev.lastCalls || [])]
@@ -111,6 +111,8 @@ export async function restoreBilt(auth, account) {
     disconnectBilt(token)
     if (data.login?.until > Date.now()) logins.set(token, data.login)
     if (data.member?.until > Date.now()) {
+      if (row.biltConnection === data.member.connection && row.biltRetryAt > (data.member.retryAt || 0))
+        data.member.retryAt = row.biltRetryAt
       const reuse = prior && prior.connection === data.member.connection &&
         !(data.member.retryAt > (prior.retryAt || 0)) && snapshot(prior).seq >= data.member.seq
       const member = reuse ? prior : await resumeMember(data.member)
@@ -233,7 +235,7 @@ export function applyLookup(m, data) {
     routes: data.routes,
   })
 }
-function allowed(m, x) {
+function allowed(m, x, reverify = false) {
   const place = m.places.find((p) => p.id === x.pid)
   check(
     !m.booked &&
@@ -246,13 +248,18 @@ function allowed(m, x) {
   )
   check(!m.rechecking || m.rechecking.until<=Date.now(),'Wait for the shortlist check to finish.')
   check(!place.termsPending, 'Wait for the restaurant terms to finish loading.')
-  check(!evaluate(place,m.date,x.time,people(m).length).uncertain,'Confirm the current terms directly with the restaurant.')
+  // A fresh dedicated read can settle a dispute. It must succeed before
+  // either a provider handoff or a reservation preview leaves the server.
+  const dispute = cachedPolicy(place.id).policyReview
+  check((!dispute && !termsFor(place,m.date,x.time,people(m).length).uncertain) ||
+    (reverify && place.rule && dispute),
+    'Confirm the current terms directly with the restaurant.')
   check(place.id!=='gran' || !menuAgreement(m, x).pending,
     'Everyone must agree to family style before reserving.')
   return place
 }
 async function recheck(member, m, x, verify) {
-  const place = allowed(m, x)
+  const place = allowed(m, x, true)
   const plan = { ...planFor(m), time: x.time }
   let found
   try {
@@ -405,7 +412,7 @@ export async function cartFor(m, x, persist, provider = { checkout, sessionInfo,
     'The menu price changed. Review the restaurant terms.')
   if (create) {
     checkPrice()
-    const info=evaluate(m.places.find(p=>p.id==='gran'),m.date,m.booked?.time ?? match(m).open[0]?.time ?? m.time,diners.length)
+    const info=termsFor(m.places.find(p=>p.id==='gran'),m.date,m.booked?.time ?? match(m).open[0]?.time ?? m.time,diners.length)
     check(!info.uncertain && !info.problem,'Check the current restaurant terms before checkout.')
   }
   if (create) check(count > 0 && !pending,

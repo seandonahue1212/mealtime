@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { termsVersion } from '../netlify/server/terms.mjs'
 import { create, hash, getView, match, mutate, people, bookingRevision } from '../netlify/server/meal.mjs'
 import { recoveryPolicy, beginCheck, checkpoint, finishCheck, gather, retryWrite, settleLostCheck } from '../netlify/server/recovery.mjs'
 import { alerts, notices } from '../netlify/server/alerts.mjs'
@@ -83,7 +84,7 @@ test('two instances racing to reclaim one dead worker preserve checkpoints and p
   const results = await gather(job, m, {}, async (_, m, pid) => {
     lookedUp.push(pid)
     return inventory(m, pid)
-  }, async () => ({ checkedAt: Date.now(), rules: [] }))
+  }, async () => ({ version:termsVersion, checkedAt: Date.now(), rules: [] }))
   assert.deepEqual(lookedUp, ['pep'])
   assert(finishCheck(m, job, results))
   assert(!finishCheck(m, job, results))
@@ -154,7 +155,7 @@ test('a delayed restart refreshes stale checkpoints and honors a provider cooldo
   const job = beginCheck(m, m.rev, null, false, { resume: old.id })
   let calls = 0
   const find = async () => { calls++; return inventory(m, 'gran') }
-  const policy = async () => ({ rules: [], checkedAt: Date.now() })
+  const policy = async () => ({ version:termsVersion, rules: [], checkedAt: Date.now() })
   const paused = await gather(job, m, { retryAt: Date.now()+10000 }, find, policy)
   assert.equal(calls, 0)
   assert(!paused[0].data)
@@ -174,4 +175,20 @@ test('a completed dedicated check can resolve empty discovery, never overwrite p
   assert.equal((await recoveryPolicy(p,empty,verified)).dedicated,true)
   assert.equal(await recoveryPolicy(p,empty,async()=>({status:'changed'})),undefined)
   assert.equal(await recoveryPolicy({...p,termsData:{rules:[{type:'fee',value:21}]}},empty,verified),undefined)
+})
+
+test('a resumed check reuses inventory but refreshes rules from a superseded parser', async () => {
+  const m = dinner(['gran'])
+  const first = beginCheck(m,m.rev,null,true)
+  const old = { checkedAt:Date.now(), rules:[{type:'max',value:0}] }
+  checkpoint(m,first,{ pid:'gran', data:inventory(m,'gran'), terms:old, policyDone:true })
+  m.rechecking.until=0
+  const resumed = beginCheck(m,m.rev,null,true,{resume:first.id})
+  let calls = 0
+  const results = await gather(resumed,m,{},async()=>{throw Error('unexpected inventory lookup')},
+    async()=>{calls++; return {version:termsVersion, checkedAt:Date.now(), rules:[]}})
+  assert.equal(calls,1)
+  assert(finishCheck(m,resumed,results))
+  assert.equal(getView(m,'h').open.length,1)
+  assert.equal(m.places[0].termsData.version,termsVersion)
 })

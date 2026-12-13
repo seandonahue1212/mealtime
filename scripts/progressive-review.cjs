@@ -1,4 +1,4 @@
-// Hold the opening previews and finish later menus out of order.
+// Hold the opening previews. Check that menu latency cannot stall cards or pan motion.
 const assert = require('node:assert/strict')
 const { chromium, webkit } = require('playwright')
 const engine = process.env.ENGINE === 'webkit' ? webkit : chromium
@@ -32,14 +32,59 @@ async function review() {
     const count = n => page.waitForFunction(n => document.querySelectorAll('main .venue-row').length === n, n)
     await page.goto(root)
     await rows.first().waitFor()
+    // A burst of ready results must still paint at most one addition per frame.
+    await page.evaluate(() => {
+      window.steps = []
+      let last = document.querySelectorAll('main .venue-row').length
+      function sample() {
+        const n = document.querySelectorAll('main .venue-row').length
+        window.steps.push(n - last)
+        last = n
+        if (n < 101) requestAnimationFrame(sample)
+      }
+      requestAnimationFrame(sample)
+    })
+    await count(101)
+    await page.waitForTimeout(200)
+    assert.equal(await rows.count(), 101)
+    assert.equal(await page.evaluate(() => Math.max(...window.steps)), 1)
+    const first = await ids()
+    assert.equal(new Set(first).size, 101)
+    assert.ok(held.size > 0 && held.size <= 4, 'only nearby previews should start')
+    assert.ok(await rows.locator('img[loading=lazy]').count() >= 97)
+    const enter = index => rows.nth(index).evaluate(row => row.scrollIntoView({block:'end'}))
+    await enter(78)
+    await page.waitForFunction(() => {
+      const img = document.querySelectorAll('main .venue-row img')[78]
+      return img.complete && img.naturalWidth > 0
+    })
+    await page.waitForFunction(() => document.querySelectorAll('main .venue-row').length > 145)
+    assert.deepEqual((await ids()).slice(0,101), first)
+    await page.evaluate(() => scrollTo(0,0))
+    hold = false
+    for (const gate of held.values()) gate.resolve()
+    await page.waitForTimeout(200)
+    assert.deepEqual((await ids()).slice(0,101), first)
+    // A slow neighboring city still releases one card per pan flip.
+    const next = Promise.withResolvers()
+    await page.route('**/city-restaurants?*', async route => {
+      const cityId = new URL(route.request().url()).searchParams.get('city')
+      const local = cityId === '4815796'
+      if (!local) await next.promise
+      const places = (local ? [1,2,3,4,5,6,7,8,9,10] : [11,12,13,14]).map(n => ({
+        place:{cityId, id:'us-tx'+n, name:'Table '+n, kind:'Italian',
+          area:local?'Cockrell Hill, TX':'Dallas, TX', address:n+' Main St, TX',
+          lat:32.7382+n/1000, lon:-96.8886, photos:[(200+n)+'-1'], reviewed:true},
+      }))
+      return route.fulfill({body:[...places,{done:true}].map(v=>JSON.stringify(v)).join('\n')+'\n'})
+    })
+    await page.route('https://resizer.otstatic.com/**',route=>route.fulfill({path:'web/venue-gran.webp'}))
+    await page.evaluate(() => {
+      localStorage.exploreArea = JSON.stringify({cityId:'4815796',lat:32.7382,lon:-96.8886,label:'Cockrell Hill, TX'})
+    })
+    await page.reload()
+    await count(10)
     const opening = await ids()
-    assert.ok(opening.length > 8)
-    const end = Date.now() + 5000
-    while (held.size < 8 && Date.now() < end) await page.waitForTimeout(20)
-    const extra = [...held.keys()].filter(id => !opening.includes(id))
-    assert.equal(extra.length, 4)
-    assert.deepEqual(await ids(), opening)
-    assert.equal(await page.locator('main .venue-row.pan-pending').count(), 0)
     await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
     await page.waitForFunction(() => {
       const pan = document.querySelector('main .saute-pan')
@@ -76,11 +121,7 @@ async function review() {
       })
       observer.observe(list, { childList: true })
     })
-    const released = [extra[2], extra[0], extra[3], extra[1]]
-    const response = page.waitForResponse(r => r.url().endsWith('/api') && r.request().postDataJSON()?.pid === released[0])
-    held.get(released[0]).resolve()
-    await response
-    held.get(released[1]).resolve()
+    next.resolve()
     await page.waitForFunction(() => window.flips[1]?.settled != null)
     const flips = await page.evaluate(() => window.flips)
     assert.equal(flips[1].currentIteration, flips[0].currentIteration + 1)
@@ -89,7 +130,7 @@ async function review() {
       assert.ok(flip.settled >= .73 && flip.settled < .83, JSON.stringify(flip))
       assert.ok(flip.drift <= 1 && flip.rising && flip.travel > 250 && flip.opacity === 1, JSON.stringify(flip))
     }
-    assert.deepEqual(await ids(), [...opening, ...released.slice(0,2)])
+    assert.deepEqual((await ids()).slice(0,10), opening)
     await page.evaluate(() => scrollTo(0,0))
     await page.waitForTimeout(100)
     const checkRise = async index => {
@@ -101,12 +142,9 @@ async function review() {
       await motion.evaluate(a => a.finished.then(() => true))
       assert.deepEqual(await rows.nth(index).evaluate(row => [getComputedStyle(row).opacity, getComputedStyle(row).transform]), ['1','none'])
     }
-    for (let i = 2; i < released.length; i++) {
-      held.get(released[i]).resolve()
-      await count(opening.length + i + 1)
-      assert.deepEqual(await ids(), [...opening, ...released.slice(0,i+1)])
-    }
-    const enter = index => rows.nth(index).evaluate(row => row.scrollIntoView({block:'end'}))
+    await count(14)
+    const expanded = await ids()
+    assert.equal(new Set(expanded).size, 14)
     await enter(opening.length + 2)
     await checkRise(opening.length + 2)
     await page.evaluate(() => scrollTo(0,0))
@@ -120,39 +158,9 @@ async function review() {
     assert.deepEqual(await rows.nth(opening.length + 3).evaluate(row => [getComputedStyle(row).opacity, row.getAnimations().length]), ['1',0])
     await page.evaluate(() => scrollTo(0,0))
     await page.waitForTimeout(100)
-    // A burst of ready results must still paint at most one addition per frame.
-    await page.evaluate(() => {
-      window.steps = []
-      let last = document.querySelectorAll('main .venue-row').length
-      function sample() {
-        const n = document.querySelectorAll('main .venue-row').length
-        window.steps.push(n - last)
-        last = n
-        if (n < 101) requestAnimationFrame(sample)
-      }
-      requestAnimationFrame(sample)
-    })
-    hold = false
-    for (const gate of held.values()) gate.resolve()
-    await count(101)
-    await page.waitForTimeout(200)
-    assert.equal(await rows.count(), 101)
-    assert.equal(await page.evaluate(() => Math.max(...window.steps)), 1)
-    const first = await ids()
-    assert.equal(new Set(first).size, 101)
-    await rows.nth(12).evaluate(row => row.scrollIntoView({block:'start'}))
-    await page.waitForFunction(() => {
-      const rows = [...document.querySelectorAll('main .venue-row')]
-      const cursor = rows.findIndex(row => row.getBoundingClientRect().bottom > 0)
-      return cursor >= 10 && rows.length === cursor + 101
-    })
-    const after = await ids()
-    assert.deepEqual(after.slice(0,101), first)
-    await page.evaluate(() => scrollTo(0,0))
-    await page.waitForTimeout(200)
-    assert.deepEqual(await ids(), after)
+    assert.deepEqual(await ids(), expanded)
     assert.deepEqual(errors, [])
-    console.log(engine.name(), 'opening preserved, fixed pan, peak release, settled at reset, reduced motion, completion order, 100 ahead, stable on scroll back')
+    console.log(engine.name(), 'opening preserved, fixed pan, peak release, settled at reset, reduced motion, stalled menu previews, 100 ahead, stable on scroll back')
   } finally {
     await browser.close()
   }

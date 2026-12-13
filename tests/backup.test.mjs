@@ -1,5 +1,6 @@
 import { beginCheck } from '../netlify/server/recovery.mjs'
 import test from 'node:test'
+import { termsVersion } from '../netlify/server/terms.mjs'
 import assert from 'node:assert/strict'
 import { create, mutate, id, bookingRevision } from '../netlify/server/meal.mjs'
 import { findBackup, checkBackup } from '../netlify/server/backup.mjs'
@@ -18,7 +19,7 @@ test('backup only suggests a viable nearby branch, without adding it or exposing
   const before = structuredClone(m)
   const policy = async p => {
     assert.ok(!p.members)
-    if (p.id === 'pep') return {checkedAt:Date.now(),rules:[{type:'max',value:0}]}
+    if (p.id === 'pep') return {version:termsVersion,checkedAt:Date.now(),rules:[{type:'max',value:0}]}
   }
   const found = await findBackup(m, ['bad','gran','odeon','pep'], undefined, {}, policy,
     async (...args) => args[2] === 'pep' ? { ...await inventory([1170])(...args), times:[] } : inventory([1080,1175])(...args))
@@ -33,7 +34,7 @@ test('backup only suggests a viable nearby branch, without adding it or exposing
 test('backup excludes conflicting rules and labels an unchecked seating without fabricating a time',async()=>{
   const { m, host } = meal()
   m.members[m.host].budget = 100
-  const policy = async () => ({checkedAt:Date.now(), rules:[{ type:'each',value:190 }]})
+  const policy = async () => ({version:termsVersion,checkedAt:Date.now(), rules:[{ type:'each',value:190 }]})
   assert.deepEqual(await findBackup(m,['odeon'],undefined,null,policy),{})
   const found = await findBackup(m,['odeon'],undefined,null,async()=>{})
   assert.equal(found.id,'odeon')

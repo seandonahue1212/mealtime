@@ -36,10 +36,13 @@ test('city pages keep the original results and finish the nearest towns before w
     if (url === '/us-cities.bin') return Response.json(rows)
     const id = new URL(url, 'http://localhost').searchParams.get('city')
     calls.push(id)
-    const entries = (data[id] || []).map(place => JSON.stringify({place}))
+    const entries = (data[id] || []).map(place => JSON.stringify({
+      place, menu:place.id === 'us-3' ? {sections:[{title:'Soups'}]} : undefined,
+    }))
     return new Response([...entries, '{"done":true}', ''].join('\n'))
   }
-  const feed = cityFeed(center, () => {})
+  const menus = []
+  const feed = cityFeed(center, place => menus.push(place.id))
   const ids = () => feed.places.map(p => p.id)
   await feed.ready
   assert.deepEqual(calls, [center.cityId])
@@ -68,6 +71,7 @@ test('city pages keep the original results and finish the nearest towns before w
   assert.equal(calls.length, 10)
   assert.equal(new Set(calls).size, calls.length)
   assert.equal(feed.localCount, 3)
+  assert.deepEqual(menus, ['us-3'], 'only embedded menus should warm during city discovery')
 })
 
 test('Royal Pines follows Asheville addresses, retries limits and reaches beyond the picker list', async t => {

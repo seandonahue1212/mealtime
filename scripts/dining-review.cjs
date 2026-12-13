@@ -195,11 +195,28 @@ async function review(browser, url) {
   assert.equal(await phone.locator('[data-a=previewBooking],[data-a=reserveNow],[data-a=liveTable]').count(),0)
   await page.goto(url + '/#connect-bilt')
   const preferences = () => page.getByText('Private dining preferences', {exact:true}).click()
+  const evidence = {username:'host',action:'biltDiningCheck'}
+  const missingConsent = await page.request.post(url+'/api',{data:evidence})
+  assert.equal(missingConsent.status(),400)
+  const wrongDevice = await phone.request.post(url+'/api',{data:{...evidence,consent:true}})
+  assert.equal(wrongDevice.status(),400)
+  assert.ok(!calls.some(c=>c.name === 'get_bilt_card_transactions'))
+  await preferences()
+  const [verification] = await Promise.all([
+    page.waitForResponse(r=>r.url()===url+'/api' && r.request().postDataJSON()?.action==='biltDiningCheck'),
+    tap('checkDining'),
+  ])
+  assert.deepEqual(await verification.json(),{history:'matched',offers:'returned'})
+  await page.getByText(/Bilt returned card transactions and matched a restaurant/).waitFor()
+  assert.doesNotMatch(await page.locator('#app').innerText(),/555555|Example reward/)
+  assert.equal(await session(page),undefined)
+  await preferences()
+  await page.waitForFunction(()=>document.querySelector('#diningCheck')?.textContent==='')
   await preferences()
   await tap('privateDining:on')
   await page.locator('[data-a="privateDining:off"]').waitFor({state:'attached'})
-  assert.equal(calls.filter(c => c.name === 'get_bilt_card_transactions').length,1)
-  assert.equal(calls.filter(c => c.name === 'get_offers').length,1)
+  assert.equal(calls.filter(c => c.name === 'get_bilt_card_transactions').length,2)
+  assert.equal(calls.filter(c => c.name === 'get_offers').length,2)
   const ranked = await session(page)
   assert.equal(ranked.length, 6)
   assert.notEqual(ranked[0],'gran') // Discovery gives an unvisited branch the first slot.

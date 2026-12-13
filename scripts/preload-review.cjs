@@ -36,18 +36,17 @@ async function review(engine, executablePath) {
       for (const c of calls) assert.deepEqual(c, {action: 'venueMenu', pid: c.pid, preview: true})
     }
     await page.goto(url)
-    await complete(101)
+    const { venues } = await import('../netlify/server/meal.mjs')
+    const buffered = () => page.waitForFunction(() => document.querySelectorAll('#app .venue-row').length === 101)
+    await buffered()
+    const firstCount = calls.length
+    assert.ok(firstCount > 0 && firstCount <= 8)
     await tap('around')
     await page.getByRole('button', {name:'Chinatown', exact:true}).click()
-    // Nearby picks can overlap the first neighborhood's preview cache.
-    const { feedOrder, exploreCatalog } = await import('../web/explore.js')
-    const { areas } = await import('../web/neighborhoods.js')
-    const { venues } = await import('../netlify/server/meal.mjs')
-    const catalog = exploreCatalog(venues)
-    const { nyClock } = await import('../web/meal-time.js')
-    const { time, date } = nyClock()
-    const menus = new Set([0,3].flatMap(i => feedOrder(catalog, areas[i], areas[i].label,
-      Math.floor(time / 60), null, date, '').slice(0,101).map(p => p.id || p.photo)))
+    await page.locator('.feed-location', { hasText: 'Chinatown' }).waitFor()
+    await buffered()
+    const menus = new Set(calls.map(c => c.pid))
+    assert.ok(menus.size > firstCount && menus.size <= firstCount + 8)
     await complete(menus.size)
     // Stay at the top to isolate tap reuse from the rolling scroll buffer.
     await tap('venue:0')
@@ -75,6 +74,15 @@ async function review(engine, executablePath) {
     await page.locator('#restaurant-results .branch').nth(24).click()
     await page.locator('#app .venue-menu li').first().waitFor()
     await complete(menus.size)
+    await page.addInitScript(() => {
+      sessionStorage.removeItem('pendingPlan')
+      Object.defineProperty(navigator, 'connection', { value: {saveData:true} })
+    })
+    await page.goto(url)
+    await page.locator('#app .venue-row').first().waitFor()
+    await page.waitForTimeout(500)
+    assert.equal(await page.locator('#app .venue-row img[loading=eager]').count(), 1)
+    assert.equal(calls.length, menus.size)
     assert.deepEqual(errors, [])
     console.log(engine.name(), '100 ahead, 25 + 25 location matches, 25 name matches, no duplicate taps')
   } finally {

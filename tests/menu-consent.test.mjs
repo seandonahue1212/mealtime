@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { termsVersion } from '../netlify/server/terms.mjs'
 import assert from 'node:assert/strict'
 import { advanceRevision, bookingRevision, create, getView, hash, menuParty, mutate, people, quoteKey } from '../netlify/server/meal.mjs'
 import { cartFor, previewBooking } from '../netlify/server/bilt.mjs'
@@ -119,7 +120,7 @@ test('a changed mandatory amount, rule or unresolved gratuity prevents reuse and
   approve(0)
   m.menuVersion++
   assert.equal(view().menuAgree, 0)
-  place.termsData = { checkedAt:Date.now(), rules:[{type:'fee', value:22}] }
+  place.termsData = { version:termsVersion, checkedAt:Date.now(), rules:[{type:'fee', value:22}] }
   assert.equal(view().menuQuote.unavailable, true)
   assert.throws(() => approve(0), /current menu/)
 })

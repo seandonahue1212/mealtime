@@ -85,7 +85,7 @@ export function feedOrder(list, center, district, hour, feed, day, cuisine, favo
     return order(places, center, hour, priority, day, cuisine, places.length)
   })
 }
-export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, watchVenues, warmMenu, menuReady, preferences, currentPosition }) {
+export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, watchVenues, warmMenu, preferences, currentPosition }) {
   let state, watch, previews, cleanup, saved, selected
   let locationRequest = 0, locating = false, localPlaces
   // The heading can wrap, and a signed-in diner may also have a meal alert.
@@ -297,9 +297,9 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
       '<img width=864 height=560 src="' +
       photo(p) +
       '" alt="" decoding=async loading="' +
-      (i < 4 || !navigator.connection?.saveData ? 'eager' : 'lazy') +
+      (i < (navigator.connection?.saveData ? 1 : 4) ? 'eager' : 'lazy') +
       '" fetchpriority="' +
-      (i === 0 ? 'high' : i < 4 ? 'auto' : 'low') +
+      (i === 0 ? 'high' : 'auto') +
       '">'
     const beyond = s.city ? i === s.city.localCount :
       s.district && p.area !== s.district && (!i || s.shown[i-1].area === s.district)
@@ -403,29 +403,17 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     }
     fill(s)
   }
+  const manual = b('manual', 'Add a restaurant manually', 'link')
   function fill(s) {
     if (!active(s)) return
-    // Reserve a slot for each pending preview. Completion order, not candidate
-    // order, determines the next card. A slow lookup never stalls the others.
-    let slots = room(s) - s.running - s.ready.length - s.queued.length
+    // Reserve the ranked cards immediately. The viewport observer loads
+    // their menus independently, so slow prices never block a flip.
+    let slots = room(s) - s.ready.length
     while (slots > 0 && s.remaining.length) {
       const p = s.remaining.shift()
       if (!hasPhoto(p)) continue
+      s.ready.push(p)
       slots--
-      // Cache hits and embedded menus never wait behind a network read.
-      if (menuReady(p)) s.ready.push(p)
-      else s.queued.push(p)
-    }
-    while (s.queued.length && s.running < 4 && s.running + s.ready.length < room(s)) {
-      const p = s.queued.shift()
-      s.running++
-      Promise.resolve(warmMenu(p)).finally(() => {
-        s.running--
-        if (s !== state) return
-        // Keep the existing menu link when the provider has no dishes.
-        if (hasPhoto(p)) s.ready.push(p)
-        fill(s)
-      })
     }
     if (s.ready.length && !s.frame && !s.lift && room(s) > 0) {
       s.frame = requestAnimationFrame(() => release(s))
@@ -443,23 +431,24 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
       }
     }
     if (s.lift) return
-    const waiting = s.running || s.ready.length || s.queued.length || s.city?.loading
+    const waiting = s.ready.length || s.city?.loading
     // A fast fling can reach the bottom before the pan mounts. Reserve its
     // space so the dock won't cover it, and keep it through the final landing.
     s.status.classList.toggle('pan-space', !!(s.follow || (s.rows.length && waiting && room(s) > 0)))
     if (waiting && nearEnd && room(s) > 0 && (!s.rows.length || s.city?.localCount != null || !s.city)) {
-      if (!s.status.querySelector('.saute-pan')) s.status.innerHTML = sautePan
+      if (!s.status.querySelector('.saute-pan')) s.status.innerHTML = sautePan + (s.rows.length ? '' : manual)
+      else if (s.rows.length) s.status.querySelector('[data-a=manual]')?.remove()
       return
     }
     s.status.textContent = ''
     if (waiting || s.rows.length || s.remaining.length) return
     if (s.city?.error) {
-      s.status.innerHTML = '<p>Couldn’t load restaurants. Please try again.</p>' + b('explore','Try again','link')
+      s.status.innerHTML = '<p>Couldn’t load restaurants. Please try again.</p>' + b('explore','Try again','link') + manual
       return
     }
     s.list.replaceChildren()
     s.status.innerHTML = '<p>No reservable restaurants with photos nearby. Try another ' +
-      (s.city ? 'city' : 'neighborhood') + '.</p>' + b('around','Choose area','link')
+      (s.city ? 'city' : 'neighborhood') + '.</p>' + b('around','Choose area','link') + manual
   }
   document.addEventListener('visibilitychange', () => {
     if (state && !document.hidden) trackPosition(state)
@@ -486,9 +475,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
         city,
         remaining: city || locating ? [] : feedOrder(localPlaces, center, district, hour, feed, day, cuisine, favorites),
         shown: [],
-        queued: [],
         ready: [],
-        running: 0,
         cursor: 0,
         scroll: 0,
       }
@@ -543,7 +530,6 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     if (s.shown.length) {
       s.list.innerHTML = s.shown.map((p,i)=>hasPhoto(p) ? markup(p,i,s) : '').join('')
       for (const row of s.rows) observeRow(row)
-      previews.add(s.shown)
     }
     if (city) {
       function append() {
@@ -557,7 +543,6 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
           const ranked = order(batch, center, hour, null, day, cuisine, batch.length).filter(hasPhoto)
           if (center.gps || favorites?.length) ranked.sort(cityPriority(center, { cuisine, favorites }))
           appendRows(s, ranked)
-          previews.add(ranked)
         }
         s.remaining.push(...city.places.slice(Math.max(start, end)))
         fill(s)
@@ -571,7 +556,6 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
         if (district) while (s.remaining[count]?.area === district) count++
         const opening = s.remaining.splice(0, count || 8).filter(hasPhoto)
         appendRows(s, opening)
-        previews.add(opening)
       }
       fill(s)
     }

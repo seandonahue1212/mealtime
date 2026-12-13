@@ -89,11 +89,7 @@ async function readListings(cityId, receive, retry = true) {
 
 async function appendNearby(feed, cities, warmMenu, receive) {
   await Promise.all(cities.map(async city => {
-    // Keep embedded menus. Explore schedules missing menus only for distinct,
-    // in-range candidates that fit in the lookahead window.
-    const source = cityFeed(city, (place, menu) => {
-      if (menu?.sections?.length) warmMenu(place, menu)
-    })
+    const source = cityFeed(city, warmMenu)
     let received = 0
     function collect() {
       // Never import another search's own nearby pages.
@@ -233,7 +229,9 @@ export function cityFeed(city, warmMenu, preferences = () => ({})) {
           update()
         }),
       )
-      warmMenu(place, menu)
+      // Only cache dishes already returned with the listing. A missing menu
+      // is queried once the card approaches the viewport or is selected.
+      if (menu?.sections?.length) warmMenu(place, menu)
     }
   })
     .catch(error => {

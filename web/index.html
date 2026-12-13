@@ -22,14 +22,15 @@
     />
     <script>
       // Start the session alongside the public catalog, before the JS module graph loads.
+      const invitation = location.hash.startsWith('#join/')
       window.openingSession = fetch('/api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'session', feed: true }),
+        body: JSON.stringify(invitation ? { action: 'session', invite: true } : { action: 'session', feed: true }),
         signal: AbortSignal.timeout(24000),
       }).then(r => r.ok ? r.json() : null).catch(() => null)
       // Load public menu selections in the same request as the opening catalog.
-      window.openingPlaces = fetch('/places?menus=1&v=4')
+      if (!invitation) window.openingPlaces = fetch('/places?menus=1&v=4', { signal: AbortSignal.timeout(15000) })
         .then((r) => r.json())
         .catch(() => null)
     </script>

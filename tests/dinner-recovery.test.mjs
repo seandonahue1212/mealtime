@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { create, mutate, getView, match, hash, people, bookingRevision } from '../netlify/server/meal.mjs'
 import { beginCheck, gather, finishCheck } from '../netlify/server/recovery.mjs'
-import { extractTerms, evaluate } from '../netlify/server/terms.mjs'
+import { extractTerms, evaluate, termsVersion } from '../netlify/server/terms.mjs'
 import { discoverTerms } from '../netlify/server/string.mjs'
 import { alerts, notices, subscription } from '../netlify/server/alerts.mjs'
 import { cartFor } from '../netlify/server/bilt.mjs'
@@ -107,7 +107,8 @@ test('branch policies filter by service, group size, pre-tip cap and explicit di
   const gran = m.places.find((p) => p.id === 'gran')
   assert.match(partyPricing(gran, 12).detail, /\$1,368 before tax/)
   assert.equal(evaluate(gran, date, 1170, 12).fee, 20)
-  assert.match(evaluate(gran, date, 1170, 21).problem, /Contact/)
+  assert.match(evaluate(gran, date, 1170, 21).detail, /Contact/)
+  assert(!evaluate(gran, date, 1170, 21).problem)
 })
 test('String matches a new branch and ignores navigation, private events, optional prices and wrong streets', async (t) => {
   const prior = process.env.STRING_API_KEY
@@ -238,7 +239,7 @@ test('a second unseen menu scopes effective dates and a group minimum without tr
   const rules = extractTerms(
     'Effective January 1, 2028 groups of eight or more have a minimum spend of $1,200.\nA $35 per person deposit is required.\nWeekend brunch is walk-ins only.',
   )
-  const p = { id: 'newplace', termsData: { rules, checkedAt: Date.now() } }
+  const p = { id: 'newplace', termsData: { version:termsVersion, rules, checkedAt: Date.now() } }
   assert(!evaluate(p, '2027-12-29', 1170, 8).minimum)
   assert(!evaluate(p, date, 1170, 7).minimum)
   const info = evaluate(p, date, 1170, 8)

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { resumeMember, snapshot } from '../netlify/server/member.mjs'
-import { groupContribution, loadContributions, memberDining, exploreOrder } from '../netlify/server/dining-order.mjs'
+import { groupContribution, loadContributions, memberDining, checkMemberDining, exploreOrder } from '../netlify/server/dining-order.mjs'
 import { create, getView, match, mutate, venues, hash } from '../netlify/server/meal.mjs'
 import { biltConfig, cartFor, memberState } from '../netlify/server/bilt.mjs'
 import { checkoutRecovery, signedCheckout, acceptCheckout } from '../netlify/server/checkout-recovery.mjs'
@@ -228,4 +228,30 @@ test('simultaneous and restarted workers use a durable lease and never re-poll a
   await Promise.all([a.tick(),b.tick(),after.tick()])
   assert.equal(requests,1)
   assert.equal(store.get(meal.id).data.staging.status,'EXPIRED')
+})
+
+test('a one-time private check reports only source outcomes and never caches matches',async () => {
+  const privateProfile = {branches:['prior']}
+  const member = {...customer([purchase],[benefit]), dining:privateProfile}
+  assert.deepEqual(await checkMemberDining(member,venues),{history:'matched',offers:'matched'})
+  assert.equal(member.dining,privateProfile)
+  assert.deepEqual(member.calls.map(c=>c.name),[history,'get_offers'])
+  const unrelated = {...purchase,merchant_name:'Other Restaurant'}
+  assert.deepEqual(await checkMemberDining(customer([unrelated],[]),venues),{history:'returned',offers:'empty'})
+  assert.deepEqual(await checkMemberDining(customer([],[]),venues),{history:'empty',offers:'empty'})
+  assert.deepEqual(await checkMemberDining(customer(null,[]),venues),{history:'noCard',offers:'skipped'})
+  assert.deepEqual(await checkMemberDining(customer([{}],[]),venues),{history:'unrecognized',offers:'skipped'})
+  const unsupported = customer([],[])
+  unsupported.tools = []
+  assert.deepEqual(await checkMemberDining(unsupported,venues),{history:'unavailable',offers:'skipped'})
+  assert.equal(unsupported.calls.length,0)
+})
+
+test('provider tool errors are redacted without confusing missing cards with empty history',async t => {
+  const member = await resumeMember({access_token:'dummy',tools,until:Date.now()+120000})
+  const mock = t.mock.method(globalThis,'fetch',async()=>Response.json({result:{
+    isError:true,content:[{type:'text',text:'[CARD_NOT_FOUND] private message'}],
+  }}))
+  assert.deepEqual(await checkMemberDining(member,venues),{history:'noCard',offers:'skipped'})
+  assert.equal(mock.mock.callCount(),1)
 })

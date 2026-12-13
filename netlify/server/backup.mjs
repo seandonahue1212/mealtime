@@ -1,9 +1,9 @@
 import { distance } from '../../web/area.js'
 import { sameVenue } from '../../web/nyc.js'
 import { applyLookup, lookup } from './bilt.mjs'
-import { bookingRevision, check, match, people, venue, awaitingReplies } from './meal.mjs'
+import { bookingRevision, check, match, people, venue, awaitingReplies, termsFor } from './meal.mjs'
 import { discoverTerms, cachedPolicy } from './string.mjs'
-import { evaluate, pages } from './terms.mjs'
+import { pages } from './terms.mjs'
 import { localWindow } from './tables.mjs'
 
 export function checkBackup(m, rev) {
@@ -46,7 +46,7 @@ export async function findBackup(m, ids, verified, customer, policy = discoverTe
       Object.assign(p, { checked:Date.now(), count, times:Array.from(
         {length:window.end-window.start+1}, (_,i) => window.start+i) })
     }
-    const slot = match(trial).open.find(s => !evaluate(p, m.date, s.time, count).uncertain)
+    const slot = match(trial).open.find(s => !termsFor(p, m.date, s.time, count).uncertain)
     if (!slot) return
     suggestions.push({ id:p.id, name:p.name, address:p.address, miles:distance(center,p),
       known:!!(pages[p.id] || p.termsData), ...(found.value && {time:slot.time, checked:p.checked}) })

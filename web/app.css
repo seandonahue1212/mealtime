@@ -413,8 +413,19 @@
   content: '';
   flex: 0 0 17px;
 }
-.title-field svg {
-  cursor: pointer;
+.title-field button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 37px;
+  margin-inline: -10px;
+  min-height: 44px;
+  border-radius: 10px;
+}
+.title-field input::placeholder {
+  color: #858184;
+  font: inherit;
+  letter-spacing: inherit;
+  opacity: 1;
 }
 .title-field input {
   field-sizing: content;
@@ -428,10 +439,19 @@
   letter-spacing: -0.55px;
   color: var(--b);
 }
+.title-field input:focus {
+  border-color: transparent;
+  border-bottom-color: var(--r);
+  border-radius: 0;
+  box-shadow: none;
+}
 @supports (field-sizing: content) {
   .title-field input {
     width: auto;
     min-width: 1em;
+  }
+  .title-field input:placeholder-shown {
+    text-align: start;
   }
 }
 .form-line {

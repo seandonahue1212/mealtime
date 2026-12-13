@@ -1035,10 +1035,16 @@ function homePage() {
 const showCatalog = (area) => /\b(tribeca|new york|nyc|manhattan)\b/i.test(area)
 function createPage(edit = false) {
   const d = draft
+  const suggestion = autoTitle(d)
+  const title = d.title.trim() || suggestion
   const quick = nearby(bookable(catalog), d.zone).slice(0, 3)
   draw(`${bar(edit ? 'settings' : pageBack, `<strong>${edit ? 'Edit meal' : 'New meal'}</strong>`, null, null, 'X')}
   <form id=plan class=pad>
-  <div class=plan-hero><img src=house.svg alt=""><label class=title-field><input name=title aria-label="Meal title" required maxlength=40 value="${e(d.title)}" style="--length:${Math.max(1, d.title.length)}">${ic('PencilLine', 17)}</label></div>
+  <div class=plan-hero><img src=house.svg alt=""><div class=title-field>
+    <input name=title aria-label="Meal title" maxlength=40 enterkeyhint=done autocomplete=off
+      placeholder="${e(suggestion)}" value="${e(title)}" style="--length:${title.length}">
+    <button type=button aria-label="Edit meal title">${ic('PencilLine', 17)}</button>
+  </div></div>
   <div class=plan-settings><div class=plan-fields>
   <div class="form-line when-line">${ic('CalendarDays', 18)}<span>When</span>
   <label>${when(d.date, { month: 'short', day: 'numeric' })}<input aria-label="Date" name=date type=date value="${d.date}" min="${today()}" required></label>
@@ -1080,6 +1086,20 @@ function createPage(edit = false) {
   ${edit ? '' : `${account ? preference('diet','Dietary needs',d.diet ?? account.diet,'Optional') + sharing(d.diet == null ? account : d) : '<p class=sm>Sign in to review dietary needs before sending invitations.</p>'}
     <div class=guest-permissions>${toggle('invite', 'Guests can invite friends', d.invite)}${toggle('suggest', 'Guests can suggest places', d.suggest)}</div>`}
   </div></form>${foot(b('saveplan', edit ? 'Update plan' : account ? 'Create invitation' : 'Sign in to continue'))}`)
+  const field = $('#plan [name=title]')
+  field.onfocus = () => {
+    if (field.value === field.placeholder) setMealTitle(field, '')
+  }
+  $('.title-field button').onclick = () => {
+    setMealTitle(field, '')
+    field.focus({ preventScroll: true })
+  }
+  field.onblur = () => finishMealTitle(field)
+  field.onkeydown = event => {
+    if (event.key !== 'Enter' || event.isComposing) return
+    event.preventDefault()
+    field.blur()
+  }
 }
 const mapCanvas =
   '<div class=area-canvas><div class=area-map role=region aria-label="Meal area"></div><div class=map-note role=status></div></div>'
@@ -1943,6 +1963,7 @@ function form(sel) {
   return Object.fromEntries(new FormData(f))
 }
 function keep() {
+  finishMealTitle($('#plan [name=title]'))
   const v = Object.fromEntries(new FormData($('#plan')))
   Object.assign(draft, {
     ...v,
@@ -2572,7 +2593,17 @@ async function run(f, button) {
     if (missedUpdate) { missedUpdate = false; void refresh() }
   }
 }
-const autoTitle = d => when(d.date, {weekday:'long'}) + ' ' + period(d.time / 60)[1].toLowerCase()
+const autoTitle = d => when(d.date || today(), {weekday:'long'}) + ' ' + period(d.time / 60)[1].toLowerCase()
+function sizeMealTitle(field) {
+  field.style.setProperty('--length', (field.value || field.placeholder).length)
+}
+function setMealTitle(field, value) {
+  field.value = value
+  sizeMealTitle(field)
+}
+function finishMealTitle(field) {
+  setMealTitle(field, field.value.trim() || field.placeholder)
+}
 app.addEventListener('change', (event) => {
   const input = event.target
   if (input.name === 'diet' && $('[data-sharing]')) {
@@ -2587,12 +2618,10 @@ app.addEventListener('change', (event) => {
   if (!input.matches('#plan [name=date], #plan [name=time]') || !input.value) return
   if (document.getElementById('toast').textContent === futureMessage) toast('')
   const title = $('#plan [name=title]')
-  const automatic = screen === 'create' && title.value === autoTitle(draft)
+  const automatic = title.value === title.placeholder
   draft[input.name] = input.name === 'date' ? input.value : mins(input.value)
-  if (automatic) {
-    title.value = autoTitle(draft)
-    title.style.setProperty('--length', title.value.length)
-  }
+  title.placeholder = autoTitle(draft)
+  if (automatic) setMealTitle(title, title.placeholder)
   input.parentElement.firstChild.textContent =
     input.name === 'date'
       ? when(input.value, { month: 'short', day: 'numeric' })
@@ -2602,8 +2631,7 @@ app.addEventListener('input', (event) => {
   if (screen === 'create' && event.target.name === 'area' && !draft.zone && !draft.places.length) {
     $('.quick-list').hidden = !showCatalog(event.target.value)
   }
-  if (event.target.name === 'title')
-    event.target.style.setProperty('--length', Math.max(event.target.value.length, 1))
+  if (event.target.name === 'title') sizeMealTitle(event.target)
 })
 app.addEventListener('click', (event) => {
   const btn = event.target.closest('[data-a]')

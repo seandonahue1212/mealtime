@@ -68,7 +68,7 @@
   margin-bottom: 14px;
 }
 #area-search .row {
-  background: #f7f6f6;
+  background: var(--field);
   border-radius: 16px;
   padding: 0 14px;
   gap: 7px;
@@ -313,8 +313,8 @@
   flex-direction: column;
   padding-bottom: var(--safe);
 }
-.city-panel h2 { margin: 0; font-size: 17px }
-.city-panel > .between { min-height: 48px; border-bottom: 1px solid var(--l) }
+.city-panel h2 { margin: 0; font-size: 25px }
+.city-panel > .between { min-height: 50px; border-bottom: 1px solid var(--l) }
 .city-list { overflow: auto; overscroll-behavior: contain }
 .branch {
   display: flex;
@@ -325,12 +325,29 @@
   padding-block: 13px;
   border-bottom: 1px solid var(--l);
 }
-.branch > svg:first-child { color: var(--r) }
+.branch img, .branch-pin {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  object-fit: cover;
+  border-radius: 13px;
+}
+.branch-pin {
+  display: grid;
+  place-items: center;
+  background: var(--field);
+  color: var(--r);
+}
+.branch strong {
+  font: 400 clamp(23px, 6vw, 28px)/1.08 var(--s);
+  letter-spacing: -0.02em;
+}
+.branch > svg { color: var(--m) }
 .branch strong, .branch .sm { display: block }
 .branch .sm { margin-top: 3px; font-weight: 450 }
 .restaurant-search {
   border-radius: 15px;
-  background: #f7f6f6;
+  background: var(--field);
   margin-block: 14px 4px;
   padding: 0 13px;
   gap: 8px;
@@ -340,7 +357,41 @@
 .restaurant-search:focus-within { box-shadow: 0 0 0 2px var(--r) }
 .restaurant-search button { flex: none }
 .city-status { padding-block: 14px }
-[data-screen=add]:has(#restaurant-query:not(:placeholder-shown)) :is(.manual-places,.foot) { display:none }
+[data-screen=add]:has(#restaurant-query:not(:placeholder-shown)) .manual-places,
+[data-screen=add]:not(:has(.manual-places .place)):has(#restaurant-query:placeholder-shown) .manual-link {
+  display: none;
+}
+.manual-link { margin-left: auto }
+#custom { padding-bottom: 14px }
+#custom .btn { margin-top: 6px }
+#restaurant-results[inert] { opacity: .55 }
+[data-screen=browse] .restaurant-search { margin: 10px 0 8px }
+.filters {
+  gap: 0;
+  border-bottom: 1px solid var(--l);
+}
+.filters label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.filters label + label { border-top: 1px solid var(--l) }
+.filters input {
+  margin: 0;
+  padding-inline: 6px;
+  background: none;
+  text-align: right;
+  text-overflow: ellipsis;
+  border-radius: 8px;
+}
+.filters input::-webkit-inner-spin-button { appearance: none }
+.price-hint { margin-top: 10px }
+.results-head { min-height: 52px; margin-top: 6px }
+.results-head p { font-weight: 620; color: var(--b) }
+.results-head button[hidden] { display: none }
+#restaurant-results .branch:first-child { border-top: 1px solid var(--l) }
 .city-link { flex: none; white-space: nowrap; font-size: 15px; gap: 5px }
 
 .city-panel button[hidden] { display: none }

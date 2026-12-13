@@ -31,6 +31,7 @@
   --m: #696568;
   --l: #e9e7e7;
   --p: #fdf0f1;
+  --field: #f8f6f5;
   --paper: white;
   --n: 'DM Sans', -apple-system, BlinkMacSystemFont, Arial, sans-serif;
   --s: Instrument, 'Times New Roman', serif;
@@ -39,6 +40,25 @@
   --t: 'Avenir Next Condensed', Impact, sans-serif;
   --pad: clamp(17px, 5.6vw, 26px);
   --safe: max(18px, env(safe-area-inset-bottom));
+}
+/* Size the checks to the surface, from a narrow trim to the full tablecloth. */
+.gingham,
+.trim::before,
+.mealart::before,
+.explore-dock::before {
+  --check: 7px;
+  --thread: #bf233b32;
+  background:
+    repeating-linear-gradient(90deg, var(--thread) 0 var(--check), transparent var(--check) calc(2 * var(--check))),
+    repeating-linear-gradient(var(--thread) 0 var(--check), transparent var(--check) calc(2 * var(--check))),
+    white;
+}
+.trim::before {
+  content: '';
+  display: block;
+  height: calc(2 * var(--check));
+  border-radius: 3px;
+  pointer-events: none;
 }
 html {
   color-scheme: light;
@@ -169,7 +189,7 @@ svg,
 .top {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) 44px;
-  height: 64px;
+  min-height: 64px;
   align-items: center;
   padding: 8px calc(var(--pad) - 3px);
   z-index: 2;
@@ -177,10 +197,22 @@ svg,
   flex: none;
 }
 .bar-title {
-  font-size: 17px;
-  letter-spacing: -0.55px;
+  font-size: 16px;
+  letter-spacing: -0.4px;
   text-align: center;
   line-height: 1.18;
+  text-wrap: balance;
+}
+.bar-title > :is(strong,b) {
+  font-weight: 640;
+}
+section:not(:has(h1)) .bar-title > :is(strong,b),
+.bar-title .mid b {
+  font: 400 clamp(24px, 6.8vw, 29px)/1.1 var(--s);
+  letter-spacing: -0.025em;
+}
+.bar-title .mid .sm {
+  margin-top: 3px;
 }
 .ball {
   width: 44px;
@@ -231,15 +263,16 @@ p {
   margin: 0;
 }
 h1 {
-  font: 44px/1.06 var(--s);
-  letter-spacing: -1.35px;
+  font: 400 clamp(39px, 11.6vw, 54px)/1.04 var(--s);
+  letter-spacing: -0.035em;
   margin: 14px 0 9px;
   text-wrap: balance;
 }
 h2,
 .sec {
-  font: 700 20px/1.22 var(--n);
-  letter-spacing: -0.7px;
+  font: 400 clamp(26px, 7vw, 31px)/1.12 var(--s);
+  letter-spacing: -0.025em;
+  text-wrap: balance;
 }
 h2 {
   margin: 24px 0 12px;
@@ -256,6 +289,7 @@ strong {
   font-size: 16px;
   line-height: 1.45;
   color: var(--m);
+  text-wrap: pretty;
 }
 .sm {
   font: 450 14px/1.4 var(--n);
@@ -272,7 +306,7 @@ hr {
   bottom: 0;
   margin-top: auto;
   z-index: 3;
-  background: linear-gradient(transparent, #fff 17px);
+  background: linear-gradient(transparent, var(--paper) 20px);
   padding: 22px var(--pad) var(--safe);
 }
 .foot .stack {
@@ -282,7 +316,7 @@ hr {
   width: 100%;
   min-height: 55px;
   padding: 14px 12px;
-  border-radius: 18px;
+  border-radius: 99px;
   background: var(--r);
   color: white;
   font-weight: 700;
@@ -290,10 +324,6 @@ hr {
   font-size: 17px;
   line-height: 1.22;
   text-align: center;
-}
-.btn.pill,
-.foot .btn:not(.ghost) {
-  border-radius: 99px;
 }
 .btn.ghost {
   background: #f5f4f4;
@@ -378,11 +408,9 @@ button.link:only-child {
   border-top: 1px solid var(--l);
 }
 .name {
-  font-size: 19px;
-  line-height: 1.2;
-  letter-spacing: -0.53px;
-  font-weight: 700;
-  margin-bottom: 3px;
+  font: 400 clamp(24px, 6.6vw, 30px)/1.09 var(--s);
+  letter-spacing: -0.025em;
+  margin-bottom: 4px;
 }
 .place .sm {
   font-size: 13px;
@@ -391,12 +419,21 @@ input,
 select,
 textarea {
   font-size: 16px;
-  background: #f7f6f6;
+  background: var(--field);
   border: 1px solid transparent;
   border-radius: 13px;
   padding: 13px;
   width: 100%;
   appearance: none;
+  caret-color: var(--r);
+}
+select {
+  cursor: pointer;
+  padding-right: 36px;
+  text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m3 6 5 5 5-5' fill='none' stroke='%23696568' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 13px center;
 }
 input::placeholder,
 textarea::placeholder {
@@ -407,6 +444,12 @@ input:focus,
 textarea:focus,
 select:focus {
   border-color: var(--r);
+  outline: none;
+  box-shadow: 0 0 0 3px #bf233b16;
+  background-color: white;
+}
+input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--r);
 }
 label {
   display: block;
@@ -468,9 +511,6 @@ input[type='checkbox']:checked:before {
 @media (max-width: 355px) {
   :root {
     --pad: 16px;
-  }
-  h1 {
-    font-size: 39px;
   }
   .copy {
     font-size: 15px;

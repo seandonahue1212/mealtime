@@ -24,8 +24,10 @@
   top: 6%;
   transform: rotate(9deg);
 }
+[data-screen=receipt] {
+  --paper: #f8f5f3;
+}
 .ticket {
-  margin: 22px;
   padding: 32px 20px;
   background: white;
   font: 15px var(--c);
@@ -102,10 +104,15 @@
 .agenda-heading {
   margin-top: clamp(12px, 3.5dvh, 44px);
 }
-.agenda-heading h1,
-[data-screen='ask'] h1 {
-  font: 750 clamp(37px, 10.8vw, 48px)/1.04 var(--n);
-  letter-spacing: -0.065em;
+.agenda-heading h1 {
+  margin: 0;
+  font-size: clamp(46px, 13.6vw, 64px);
+}
+.datebook .trim {
+  margin-top: 14px;
+}
+.datebook .trim::before {
+  --check: 6px;
 }
 .calendar-head {
   margin: 8px -12px 7px 0;
@@ -142,9 +149,7 @@
 .week {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  padding-bottom: 18px;
   margin-inline: -5px;
-  border-bottom: 1px solid var(--l);
 }
 .day {
   display: grid;
@@ -187,13 +192,15 @@
 }
 /* Profile */
 .profile-heading {
-  margin: 4px 0 14px;
+  padding-block: 6px 16px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--l);
 }
 .profile-heading h1 {
   flex: 1;
   margin: 0;
-  font: 700 20px/1.2 var(--n);
-  letter-spacing: -0.6px;
+  font: 620 18px/1.25 var(--n);
+  letter-spacing: -0.5px;
 }
 .profile-heading .link {
   flex: none;
@@ -272,8 +279,8 @@
   .calendar-head {
     margin-block: 1px;
   }
-  .week {
-    padding-bottom: 6px;
+  .datebook .trim {
+    margin-top: 6px;
   }
   .day {
     min-height: 62px;
@@ -342,7 +349,14 @@
 }
 .meal-row .short {
   border-left: 2px solid var(--r);
-  padding-left: 16px;
+  padding-left: 14px;
+}
+.meal-row time b {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.meal-row .name {
+  margin-top: -4px;
 }
 .meal-row .row {
   margin-top: 10px;
@@ -363,7 +377,25 @@
   pointer-events: none;
 }
 .plan-hero {
-  margin: 8px 0 11px;
+  margin: 8px 0;
+}
+/* Keep creation after the guest permissions even when the form grows. */
+#plan + .foot {
+  position: relative;
+  padding-top: 14px;
+}
+.plan-fields {
+  margin-bottom: 8px;
+}
+.plan-fields > .sm {
+  text-align: right;
+  margin: -8px 0 5px;
+}
+.form-line > svg, .tools svg, .line > .row svg {
+  color: var(--r);
+}
+#plan [data-sharing]:not(:empty), [data-sharing] p {
+  margin-top: 10px;
 }
 .plan-hero img {
   display: block;
@@ -436,7 +468,7 @@
   display: flex;
   flex-flow: row wrap;
   gap: 7px;
-  padding-bottom: 12px;
+  padding-bottom: 6px;
 }
 .quick-place,
 .picked-place {
@@ -464,16 +496,19 @@
 .picked-place svg {
   color: var(--r);
 }
-#plan h2 {
-  margin: 18px 0 8px;
+.guest-permissions {
+  margin-top: 10px;
+}
+.guest-permissions .toggle {
+  min-height: 44px;
+  font-size: 15px;
 }
 /* Invitations and replies */
 .gingham {
   margin: clamp(18px, 3dvh, 36px) var(--pad) 8px;
   padding: 13px;
-  background:
-    repeating-linear-gradient(90deg, #c5263c30 0 11px, transparent 11px 22px),
-    repeating-linear-gradient(#c5263c30 0 11px, transparent 11px 22px), white;
+  --check: 11px;
+  --thread: #c5263c30;
   box-shadow:
     0 8px 25px #3f111618,
     0 2px 3px #46121a0a;
@@ -576,8 +611,22 @@ details[open] > summary svg:last-child {
   width: min(100%, clamp(280px, 46dvh, 412px));
   isolation: isolate;
 }
+/* Keep the cloth tied to the ellipse in the 340 × 256 seat diagram. */
+.mealart::before {
+  content: '';
+  position: absolute;
+  inset: 16.8% 13.53%;
+  z-index: -1;
+  border-radius: 50%;
+  --thread: #bf233b21;
+  --check: clamp(9px, 2.8vw, 13px);
+  background-position: center;
+}
 .mealart:not(:has(.upper)) {
-  margin-top: 0;
+  margin-top: -5px;
+}
+.mealart.pair {
+  margin-bottom: -5%;
 }
 .mealart > svg {
   display: block;
@@ -597,6 +646,12 @@ details[open] > summary svg:last-child {
   text-align: center;
   font-size: 13px;
   line-height: 1.15;
+}
+.num {
+  background: white;
+  padding: 5px 9px 9px;
+  border-radius: 50%;
+  box-shadow: 0 2px 6px #5e202412;
 }
 .num .red {
   font: clamp(28px, 8vw, 38px)/1.18 var(--s);
@@ -700,13 +755,14 @@ details[open] > summary svg:last-child {
   margin: 0 0 14px;
 }
 .proposed-time {
-  font: 750 min(29vw, 14dvh, 128px)/1.18 var(--n);
-  letter-spacing: -0.085em;
+  font: 400 min(32vw, 15dvh, 136px)/1.08 var(--s);
+  letter-spacing: -0.045em;
   align-items: baseline;
   margin-top: clamp(18px, 4dvh, 44px);
 }
 .proposed-time span {
-  font-weight: 750;
+  font-family: var(--n);
+  font-weight: 600;
 }
 [data-screen='done'] .ctr {
   font-size: 15px;
@@ -742,7 +798,7 @@ details[open] > summary svg:last-child {
 [data-screen='pick'] {
   overflow: clip;
 }
-[data-screen='pick'] h1 {
+:is([data-screen='pick'], [data-screen='detail']) h1 {
   transform-origin: top left;
 }
 .back-layer .opening-restaurant {
@@ -755,7 +811,7 @@ details[open] > summary svg:last-child {
 [data-screen='review'] .line {
   padding-block: 12px;
 }
-[data-screen='review'] .link,
+[data-screen='review'] .pad .link,
 [data-screen='detail'] .link {
   justify-content: flex-start;
   width: 100%;
@@ -810,6 +866,18 @@ details[open] > summary svg:last-child {
 .venue-menu > p {
   margin-block: 12px;
 }
+.venue-menu:has(.menu-section) {
+  margin-top: 20px;
+}
+.venue-menu:has(.menu-section)::before {
+  --check: 5px;
+  --thread: #bf233b29;
+  margin-bottom: 5px;
+}
+.venue-menu:not(:has(.menu-section))::before,
+[data-screen=done] .venue-menu::before {
+  display: none;
+}
 .menu-section {
   border-bottom: 1px solid var(--l);
 }
@@ -818,7 +886,9 @@ details[open] > summary svg:last-child {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-weight: 650;
+  font: 400 clamp(23px, 6.3vw, 28px)/1.12 var(--s);
+  letter-spacing: -0.02em;
+  padding-block: 12px;
   color: var(--r);
 }
 .menu-section summary svg {
@@ -840,8 +910,19 @@ details[open] > summary svg:last-child {
   margin-bottom: 16px;
   font-variant-numeric: tabular-nums;
 }
+.menu-section li strong {
+  font-weight: 600;
+}
+.menu-section li .sm {
+  margin-top: 3px;
+}
 .menu-section li span {
   flex-shrink: 0;
+  max-width: 40%;
+  text-align: right;
+}
+.menu-section summary:focus-visible {
+  outline-offset: 0;
 }
 [data-screen='slots'] form {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -935,18 +1016,21 @@ details[open] > summary svg:last-child {
   overflow-x: clip;
 }
 .taste-card {
-  margin-top: 13px;
+  margin-top: 10px;
   border-radius: 25px;
   overflow: hidden;
   background: white;
-  box-shadow:
-    0 3px 18px #1e11111a,
-    0 13px 0 -5px #f9f7f6,
-    0 24px 0 -10px #e9e5df;
+  box-shadow: 0 3px 18px #1e11111a;
+  padding-bottom: 12px;
   position: relative;
   touch-action: pan-y pinch-zoom;
   user-select: none;
   -webkit-user-select: none;
+}
+.taste-card.trim::before {
+  position: absolute;
+  inset: auto 0 0;
+  --check: 6px;
 }
 .taste-card > img {
   width: 100%;
@@ -997,7 +1081,7 @@ details[open] > summary svg:last-child {
 }
 .reactions {
   gap: 31px;
-  margin: 42px 0 17px;
+  margin: 28px 0 17px;
 }
 .reactions .ball {
   width: 55px;
@@ -1017,14 +1101,20 @@ details[open] > summary svg:last-child {
 }
 @media (max-height: 750px) {
   .taste-card > img {
-    height: 28dvh;
+    height: clamp(100px, 100dvh - 446px, 28dvh);
   }
   .taste-details {
     padding-block: 11px 14px;
   }
   .reactions {
-    margin: 32px 0 8px;
+    margin: 20px 0 8px;
   }
+}
+@media (max-height: 640px) {
+  .taste-details .s { font-size: 30px; }
+  .taste-details hr { margin-block: 8px; }
+  .taste-details .row { font-size: 14px; }
+  .taste-details .row + .row { margin-top: 5px; }
 }
 /* Sharing */
 .qr {
@@ -1105,7 +1195,7 @@ details[open] > summary svg:last-child {
 }
 @media (max-height: 685px) {
   :is([data-screen='invitation'], [data-screen='preview']) .top {
-    height: 52px;
+    min-height: 52px;
     padding-block: 4px;
   }
   :is([data-screen='invitation'], [data-screen='preview']) .paper {
@@ -1128,10 +1218,16 @@ details[open] > summary svg:last-child {
     margin: 4px 0 5px;
   }
   .plan-hero img {
-    width: min(72%, 30dvh);
+    width: min(62%, 24dvh);
   }
-  #plan h2 {
-    margin-top: 10px;
+  #plan .form-line {
+    min-height: 46px;
+  }
+  #plan .plan-hero {
+    margin-block: 0;
+  }
+  #plan .plan-fields {
+    margin-bottom: 4px;
   }
   .form-line {
     min-height: 51px;
@@ -1253,6 +1349,10 @@ details[open] > summary svg:last-child {
 .agenda-action small { color: var(--m); font-size: 14px; margin-top: 2px }
 .invite-context { color: var(--r); margin: 12px auto; font-weight: 600 }
 .choice:has(+ .party-rule) { border: none }
+.choice:has([aria-pressed=true]) .place .sm {
+  color: var(--r);
+  font-weight: 600;
+}
 .party-rule {
   display: flex;
   align-items: center;
@@ -1278,7 +1378,7 @@ details[open] > summary svg:last-child {
   margin-top: 6px;
   padding: 13px;
   border-radius: 13px;
-  background: #f7f6f6;
+  background: var(--field);
   font: 450 16px/1.35 var(--n);
   overflow-wrap: anywhere;
 }
@@ -1297,7 +1397,20 @@ body:has(.pref-menu[open]) { overflow: hidden; }
 }
 .pref-menu[open] { display: flex; flex-direction: column; gap: 8px; }
 .pref-menu::backdrop { background: #21151538; }
-.pref-menu .close-pref { display: grid; place-items: center; width: 38px; height: 38px; }
+.pref-menu:not([aria-labelledby]) {
+  margin: auto;
+  width: min(360px, 100% - 36px);
+  max-height: 85dvh;
+  padding: 22px;
+}
+.pref-menu:not([aria-labelledby]) .copy {
+  color: var(--b);
+}
+#pref-title {
+  font: 400 27px/1.1 var(--s);
+  letter-spacing: -0.025em;
+}
+.pref-menu .close-pref { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--field); }
 .pref-list {
   flex: 1;
   overflow-y: auto;
@@ -1360,3 +1473,52 @@ body:has(.pref-menu[open]) { overflow: hidden; }
   line-height: 1.45;
 }
 .policy-source blockquote p + p { margin-top: 4px; }
+
+/* A folded strip behind the invitation illustration. */
+.toast-art {
+  display: grid;
+  place-items: center;
+  margin-top: clamp(6px, 2dvh, 24px);
+}
+.toast-art::before, .toast-art img {
+  grid-area: 1/1;
+}
+.toast-art::before {
+  width: min(100%, 340px);
+}
+.toast-art img {
+  box-sizing: content-box;
+  background: var(--paper);
+  padding-inline: 16px;
+}
+#credentials {
+  margin-top: 8px;
+}
+#credentials + details > summary {
+  justify-content: center;
+  text-align: center;
+  font-size: 14px;
+}
+#reply summary .sm {
+  display: block;
+  margin-top: 3px;
+}
+#reply summary {
+  padding-block: 14px;
+}
+.booking-address {
+  font-weight: 580;
+  margin: 0 0 16px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--l);
+}
+.reactions .ball span {
+  position: absolute;
+  top: calc(50% + 42px);
+  color: var(--b);
+  font-size: 13px;
+  font-weight: 600;
+}
+.reactions + .sm {
+  margin-block: 34px 12px;
+}

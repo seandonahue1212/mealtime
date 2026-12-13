@@ -19,7 +19,7 @@ import { tied } from './rank.js'
 import { installPageSwipes } from './page-swipe.js'
 import { installMealSwipes, collapseMeal } from './meal-swipe.js'
 import icons from './icons.js'
-import { feedback, installFeedback, pending, settlePlate, settleSelection, openRestaurant } from './feedback.js'
+import { feedback, installFeedback, pending, settlePlate, settleSelection, openRestaurant, nextVote } from './feedback.js'
 
 const app = document.getElementById('app'),
   $ = (q) => app.querySelector(q),
@@ -158,8 +158,10 @@ const input = (n, t, val = '', type = 'text', rest = '') =>
   `<label>${t}<input name="${n}" type="${type}" value="${e(val)}" ${rest}></label>`
 const field = (i, t, v) =>
   `<div class="between line"><span class=row>${ic(i, 18)}${t}</span><b>${e(v)}</b></div>`
-const linkout = (href, label) =>
-  `<a class=link target=_blank rel="noopener noreferrer" href="${e(href)}">${label} ${ic('ArrowUpRight', 16)}</a>`
+const linkout = (href, label, primary = false) => {
+  const content = label + ' ' + ic('ArrowUpRight', 16)
+  return `<a class="${primary ? 'btn' : 'link'}" target=_blank rel="noopener noreferrer" href="${e(href)}">${primary ? '<span class=btn-label>' + content + '</span>' : content}</a>`
+}
 function decision(message, label) {
   return new Promise(resolve => {
     const dialog = document.createElement('dialog')
@@ -265,7 +267,7 @@ function draw(html, css = '') {
     app.querySelector('button[data-a="' + CSS.escape(focus) + '"]')?.focus({ preventScroll: true })
   }
   if (previous !== pageName) {
-    if (previous && !['pick', 'around'].includes(pageName) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (previous && !['pick', 'around', 'detail'].includes(pageName) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       app.firstElementChild.animate([{ opacity: 0.76 }, { opacity: 1 }], {
         duration: 115,
         easing: 'ease-out',
@@ -463,6 +465,7 @@ async function refresh() {
       toast('The allergy note changed. Review it before reserving.')
       return go('detail')
     }
+    if (screen === 'chat') return chat(last)
     if (!modalPages.includes(screen) && !document.activeElement?.matches('input,textarea')) {
       let y = scrollY
       preserveSource(app, render)
@@ -507,7 +510,7 @@ function showPage(s) {
   clearTimeout(cartTimer)
   screen = s
   render()
-  window.scrollTo(0, 0)
+  window.scrollTo(0, s === 'chat' ? document.body.scrollHeight : 0)
 }
 function leaveMeal() {
   disconnect()
@@ -644,7 +647,7 @@ let seedRefresh = 0
 const refreshAt = new Map()
 const pendingMenus = new Map()
 const previewMisses = new Set()
-const menuPanel = '<div class="venue-menu" role="region" aria-label="Menu"></div>'
+const menuPanel = '<div class="venue-menu trim" role="region" aria-label="Menu"></div>'
 function menuSections(menu, opened = []) {
   if (!menu?.sections?.length) return ''
   const guide = menuGuide(menu, m?.me || account)
@@ -1019,7 +1022,7 @@ function homePage() {
     <div class="between calendar-head">
     <label class=month>${when(day, { month: 'long', year: 'numeric' })}${ic('ChevronDown', 17)}<input name="jump" aria-label="Jump to date" type="date" value="${day}"></label>
     <div class=row>${ball('day:' + nextDay(-7, day), 'ChevronLeft', 'Previous week')}${ball('day:' + nextDay(7, day), 'ChevronRight', 'Next week')}</div></div>
-    <div class=week>${week}</div></div>
+    <div class=week>${week}</div><div class=trim aria-hidden=true></div></div>
     ${list.length?`<div class="pad agenda">${agenda[0]}</div>`:''}
     ${pickShelf()}
     ${agenda.length>1?`<div class="pad agenda">${agenda.slice(1).join('')}</div>`:''}
@@ -1073,7 +1076,8 @@ function createPage(edit = false) {
   }
   </div>
   ${!edit && d.places.length===1?`<div id=chosen-benefit>${benefit(d.places[0],d.date)}</div>`:''}
-  ${edit ? '' : `${account ? preference('diet','Dietary needs',d.diet ?? account.diet,'Optional') + sharing(d.diet == null ? account : d) : '<p class=sm>Sign in to review dietary needs before sending invitations.</p>'}<h2>Guests can</h2>${toggle('invite', 'Invite more friends', d.invite)}${toggle('suggest', 'Suggest restaurants', d.suggest)}`}
+  ${edit ? '' : `${account ? preference('diet','Dietary needs',d.diet ?? account.diet,'Optional') + sharing(d.diet == null ? account : d) : '<p class=sm>Sign in to review dietary needs before sending invitations.</p>'}
+    <div class=guest-permissions>${toggle('invite', 'Guests can invite friends', d.invite)}${toggle('suggest', 'Guests can suggest places', d.suggest)}</div>`}
   </form>${foot(b('saveplan', edit ? 'Update plan' : account ? 'Create invitation' : 'Sign in to continue'))}`)
 }
 const mapCanvas =
@@ -1101,8 +1105,10 @@ function cityRows(target, places, selected = false, onBatch) {
   function more() {
     const batch = places.slice(shown, shown + 25)
     target.insertAdjacentHTML('beforeend', batch.map((p, i) =>
-      b('branch:' + (shown+i), ic('MapPin',18) + '<span class=short><strong>' + e(p.name) +
-        '</strong><span class=sm>' + e(p.kind + ' · ' + p.address) + '</span></span>', 'branch')).join(''))
+      b('branch:' + (shown+i), (hasPhoto(p) ? '<img loading=lazy src="' + photo(p) + '" alt="">' :
+        '<span class=branch-pin>' + ic('MapPin',19) + '</span>') +
+        '<span class=short><strong>' + e(p.name) + '</strong><span class=sm>' +
+        e(p.kind + ' · ' + p.address) + '</span></span>' + ic('ChevronRight',16), 'branch')).join(''))
     onBatch?.(batch, shown === 0)
     shown += batch.length
     if (shown < places.length) {
@@ -1115,7 +1121,7 @@ function cityRows(target, places, selected = false, onBatch) {
   }
   more()
   if (!places.length) target.innerHTML = '<p class="city-status sm">' +
-    (target.matches('.city-list') ? 'Move the map to see more places.' : 'No matches. Try a shorter name or clear your search to add a place manually.') + '</p>'
+    (target.matches('.city-list') ? 'Move the map to see more places.' : 'No matches. Try a shorter name or add the restaurant manually.') + '</p>'
   if (selected) target.querySelector('button')?.focus({preventScroll:true})
 }
 function cityMapPage() {
@@ -1136,10 +1142,16 @@ function cityMapPage() {
 const districts = new WeakMap()
 function browsePage() {
   draw(bar('explore','<b>Find restaurants</b>',null) + `<div class=pad>
-    <input id=restaurant-query type=search aria-label="Restaurant or address" placeholder="Restaurant or address">
-    <div class=stack>${input('kind','Cuisine','','search') + input('district','Neighborhood or borough','','search') +
-      input('limit','Max listed item price ($)','','number','min=1 max=100000')}</div>
-    <p class=sm>Price uses available branch menus only. An item price may not cover a full meal.</p>
+    <div class="row restaurant-search">${ic('Search',19)}<input id=restaurant-query type=search
+      aria-label="Restaurant or address" placeholder="Restaurant or address" autocomplete=off></div>
+    <div class="stack filters">
+      ${input('kind','Cuisine','','search','placeholder="Any cuisine"')}
+      ${input('district','Area','','search','placeholder="Neighborhood or borough"')}
+      ${input('limit','Price per item','','number','min=1 max=100000 placeholder="Max ($)"')}
+    </div>
+    <p class="sm price-hint" hidden>Only restaurants with a listed menu item at or below this price.</p>
+    <div class="between results-head"><p class=sm role=status></p>
+      <button type=button class=link hidden>Clear all</button></div>
     <div id=restaurant-results aria-live=polite></div></div>`)
   restaurantSearch({ places: [], zone: explore.center() })
 }
@@ -1147,6 +1159,21 @@ function restaurantSearch(plan) {
   const input = $('#restaurant-query'), target = $('#restaurant-results')
   const page = pageState
   const filters = screen === 'browse' ? [...app.querySelectorAll('.stack input')] : []
+  const reset = $('.results-head button'), count = $('.results-head p'), hint = $('.price-hint')
+  if (reset) reset.onclick = () => {
+    for (const field of [input, ...filters]) field.value = ''
+    input.oninput()
+    input.focus()
+  }
+  const manual = $('[data-manual]')
+  if (manual) manual.onclick = () => {
+    const field = $('#custom [name=name]')
+    if (!field.value) field.value = input.value.trim().slice(0, field.maxLength)
+    input.value = ''
+    input.oninput()
+    field.focus({preventScroll:true})
+    field.scrollIntoView({block:'center', behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'})
+  }
   let timer, preview, generation = 0
   async function search() {
     const query = input.value, id = generation
@@ -1156,7 +1183,7 @@ function restaurantSearch(plan) {
       target.replaceChildren()
       return
     }
-    target.innerHTML = '<p class="sm city-status">Finding restaurants…</p>'
+    if (!target.childElementCount) target.innerHTML = '<p class="sm city-status">Finding restaurants…</p>'
     try {
       const places = bookable(await directory(catalog))
       if (!input.isConnected || generation !== id) return
@@ -1178,16 +1205,18 @@ function restaurantSearch(plan) {
         if (first) preview = setTimeout(() => previews.add(batch), 280)
         else previews.add(batch)
       })
-      if (filters.length && results.length) {
-        const count = document.createElement('p')
-        count.className = 'sm'
+      if (count) {
         count.textContent = results.length.toLocaleString() + (results.length === 1 ? ' restaurant' : ' restaurants')
-        target.prepend(count)
       }
       if (!results.length && filters.length) target.textContent = 'No matching listings. Try fewer filters.'
       if (!results.length && matches.length) target.textContent = 'Already on the shortlist.'
     } catch {
-      if (input.isConnected && generation === id) target.textContent = 'Directory unavailable. Clear your search to add a place manually.'
+      if (input.isConnected && generation === id) {
+        if (count) count.textContent = ''
+        target.textContent = count ? 'Couldn’t load restaurants. Try searching again.' : 'Directory unavailable. Add a restaurant manually.'
+      }
+    } finally {
+      if (generation === id) target.inert = false
     }
   }
   input.oninput = () => {
@@ -1195,9 +1224,18 @@ function restaurantSearch(plan) {
     clearTimeout(preview)
     generation++
     page.previews?.clear()
-    if (!filters.length) restaurantQuery = input.value
-    target.replaceChildren()
-    timer = setTimeout(() => { if (input.isConnected) search() }, 130)
+    if (!filters.length) restaurantQuery = input.value.trim() ? input.value : ''
+    if (reset) {
+      reset.hidden = ![input, ...filters].some(field => field.value)
+      hint.hidden = !filters[2].value
+    }
+    // Keep the list in place during typing, but never accept a stale selection.
+    if (!filters.length && !input.value.trim()) {
+      target.inert = false
+      return search()
+    }
+    target.inert = true
+    timer = setTimeout(() => { if (input.isConnected) search() }, 100)
   }
   input.addEventListener('focus', () => { void directory(catalog).catch(() => {}) }, {once:true})
   for (const filter of filters) filter.oninput = input.oninput
@@ -1216,9 +1254,10 @@ function addPage() {
  <div class="row restaurant-search">${ic('Search',19)}
  <input id=restaurant-query aria-label="Search NYC restaurants" placeholder="Search NYC restaurants" type=search maxlength=100 autocomplete=off>
  ${b('cityMap',ic('Map',17)+'Map','link city-link','aria-label="NYC restaurant map"')}</div>
+ <button type=button class="link manual-link" data-manual>Add manually</button>
  <div id=restaurant-results aria-live=polite></div><div class=manual-places>
  ${choices.map((p) => place(p, 'addid:' + p.id, plan.zone ? distance(plan.zone, p).toFixed(2) + ' mi · ' + p.address : p.address, ic('Plus', 20, red))).join('')}
- <h2>${choices.length ? 'Somewhere else' : 'Add a restaurant'}</h2><form id=custom class=stack>${input('name', 'Restaurant name', '', 'text', 'required maxlength=60')}${input('address', 'Address or area', '', 'text', 'maxlength=100')}${input('kind', 'Cuisine', '', 'text', 'placeholder="Optional"')}${input('book', 'Menu or booking link', '', 'url', 'placeholder="https://"')}</form></div></div>${foot(b('custom', 'Add restaurant'))}`)
+ <h2>${choices.length ? 'Somewhere else' : 'Add a restaurant'}</h2><form id=custom class=stack>${input('name', 'Restaurant name', '', 'text', 'required maxlength=60')}${input('address', 'Address or area', '', 'text', 'maxlength=100')}${input('kind', 'Cuisine', '', 'text', 'placeholder="Optional"')}${input('book', 'Menu or booking link', '', 'url', 'placeholder="https://"')}${b('custom', 'Add restaurant')}</form></div></div>`)
   restaurantSearch(plan)
 }
 const red = '#c5263c'
@@ -1265,7 +1304,7 @@ function loginPage() {
   const signup = screen === 'signup'
   const title = signup ? 'Create an account' : 'Sign in'
   draw(`${bar(loginBack, '', null, '', 'X')}
-    <div class="pad mid"><img src=cheers.svg width=122 alt="">
+    <div class="pad mid"><div class="toast-art trim"><img src=cheers.svg width=108 alt=""></div>
     <h1>${title}</h1>${m?.invited ? '<p class="invite-context">' + e(m.title) + ' · ' + when(m.date) + '<br>Continue to your private reply</p>' : ''}${signup ? '<p class=copy>Your first name appears on invitations and replies.</p>' : b('signup', 'Create an account', 'link mid-link')}</div>${sp}
     <form id=credentials class="pad stack">
     ${whopEnabled && !window.webkit?.messageHandlers?.share ? b('whop', 'Continue with Whop', 'btn pill ghost') : ''}
@@ -1317,7 +1356,7 @@ function rsvp() {
    !decline
      ? `
  <div class=duo>${input('start', 'Earliest start', hm(u.start ?? Math.max(0, t - 45)), 'time', 'required')}${input('end', 'Latest start', hm(u.end ?? Math.min(1439, t + 30)), 'time', 'required')}</div>
- <div class=soft>${ic('LockKeyhole', 17)}<span>Only you can see your range. We may privately ask about a time up to 30 minutes outside it. A yes lets the host review that time. It never books a table.</span></div><details><summary>Dining preferences ${ic('ChevronDown', 18)}</summary><div class=stack>
+ <div class=soft>${ic('LockKeyhole', 17)}<span>Your range is private. We’ll ask before suggesting a time up to 30 minutes outside it. Saying yes lets the host review that time without booking.</span></div><details><summary><span>Dining preferences<span class=sm>Budget, cuisine and dietary needs</span></span>${ic('ChevronDown', 18)}</summary><div class=stack>
  ${diningFields(u)}
  ${account.diet && u.diet !== account.diet ? b('useProfileDiet','Use profile needs · ' + e(account.diet),'link') : ''}
  <p class=sm>Menus can change. Confirm any dietary needs directly with the restaurant.</p></div></details>${sharing(u)}`
@@ -1358,11 +1397,12 @@ function tableArt() {
   ).join('')
   const center = m.booked
     ? `<div class=num><div class=red>${fmt(m.booked.time).split(' ')[0]}</div>confirmed</div>`
-    : m.host || m.invite ? b('share', `<span>${ic('Plus', 18)}</span>Invite`, 'invite-seat') : ''
-  return `<div class="mealart${guests.length > 7 ? ' crowded' : ''}">
+    : m.host || m.invite ? b('share', `<span>${ic('Plus', 18)}</span>Invite`, 'invite-seat')
+    : `<div class=num><div class=red>${m.guests.length}</div>going</div>`
+  return `<div class="mealart${guests.length > 7 ? ' crowded' : guests.length === 2 ? ' pair' : ''}">
     <svg viewBox="0 0 340 256" aria-hidden="true">
-      <ellipse cx="170" cy="128" rx="124" ry="85" fill="#fff5ef" stroke="#ddc4b9"/>
-      <ellipse cx="170" cy="128" rx="119" ry="80" stroke="#eedbd2" fill="none"/>
+      <ellipse cx="170" cy="128" rx="124" ry="85" fill="none" stroke="#df9ba5"/>
+      <ellipse cx="170" cy="128" rx="119" ry="80" stroke="white" stroke-width="2" fill="none"/>
       ${settings}
     </svg>
     ${center}
@@ -1437,7 +1477,7 @@ function table() {
  <p class=sm>These checks expired. Choose only a time the restaurant already confirmed for your group.</p>
  <div class=stack>${m.recoverable.map(({pid, time}) => b('matchSeat:' + pid + ':' + time, e(find(pid).name) + ' · ' + fmt(time), 'link')).join('')}</div></details>` : ''}
  ${sorted.length ? `<div class=between><span class=sec>${m.open.length ? 'Times that work' : 'Our shortlist'}</span>${m.host || m.suggest ? b('add', ic('Plus', 17) + 'Add place', 'link') : ''}</div>` : emptyPlaces()}
- ${m.open.length ? '<p class=sm>Times fit everyone who replied. Closest times come first, then votes and cuisine preferences. Verify menu prices and dietary needs separately.</p>' : recovery()}
+ ${m.open.length ? '<p class=sm>These times work for everyone who replied. Check menu prices and dietary needs separately.</p>' : recovery()}
  ${sorted
    .map(
      (
@@ -1448,14 +1488,14 @@ function table() {
    )
    .join('')}
  ${m.host && m.open.length ? privateTie() + '<div class="sm mid">Tap a restaurant for times and menus.</div>' : ''}</div>
- ${m.host && !m.awaiting && sorted.length ? foot(m.open.length ? b('review', 'Review plan') : connected() && biltState.tables && !m.waiting ? b('liveTable','Check tables with Bilt') : b('check', 'Check tables')) : ''}`)
+ ${m.host && !m.awaiting && sorted.length ? foot(m.open.length ? b('review', 'Review plan · ' + fmt(t)) : connected() && biltState.tables && !m.waiting ? b('liveTable','Check tables with Bilt') : b('check', 'Check tables')) : ''}`)
 }
 function ask() {
   let a = m.ask
   if (!a) return table()
   const p = find(a.pid),
     d = a.time - a.from
-  draw(`${bar('table', `<div class="row sm">${ic('LockKeyhole', 15)}Only you can see this</div>`, 'table', 'X')}<div class=pad ><h1>Can you do<br>${Math.abs(d)} minutes ${d > 0 ? 'later' : 'earlier'}?</h1>
+  draw(`${bar('table', `<div class="row sm">${ic('LockKeyhole', 15)}Only you can see this</div>`, 'table', 'X')}<div class=pad ><h1>Can you do ${Math.abs(d)} minutes ${d > 0 ? 'later' : 'earlier'}?</h1>
  <p class=copy>We’ll only use this time if everyone agrees.</p></div>
  <div class="red ctr proposed-time">${fmt(a.time).split(' ')[0]}<span style="font-size:20px;letter-spacing:0">${fmt(a.time).split(' ')[1]}</span></div>
  <div style="margin:0 14px;position:relative;height:81px;background:repeating-linear-gradient(90deg,#aaa 0 1px,transparent 1px calc(100% / 36)) 0 0 /100% 14px no-repeat,repeating-linear-gradient(90deg,#aaa 0 1px,transparent 1px calc(100% / 12)) 0 0 /100% 29px no-repeat"><div style="width:3px;height:44px;margin:auto;background:var(--r)"></div><div class="between sm">${[-30, -15, 0, 15, 30].map((n) => (n ? '<span>' + fmt((a.time + n + 1440) % 1440).split(' ')[0] + '</span>' : `<span class=red>${d > 0 ? '+' : ''}${d} min</span>`)).join('')}</div></div>
@@ -1514,7 +1554,7 @@ function options() {
 function detail() {
   const p = find(focused),
     v = fit(p)
-  draw(`${bar('table', '<b>Restaurant</b>', null)}<div class=pad>${p.id.startsWith('nyc-') && !hasPhoto(p) ? '' : `<img src=${photo(p)} alt="" class=hero-photo>`}<h1>${e(p.name)}</h1><p class=copy>${e(p.kind)} · ${e(p.address || m.area)}</p>
+  draw(`${bar('table', '<b>Restaurant</b>', null)}<div class=pad>${p.id.startsWith('nyc-') && !hasPhoto(p) ? '' : exploreHero(p)}<h1>${e(p.name)}</h1><div class=pick-details><p class=copy>${e(p.kind)} · ${e(p.address || m.area)}</p>
  ${benefit(p,m.date)}<h2>For ${m.guests.length} ${m.guests.length === 1 ? 'diner' : 'diners'}</h2><div class=soft>${e(status(p))}</div>${mealChecks(p)}${notePanel('copy')}
  ${termsPanel}
  ${p.id === 'gran' && !policyDisputed(p) ? b('menu', 'Family-style estimate · $95 each', 'link') : ''}
@@ -1522,7 +1562,7 @@ function detail() {
  ${m.host && !m.awaiting && connected() && biltState.tables ? b('liveTable:' + p.id, 'Check with Bilt', 'btn pill') : ''}
  ${m.host && !m.awaiting ? b('slots', 'Enter checked times', 'link') : ''}${menuPanel}
  ${linkout('https://maps.apple.com/?q=' + encodeURIComponent(p.name + ' ' + (p.address || m.area)), 'Directions')}
- ${m.host ? b('drop', 'Remove from shortlist', 'link') : ''}</div>${foot(v ? b('select:' + p.id, 'Choose ' + e(p.name)) : backButton('table', 'Back to the table', 'btn ghost'))}`)
+ ${m.host ? b('drop', 'Remove from shortlist', 'link') : ''}</div></div>${foot(v ? b('select:' + p.id, 'Choose ' + e(p.name)) : backButton('table', 'Back to the table', 'btn ghost'))}`)
   fillMenu(p)
   fillTerms(p)
 }
@@ -1571,9 +1611,9 @@ function review() {
   const redirect = p.source === 'Bilt' && connected() && route?.method==='redirect'
   const handoff = redirect && bookingPreview?.mid === mid && bookingPreview.pid === p.id &&
     bookingPreview.time === t && bookingPreview.rev === m.bookingRev && bookingPreview.url
-  const direct = linkout(dest(p), reservation(p) || p.book ? 'Restaurant reservations' : 'Find reservations')
+  const direct = linkout(dest(p), reservation(p) || p.book ? 'Restaurant reservations' : 'Find reservations', !live && !redirect)
   const action = live ? b('previewBooking', 'Review reservation with Bilt') :
-    handoff ? linkout(handoff, 'Open ' + e(route.platform)) :
+    handoff ? linkout(handoff, 'Open ' + e(route.platform), true) :
     redirect ? b('previewBooking', 'Review ' + e(route.platform) + ' link') : direct
   draw(`${bar('table', '<b>Review table</b>', null)}
  <div class=pad><img class=hero-photo src=${photo(p)} alt="">${details}${benefit(p,m.date)}
@@ -1583,7 +1623,7 @@ function review() {
  ${live ? direct : ''}
  ${p.id === 'gran' && !policyDisputed(p) ? b('receipt', ic('ReceiptText', 17) + 'Review group menu', 'link') : ''}
  ${b('bilt', 'Bilt dining options', 'link')}</div>
- ${foot(action + b('confirm', 'I have a confirmed booking', live || redirect ? 'link' : 'btn'))}`)
+ ${foot(action + b('confirm', 'I have a confirmed booking', 'link'))}`)
   fillMenu(p)
   fillTerms(p)
 }
@@ -1621,7 +1661,6 @@ function receipt() {
  <div style="width:200px;margin:24px auto 6px;height:35px;background:repeating-linear-gradient(90deg,#222 0 2px,white 2px 4px,black 4px 5px,white 5px 7px,black 7px 11px,white 11px 14px,black 14px 15px,white 15px 17px)"></div></div></div>
  <div class="pad mid">${b('agree', m.me.menu ? 'Withdraw menu choice' : 'I’m in for family style', 'link')}</div>
  ${foot(m.host && !m.awaiting ? b('checkout', 'Review Bilt checkout') : backButton('table', 'Back to table'))}`,
-    'background:#f6f5f3',
   )
 }
 function manageBooking() {
@@ -1640,23 +1679,44 @@ function manageBooking() {
 }
 function done() {
   const p = find(m.booked.pid)
-  draw(`${bar('home', '', 'options', 'Ellipsis')}<div class="mid pad">${sp}<div class="ctr red">${ic('CircleCheck', 18)}${m.booked.source === 'Bilt' ? 'Reserved through Bilt' : 'Confirmed by host'}</div><h1>${e(p.name)}</h1>${tableArt()}${notePanel('done')}
- <div style="font-size:17px;line-height:1.7">${when(m.date)} · ${fmt(m.booked.time)}<br>${e(p.address || m.area)}</div>
- ${benefit(p,m.date)}${menuPanel}
- ${linkout('https://maps.apple.com/?q=' + encodeURIComponent(p.name + ' ' + (p.address || m.area)), 'Directions')}
+  draw(`${bar('home', '', 'options', 'Ellipsis')}<div class="mid pad">${sp}<div class="ctr red">${ic('CircleCheck', 18)}${m.booked.source === 'Bilt' ? 'Reserved through Bilt' : 'Confirmed by host'}</div><h1>${e(p.name)}</h1><p class=table-when>${when(m.date)} · <strong>${fmt(m.booked.time)}</strong></p>
+ ${tableArt()}<div class=booking-address>${e(p.address || m.area)}
+ ${linkout('https://maps.apple.com/?q=' + encodeURIComponent(p.name + ' ' + (p.address || m.area)), 'Directions')}</div>
+ ${notePanel('done')}${benefit(p,m.date)}${menuPanel}
  ${p.id === 'gran' && !policyDisputed(p) ? b('receipt', 'Group menu estimate', 'link') : ''}
  </div>${foot(b('shareDone', ic('Share', 19) + 'Share meal plans', 'btn pill') + b('calendar', ic('CalendarPlus', 17) + 'Add to calendar', 'link').replace('class="link"', 'class="link" style="margin:auto"'))}`)
   fillMenu(p)
 }
 
-function chat() {
-  draw(`${bar('table', `<div class=mid><b>${e(m.title)}</b><div class=sm>${e(m.area)} · ${m.guests.length} going</div></div>`, 'options', 'UsersRound')}
- <div class=pad>${b('table', ic('CalendarDays', 17) + when(m.date) + ' · ' + fmt(currentTime()) + '<span class=row>Plan ' + ic('ChevronRight', 16) + '</span>', 'btn ghost')}
- ${m.messages.length ? '' : `<div class="mid chat-start"><div class=ctr>${faces()}</div><h2>What sounds good?</h2><p class=sm>Message the group here. Keep your availability in My reply.</p></div>`}
+function chat(previous, sent = false) {
+  const heading = `<div class=mid><b>${e(m.title)}</b><div class=sm>${e(m.area)} · ${m.guests.length} going</div></div>`
+  const plan = ic('CalendarDays', 17) + when(m.date) + ' · ' + fmt(currentTime()) +
+    '<span class=row>Plan ' + ic('ChevronRight', 16) + '</span>'
+  const thread = ` ${m.messages.length ? '' : `<div class="mid chat-start"><div class=ctr>${faces()}</div><h2>What sounds good?</h2><p class=sm>Message the group here. Keep your availability in My reply.</p></div>`}
  ${m.messages.map((a) => `<div class="row chat-line ${a.uid === m.me.id ? 'mine' : ''}">${ava({ name: a.from }, 37)}<div class=short><b>${e(a.from)}</b> <span class=sm>${new Date(a.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</span><div class=bubble>${e(a.text)}</div></div></div>`).join('')}
  ${m.ask ? `<div class=pop><span class="row red">${ic('LockKeyhole', 15)}Private · Only you</span><h2>Does ${fmt(m.ask.time)} work?</h2>${b('ask', 'Review time', 'link')}</div>` : ''}
- </div>${foot('<form id=message class=row><input aria-label="Message everyone" name=text maxlength=420 placeholder="Message everyone" required><button class="ball red" aria-label="Send">' + ic('Send', 20) + '</button></form>')}`)
-  window.scrollTo(0, document.body.scrollHeight)
+`
+  // Live replies must not replace the input, dismiss the keyboard or erase a draft.
+  if (previous && $('#message')) {
+    const follow = sent || document.documentElement.scrollHeight - innerHeight - scrollY < 72
+    $('.bar-title').innerHTML = heading
+    $('.chat-plan .btn-label').innerHTML = plan
+    $('.conversation').innerHTML = thread
+    if (follow) scrollTo(0, document.body.scrollHeight)
+    if (m.messages.at(-1)?.at !== previous.messages.at(-1)?.at) {
+      const latest = $('.chat-line:last-of-type .bubble')
+      if (latest && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+        latest.animate([{opacity:0, transform:'translateY(6px)'}, {opacity:1, transform:'none'}],
+          {duration:180, easing:'ease-out'})
+    }
+    return
+  }
+  draw(`${bar('table', heading, 'options', 'UsersRound')}
+ <div class=pad>${b('table', plan, 'btn ghost chat-plan')}
+ <div class=conversation>${thread}</div>
+ </div>${foot('<form id=message class=row><input aria-label="Message everyone" name=text maxlength=420 placeholder="Message everyone" enterkeyhint=send required><button class="ball red" aria-label="Send" disabled>' + ic('Send', 20) + '</button></form>')}`)
+  const form = $('#message')
+  form.oninput = () => { form.querySelector('button').disabled = !form.elements.text.value.trim() }
 }
 
 function emptyPlaces() {
@@ -1717,14 +1777,14 @@ function vote() {
   const author = m.guests.find((g) => g.name === (p.by || m.organizer))
   draw(`${bar('table', '<b>Pick a place</b>', null)}<div class=pad>
  <div class="between line">${when(m.date)} · ${fmt(fit(p)?.time ?? currentTime())}<span class=sm>${viewVote + 1} of ${m.places.length}</span></div>
- <div class=taste-card>
+ <div class="taste-card trim">
  <img src=${photo(p)} draggable=false alt=""><div class=tag>${author ? ava(author, 24) : ''}${e(p.by || m.organizer)}’s pick</div>
  <div class=taste-details>
  ${b('detail:' + p.id, e(p.name) + ic('ArrowUpRight'), 's')}
  <p class=sm>${e(p.kind)} · ${e(m.area)}</p><hr>
  <div class=row>${ic(fit(p) ? 'Check' : 'Clock3', 18, red)}${e(status(p))}</div>
  <div class=row>${ic('Utensils', 18, red)}${e(partyTerms(p) || p.address || 'Check the menu')}</div></div></div>
- <div class="ctr reactions">${b('cast:-1', ic('X', 27), 'ball', 'aria-label="Pass"')}${b('cast:1', ic('Heart', 34), 'ball', 'aria-label="Like"')}${b('undo', ic('Undo2'), 'ball', viewVote ? 'aria-label="Undo last vote"' : 'aria-label="Undo last vote" disabled')}</div>
+ <div class="ctr reactions">${b('cast:-1', ic('X', 27) + '<span>Pass</span>', 'ball', 'aria-label="Pass"')}${b('cast:1', ic('Heart', 34) + '<span>Like</span>', 'ball', 'aria-label="Like"')}${b('undo', ic('Undo2') + '<span>Undo</span>', 'ball', viewVote ? 'aria-label="Undo last vote"' : 'aria-label="Undo last vote" disabled')}</div>
  <div class="ctr sm">${ic('LockKeyhole', 14)}Your votes stay private</div></div>`)
   enableSwipe(app.querySelector('.taste-card'))
 }
@@ -1745,7 +1805,7 @@ function enableSwipe(card) {
   card.addEventListener('pointermove', (event) => {
     if (origin === null || origin === undefined || !card.hasPointerCapture(event.pointerId)) return
     delta = event.clientX - origin
-    if (Math.abs(delta) <= 6) return
+    if (Math.abs(delta) <= 6 && !card.classList.contains('drag')) return
     card.classList.add('drag')
     card.classList.toggle('like', delta > 68)
     card.classList.toggle('pass', delta < -68)
@@ -1755,11 +1815,10 @@ function enableSwipe(card) {
   card.addEventListener('pointercancel', reset)
   card.addEventListener('pointerup', (event) => {
     if (!card.hasPointerCapture(event.pointerId)) return
-    reset()
     if (Math.abs(delta) > 68) {
       const vote = delta > 0 ? 'cast:1' : 'cast:-1'
-      run(() => action(vote), app.querySelector('[data-a="' + vote + '"]'))
-    }
+      run(() => action(vote), app.querySelector('[data-a="' + vote + '"]')).finally(reset)
+    } else reset()
   })
 }
 function render() {
@@ -1781,16 +1840,16 @@ function render() {
     case 'joinLink':
       return draw(
         bar(pageBack, '<b>Join a table</b>', null) +
-          '<div class=pad><h1>You’re invited</h1><p class=copy>Paste the invitation link from your host.</p>' +
+          '<form id=join-link class="pad mid"><div class="toast-art trim"><img src=cheers.svg width=108 alt=""></div><h1>You’re invited</h1><p class=copy>Paste the invitation link from your host.</p>' +
           sp +
           input(
             'inviteURL',
             'Invitation link',
             '',
             'url',
-            'autocomplete="off" autocapitalize="none"',
+            'autocomplete="off" autocapitalize="none" enterkeyhint="go" placeholder="https://…"',
           ) +
-          '</div>' +
+          '</form>' +
           foot(b('openLink', 'Open invitation')),
       )
     case 'availability':
@@ -2276,7 +2335,7 @@ async function action(cmd, source) {
       return go(m.ask ? 'ask' : 'table')
     case 'detail':
       focused = i
-      return push('detail')
+      return source?.matches('.place') ? openRestaurant(app, source, () => push('detail')) : push('detail')
     case 'removePlace':
       await change('remove', { pid: focused })
       selected = null
@@ -2347,12 +2406,16 @@ async function action(cmd, source) {
     case 'cast':
       await change('vote', { pid: m.places[viewVote].id, vote: +i })
       viewVote++
-      return go('vote')
+      go('vote')
+      nextVote($('.taste-card'), +i)
+      return
     case 'undo':
       if (viewVote > 0) {
         await change('vote', { pid: m.places[viewVote - 1].id, vote: 0 })
         viewVote--
-        return render()
+        render()
+        nextVote($('.taste-card'))
+        return
       }
       return go('table')
     case 'menu':
@@ -2372,10 +2435,14 @@ async function action(cmd, source) {
     }
     case 'message': {
       const { text } = form('#message')
+      if (!text.trim()) return
+      const previous = m, composer = $('#message')
       await change('message', { text })
-      go('chat')
-      window.scrollTo(0, document.body.scrollHeight)
-      return
+      if (composer.elements.text.value === text) {
+        composer.reset()
+        composer.oninput()
+      }
+      return chat(previous, true)
     }
     case 'checkout':
       return push('checkout')
@@ -2552,6 +2619,7 @@ app.addEventListener('submit', (event) => {
   event.preventDefault()
   const a = {
     credentials: 'authenticate',
+    'join-link': 'openLink',
     pair: 'redeemDevice',
     profileForm: 'profileSave',
     message: 'message',

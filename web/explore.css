@@ -21,11 +21,6 @@ body {
 .masthead .row {
   gap: 5px;
 }
-@media (max-width: 360px) {
-  .datebook .agenda-heading h1 {
-    font-size: 32px;
-  }
-}
 .explore-head h1 {
   margin: clamp(14px, 4svh, 44px) 0 clamp(6px, 1.8svh, 20px);
 }
@@ -156,9 +151,8 @@ body {
   inset: auto 0 0;
   height: calc(2 * (100% + 16px));
   z-index: -1;
-  background:
-    repeating-linear-gradient(90deg, #bf233b66 0 16px, transparent 16px 32px),
-    repeating-linear-gradient(#bf233b66 0 16px, transparent 16px 32px), white;
+  --check: 16px;
+  --thread: #bf233b66;
   mask-image: linear-gradient(transparent, #0003 25%, #000b 55%, black 75%);
   opacity: var(--intro);
   pointer-events: none;

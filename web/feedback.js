@@ -78,6 +78,13 @@ export function installFeedback(root, blocked) {
 }
 
 const messages = {
+  authenticate: 'Signing in…',
+  profileSave: 'Saving profile…',
+  queryBilt: 'Checking tables…',
+  liveTable: 'Checking tables…',
+  previewBooking: 'Rechecking availability…',
+  reserveNow: 'Submitting reservation…',
+  prepareCart: 'Preparing checkout…',
   saveplan: 'Saving meal…',
   reply: 'Sending reply…',
   confirm: 'Confirming…',
@@ -90,7 +97,7 @@ const messages = {
   custom: 'Adding place…',
   addid: 'Adding place…',
   removePlace: 'Removing place…',
-  removeMeal: 'Deleting…',
+  removeMeal: 'Hiding meal…',
   message: 'Sending message…',
   share: 'Preparing invitation…',
   openLink: 'Opening invitation…',
@@ -103,7 +110,8 @@ const messages = {
 // Keep the accessible button name and a stable hit box during a slow request.
 export function pending(button) {
   const label = button.querySelector('.btn-label')
-  const message = messages[button.dataset.a?.split(':')[0]] || 'Working…'
+  const message = button.matches('[data-screen=signup] [data-a=authenticate]') ? 'Creating account…'
+    : messages[button.dataset.a?.split(':')[0]] || 'Working…'
   const status = document.getElementById('progress')
   button.setAttribute('aria-busy', 'true')
   button.setAttribute('aria-disabled', 'true')
@@ -151,6 +159,17 @@ export function settleSelection(element) {
     ],
     { duration: 195, easing: 'ease-out' },
   )
+}
+
+// Keep a swiped card under the finger until the vote succeeds. The new card
+// settles in place without moving the buttons or changing the next tap target.
+export function nextVote(card, direction = 0) {
+  if (!card || reduced.matches) return
+  const motion = card.animate([
+    { transform: direction ? 'scale(.96)' : 'translateX(-24px) rotate(-2deg)', opacity: .5 },
+    { transform: 'none', opacity: 1 },
+  ], {duration: 220, easing: 'cubic-bezier(.2,.78,.3,1)'})
+  card.addEventListener('pointerdown', () => motion.cancel(), {once:true})
 }
 
 // The next primary action takes the place of the one just pressed. Keep the
@@ -268,7 +287,7 @@ export function openRestaurant(app, card, open) {
   const font = name && parseFloat(getComputedStyle(name).fontSize)
   open()
 
-  const page = app.querySelector('[data-screen=pick]')
+  const page = app.querySelector('[data-screen=pick], [data-screen=detail]')
   if (!page) return
   // The saved feed is inert. Fade its surroundings without duplicating the card.
   const layer = card.closest('.back-layer')

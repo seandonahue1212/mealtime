@@ -404,14 +404,21 @@
   width: min(88%, 35dvh, 302px);
 }
 .title-field {
-  gap: 6px;
+  gap: 10px;
   padding-block: 3px;
   color: var(--r);
+}
+/* Balance the pencil so the title stays centered under the illustration. */
+.title-field::before {
+  content: '';
+  flex: 0 0 17px;
+}
+.title-field svg {
+  cursor: pointer;
 }
 .title-field input {
   field-sizing: content;
   width: calc(var(--length) * 0.38em + 0.5em);
-  max-width: calc(100% - 24px);
   margin: 0;
   padding: 6px 0;
   text-align: center;
@@ -1418,7 +1425,7 @@ body:has(.pref-menu[open]) { overflow: hidden; }
   font-size: 15px;
   padding-block: 3px;
 }
-.pref-list button, .pref-menu .other-pref:not([hidden]) {
+.pref-list button {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1432,22 +1439,93 @@ body:has(.pref-menu[open]) { overflow: hidden; }
 .pref-list button[aria-pressed=true] { background: var(--p); color: var(--r); }
 .pref-list button[aria-pressed=true]::after { content: '✓'; padding-left: 8px; }
 .pref-menu form:not([hidden]) { display: flex; align-items: center; gap: 12px; }
-.pref-menu [role=alert]:empty { display: none; }
-.pref-menu .other-pref, .pref-menu [role=alert] { color: var(--r); }
-.pref-menu .done-pref {
-  padding: 11px 24px;
-  background: var(--r);
-  color: white;
-  border-radius: 24px;
-}
 @media (hover:hover) {
-  .pref-list button:hover, .pref-menu .other-pref:hover { background: #f7f6f6; }
+  .pref-list button[aria-pressed=false]:hover { background: var(--field); }
 }
 .pref-menu.compact { gap: 4px; padding: 6px 12px; }
 .pref-menu.compact input { padding: 9px 12px; }
-.pref-menu.compact .other-pref:not([hidden]) { min-height: 38px; }
 .pref-menu.compact .close-pref { height: 32px; }
-.pref-menu.compact .done-pref { padding-block: 8px; }
+
+/* Keep the dietary picker attached to its field, including above a sticky reply action. */
+.diet-field { min-width: 0; }
+.diet-field .pref-trigger[aria-expanded=true] {
+  color: var(--r);
+  background: var(--p);
+  border-radius: 13px 13px 0 0;
+}
+.diet-field .pref-trigger[aria-expanded=true] span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.diet-dropdown {
+  display: flex;
+  flex-direction: column;
+  height: clamp(245px, 40dvh, 316px);
+  background: white;
+  border: 1px solid var(--l);
+  border-top: none;
+  border-radius: 0 0 13px 13px;
+  padding: 0 10px;
+  box-shadow: 0 5px 12px #221e2109;
+}
+.diet-search, .custom-allergen:not([hidden]) {
+  flex: none;
+  min-height: 48px;
+  padding-inline: 6px;
+  color: var(--m);
+  border-bottom: 1px solid var(--l);
+}
+.diet-search[hidden] { display: none; }
+.diet-search:focus-within, .custom-allergen:focus-within {
+  color: var(--r);
+  border-color: currentColor;
+}
+.diet-search input, .custom-allergen input {
+  padding: 11px 0;
+  border: none;
+  color: var(--b);
+  background: transparent;
+  box-shadow: none;
+}
+.diet-dropdown .pref-list {
+  min-height: 0;
+  padding-block: 5px;
+  scrollbar-color: #d6cdcf transparent;
+  scrollbar-width: thin;
+}
+.pref-list button:focus-visible { outline-offset: -3px; }
+.custom-allergen:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.diet-actions {
+  gap: 6px;
+  padding-block: 6px;
+  border-top: 1px solid var(--l);
+}
+.diet-actions .link { font-size: 14px; }
+.diet-actions .other-pref[hidden] { display: none; }
+.diet-actions .clear-pref { color: var(--m); }
+.diet-actions .done-pref {
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 24px;
+  color: white;
+  background: var(--r);
+  font-size: 14px;
+}
+.diet-actions .done-pref[data-contact] { filter: brightness(.9); }
+.close-custom { flex: none; width: 44px; height: 44px; }
+.diet-dropdown [role=alert]:not(:empty) {
+  color: var(--r);
+  font-size: 14px;
+  padding-bottom: 6px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .diet-dropdown { animation: appear 150ms ease-out; }
+}
 
 .table-when { font-size: 15px; text-wrap: balance; }
 .table-when strong { color: var(--b); white-space: nowrap; }

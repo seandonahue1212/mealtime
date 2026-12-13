@@ -1042,7 +1042,7 @@ function createPage(edit = false) {
   <div class="form-line when-line">${ic('CalendarDays', 18)}<span>When</span>
   <label>${when(d.date, { month: 'short', day: 'numeric' })}<input aria-label="Date" name=date type=date value="${d.date}" min="${today()}" required></label>
   <label>${fmt(d.time)}<input aria-label="Start time" name=time type=time value="${hm(d.time)}" required></label></div>
-  <p class=sm>New York time.${edit && m.guests.length > 1 ? ' Changing the date asks everyone to reply again.' : ''}</p>
+  ${edit && m.guests.length > 1 ? '<p class=sm>Changing the date asks everyone to reply again.</p>' : ''}
   <div class="form-line area-line">${ic('MapPin', 18)}<label for="where">Where</label>
   <input name=area id=where ${d.zone ? '' : 'required'} maxlength=60 autocomplete=off value="${e(d.area)}" placeholder="${d.zone ? 'Pinned area' : 'City or area'}">
   ${b('pickarea', ic('Map', 17) + (d.zone ? d.zone.radius.toFixed(2) + ' mi' : 'Map'), 'link map-link', 'aria-label="Choose area on map"')}</div>
@@ -1270,8 +1270,9 @@ function invitation() {
 }
 function preference(name, title, value, empty) {
   const trigger = b('preference:' + name, '<span>' + e(value || empty) + '</span>' + ic('ChevronDown', 18),
-    'pref-trigger' + (value ? '' : ' empty'), 'aria-haspopup="dialog" aria-expanded="false"')
-  return `<label>${title}<input type=hidden name="${name}" value="${e(value)}">${trigger}</label>`
+    'pref-trigger' + (value ? '' : ' empty'), 'aria-expanded="false"' + (name === 'cuisine' ? ' aria-haspopup="dialog"' : ''))
+  const field = `<label>${title}<input type=hidden name="${name}" value="${e(value)}">${trigger}</label>`
+  return name === 'diet' ? `<div class=diet-field>${field}</div>` : field
 }
 function sharing(u) {
   const names = allergens(u.diet)
@@ -2155,7 +2156,9 @@ async function action(cmd, source) {
       const input = $('#reply [name=diet]')
       input.value = account.diet
       input.dispatchEvent(new Event('change', {bubbles:true}))
-      $('[data-a="preference:diet"] span').textContent = account.diet
+      const trigger = $('[data-a="preference:diet"]')
+      trigger.querySelector('span').textContent = account.diet
+      trigger.classList.remove('empty')
       $('[data-a=useProfileDiet]').remove()
       return
     }

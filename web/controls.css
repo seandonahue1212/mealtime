@@ -243,6 +243,9 @@ button[aria-busy='true']:not(.btn) {
 .pref-trigger[data-contact], .pref-list button:active {
   background-color: var(--p);
 }
+.pref-trigger[aria-expanded=true] svg {
+  transform: rotate(180deg);
+}
 @media (prefers-reduced-motion: no-preference) {
   .pref-menu[open], .pref-menu[open]::backdrop {
     animation: reveal 170ms ease-out;
@@ -259,9 +262,6 @@ button[aria-busy='true']:not(.btn) {
   .branch[data-contact] :is(img,.branch-pin) {
     transform: scale(.92);
     transition-duration: 55ms;
-  }
-  .pref-trigger[aria-expanded=true] svg {
-    transform: rotate(180deg);
   }
   input:not([type=range],[type=checkbox]), select, textarea {
     transition: border-color 130ms ease, box-shadow 130ms ease;

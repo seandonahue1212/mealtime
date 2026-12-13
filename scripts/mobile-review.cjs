@@ -154,6 +154,7 @@ async function run([label, engine, width, height]) {
     await inspect('reply', 'reply')
     await p.locator('#reply summary').click()
     await tap('preference:diet')
+    await inspect('diet', 'preference:diet')
     await p.getByRole('searchbox').fill('sesame')
     await p.getByRole('button', { name: 'Sesame allergy' }).click()
     await p.locator('.done-pref').click()

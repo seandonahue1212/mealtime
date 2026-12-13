@@ -286,24 +286,15 @@
         node(bill, 'b', 'Subtotal')
         node(bill, 'b', '$' + data.count * 95)
         node(bill, 'small', 'Before tax and tip')
-      }
-      node(
-        panel,
-        'p',
-        'This is a test cart. No one will be charged and the restaurant won’t receive an order.',
-      ).className = 'terms'
-      if (validCart) {
         button(panel, 'Create test cart', async () => {
           const v = await post('checkout', { count: data.count })
-          status.textContent = 'Verified staging session · ' + v.status
+          status.textContent = v.status === 'OPEN' ? '' : v.status
           panel.querySelector('a')?.remove()
           panel.querySelector('button').className = 'quiet'
           if (!v.url) {
             if (v.status === 'OPEN') {
-              status.textContent += v.access === 'protected'
-                ? ' · Unpaid. Bilt staging access required.'
-                : ' · Unpaid. Cannot open the test form right now.'
-              panel.querySelector('button').textContent = 'Check access again'
+              status.textContent = 'Checkout is currently unavailable.'
+              panel.querySelector('button').remove()
             }
             return
           }

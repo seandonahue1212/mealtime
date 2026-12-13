@@ -648,9 +648,8 @@ const menuPanel = '<div class="venue-menu" role="region" aria-label="Menu"></div
 function menuSections(menu, opened = []) {
   if (!menu?.sections?.length) return ''
   const guide = menuGuide(menu, m?.me || account)
-  const origin = menu.shared ? 'Brand menu · Branch details can vary' :
-    menu.updatedAt ? 'Menu retrieved ' + new Date(menu.updatedAt).toLocaleDateString() : 'Saved menu · Update date unknown'
-  return '<p class=sm>' + e(origin) + '</p>' + (guide ? '<p class=soft>' + e(guide) + '</p>' : '') + menu.sections.map(({ title, items, perPerson }, index) =>
+  const note = menu.shared ? '<p class=sm>Brand menu · Branch details can vary</p>' : ''
+  return note + (guide ? '<p class=soft>' + e(guide) + '</p>' : '') + menu.sections.map(({ title, items, perPerson }, index) =>
     `<details class=menu-section ${(opened[index] ?? index === 0) ? 'open' : ''}>
       <summary>${e(menuSectionTitle(title))}${ic('ChevronDown', 16)}</summary>
       ${perPerson ? `<p class=copy><strong>${e(perPerson)} per person</strong></p>` : ''}
@@ -816,22 +815,13 @@ function policyDisputed(p) {
   return !!(p.policyReview || result?.policyReview || result?.status === 'changed')
 }
 const termsPanel = '<div class=reservation-terms></div>'
-function policySource(p, disputed) {
-  const result = policyResult(p)
-  const provider = {browser:'String Browser', 'web-access':'String Web Access', restaurant:'Restaurant website (direct)'}[result?.mode]
-  const checked = provider && result.checkedAt && result.status === (disputed ? 'changed' : 'verified')
-  const time = checked && new Date(result.checkedAt).toLocaleString([], {
-    month:'short', day:'numeric', hour:'numeric', minute:'2-digit', timeZoneName:'short',
-  })
+function policySource(p, result, disputed) {
+  const checked = result?.checkedAt && result.status === (disputed ? 'changed' : 'verified')
   const quotes = checked ? (result.evidence || []).map(text => '<p>“' + e(text) + '”</p>').join('') : ''
-  const message = checked ? (disputed ? 'Change detected' : 'Verified') + ' by ' + provider + ' · ' + time :
-    result ? 'We couldn’t verify the current terms. Check with the restaurant before booking.' :
-    'Checking the restaurant’s terms…'
   return `<details class=policy-source>
     <summary class=link>Source ${ic('ChevronDown',16)}</summary>
     ${quotes ? '<blockquote>' + quotes + '</blockquote>' : ''}
-    <p class=sm role=status>${e(message)}</p>
-    <a class=link target=_blank rel="noopener noreferrer" href="${e(p.url)}"${checked ? ' title="' + e(provider + ' · ' + time) + '"' : ''}>Restaurant website ${ic('ArrowUpRight',16)}</a>
+    ${linkout(p.url, 'Restaurant website')}
   </details>`
 }
 function reservationTerms(p, additional = []) {
@@ -840,13 +830,15 @@ function reservationTerms(p, additional = []) {
   const terms = [...new Set([rule, ...additional].map(t => t?.trim()).filter(Boolean))]
   if (!terms.length) return ''
   const count = m?.places?.some(place => place.id === p.id) && m.guests?.length
-  const cost = !disputed && partyPricing(p, count).detail
-  const saved = p.rule && !disputed && policyResult(p)?.status !== 'verified'
+  // Checkout already shows the subtotal for diners who chose family style.
+  const cost = screen !== 'checkout' && !disputed && partyPricing(p, count).detail
+  const result = policyResult(p)
+  const saved = p.rule && !disputed && result?.status !== 'verified'
   return `<h2>Reservation terms</h2>
-    ${saved ? '<p class="sm saved-terms">Saved terms · Unverified</p>' : ''}
+    ${saved ? '<p class="sm saved-terms">Confirm current terms with the restaurant before booking.</p>' : ''}
     ${terms.map(t => '<p class=copy>' + e(t) + '</p>').join('')}
     ${cost ? '<p class=party-share>' + e(cost) + '</p>' : ''}
-    ${p.rule && p.url ? policySource(p, disputed) : ''}`
+    ${p.rule && p.url ? policySource(p, result, disputed) : ''}`
 }
 function loadPolicy(pid) {
   if (!policyReads.has(pid)) {
@@ -941,7 +933,7 @@ function availabilityPage(result = lastAvailability) {
     ${input('date','Date',date,'date','min="'+today()+'" required')}
     <div class=duo>${input('time','Near',hm(time),'time','required')}${input('count','Guests',count,'number','required min=1 max=32')}</div></form>
     ${sp}<div role=status>${result ? result.error ? '<p class=copy>'+e(result.error)+'</p>' :
-      '<h2>'+e(catalog.find(p=>p.id===pid).name)+'</h2><p class=sm>Bilt · Checked ' + e(new Date(result.checked).toLocaleTimeString()) + ' · ' + when(date) + ' · Party of '+count+'</p>' +
+      '<h2>'+e(catalog.find(p=>p.id===pid).name)+'</h2><p class=sm>' + when(date) + ' · Party of '+count+'</p>' +
       (result.times.length ? '<p class=copy>Choose a time to start a plan. No table is held.</p>' +
       Object.entries(Object.groupBy([...result.times].sort((a,b)=>a-b), t=>routeLabel(result.routes?.[t])))
         .map(([label,times])=>'<h2>'+e(label)+'</h2><div class=row style="flex-wrap:wrap">'+
@@ -1526,7 +1518,6 @@ function detail() {
  ${benefit(p,m.date)}<h2>For ${m.guests.length} ${m.guests.length === 1 ? 'diner' : 'diners'}</h2><div class=soft>${e(status(p))}</div>${mealChecks(p)}${notePanel('copy')}
  ${termsPanel}
  ${p.id === 'gran' && !policyDisputed(p) ? b('menu', 'Family-style estimate · $95 each', 'link') : ''}
- ${p.checked ? `<p class=sm>${e(p.source)} checked for ${p.count} at ${new Date(p.checked).toLocaleTimeString()}.</p>` : ''}
  ${p.times?.length ? `<h2>Table times</h2><div class=row style="flex-wrap:wrap">${p.times.map((t) => (m.open.some((s) => s.time === t && s.pid === p.id) ? b('time:' + t, fmt(t), 'tag') : `<span class=sm>${fmt(t)} · Conflict</span>`)).join('')}</div>` : ''}
  ${m.host && !m.awaiting && connected() && biltState.tables ? b('liveTable:' + p.id, 'Check with Bilt', 'btn pill') : ''}
  ${m.host && !m.awaiting ? b('slots', 'Enter checked times', 'link') : ''}${menuPanel}
@@ -1612,7 +1603,7 @@ function receipt() {
   draw(
     `${bar(back, '<strong>Meal details</strong>', null)}
  <div style="filter:drop-shadow(0 4px 10px #321b0d12)"><div class=ticket>
- <div class=mid style="font:900 40px var(--t);letter-spacing:-1px">GRAN MORSI</div><div class=mid>22 Warren St, Tribeca</div>${sp}
+ <div class=mid><strong>GRAN MORSI</strong><br>22 Warren St, Tribeca</div>${sp}
  ${[
    ['Date', when(m.date)],
    [seating == null ? 'Preferred time' : 'Seating', fmt(seating ?? m.time)],
@@ -1628,8 +1619,8 @@ function receipt() {
  <div class=sm>${e(partyPricing(gran, count).summary)}. Before tax and tip.</div>${sp}
  <div class=between>${faces()}<b class=red style="transform:rotate(-8deg);border:4px double;padding:5px;font:800 17px var(--t)">${count} GOING</b></div>
  <div style="width:200px;margin:24px auto 6px;height:35px;background:repeating-linear-gradient(90deg,#222 0 2px,white 2px 4px,black 4px 5px,white 5px 7px,black 7px 11px,white 11px 14px,black 14px 15px,white 15px 17px)"></div></div></div>
- <div class="pad mid"><p class=sm>${m.menuAgree} of ${count} opted in. Only opted-in diners count toward checkout. Parties of 12 or more need everyone. No order or payment.</p>${b('agree', m.me.menu ? 'Withdraw menu choice' : 'I’m in for family style', 'link')}</div>
- ${foot(m.host && !m.awaiting ? b('checkout', 'Test Bilt Checkout') : backButton('table', 'Back to table'))}`,
+ <div class="pad mid">${b('agree', m.me.menu ? 'Withdraw menu choice' : 'I’m in for family style', 'link')}</div>
+ ${foot(m.host && !m.awaiting ? b('checkout', 'Review Bilt checkout') : backButton('table', 'Back to table'))}`,
     'background:#f6f5f3',
   )
 }
@@ -2721,7 +2712,7 @@ function bilt() {
     ${privateTie()}
     <div role=status id=biltProgress></div>
     ${m.places.map(p => place(p,'detail:' + p.id, status(p)) +
-      (p.source === 'Bilt' && p.times ? '<p class=sm>Checked ' + e(new Date(p.checked).toLocaleTimeString()) + ' · ' + p.times.length + ' seating times · Party of ' + p.count + '</p>' +
+      (p.source === 'Bilt' && p.times ? '<p class=sm>' + p.times.length + ' seating times · Party of ' + p.count + '</p>' +
         (m.open.filter(slot => slot.pid === p.id).slice(0,4).map(slot =>
           b('matchSeat:' + p.id + ':' + slot.time,fmt(slot.time) + ' · ' + e(routeLabel(p.routes?.[slot.time])), 'link')).join('')) : '') +
       (checks.has(p.id) ? '<p class=sm>' + e(checks.get(p.id)) + '</p>' : '')).join('')}
@@ -2761,38 +2752,37 @@ function checkoutPage() {
   const cart = m.checkout
   const count = m.menuAgree
   const eligible = count > 0 && (m.guests.length < 12 || count === m.guests.length)
-  const labels = {OPEN:'Bilt verified the cart · Open', PROCESSING:'Waiting for payment confirmation',
-    COMPLETED:'Test payment verified', REVERSED:'Test payment reversed', FAILED:'Test payment failed', CANCELLED:'Checkout cancelled',
-    EXPIRED:'Session expired', STARTING:'Waiting for a session'}
+  const labels = {
+    PROCESSING:'Waiting for payment confirmation', COMPLETED:'Payment complete',
+    REVERSED:'Payment reversed', FAILED:'Payment failed', CANCELLED:'Checkout cancelled',
+    EXPIRED:'Session expired', STARTING:'Waiting for a session',
+  }
   const changed = cart && (cart.partyChanged || cart.date !== m.date || cart.count !== count)
   const expired = cart?.status === 'OPEN' && cart.expiresAt && cart.expiresAt < Date.now()
   const open = cart?.status === 'OPEN' && !expired
   const locked = ['COMPLETED','PROCESSING'].includes(cart?.status) || (changed && open)
-  const accessible = cart?.access === 'available'
-  const protectedCart = open && cart.access === 'protected'
-  const action = open ? (accessible ? b('launchCart','Open Bilt test page','link') :
-    protectedCart ? b('browserCart','Open with Bilt staging access','link') :
-    b('prepareCart','Check access again','link')) :
-    b('prepareCart',cart?.status === 'STARTING' ? 'Recover test cart' : 'Verify cart with Bilt')
-  const asTime = t => e(new Date(t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}))
-  draw(`${bar('receipt','<b>Bilt Checkout</b>',null)}<div class=pad><h1>Test checkout</h1>
-    <p class=copy>Gran Morsi · Family style · ${when(m.date)}</p>${sp}
-    ${open && !changed ? '' : field('UsersRound','Guests',count + ' × $95') + field('ReceiptText','Subtotal','$' + 95 * count + '.00')}
-    <p class=sm>${count} of ${m.guests.length} opted in. $95 each before tax and tip. ${eligible ? '' : 'Return to the menu to opt in. Parties of 12 or more need everyone. '}Test data only. No charge, order or reservation.</p>
-    ${cart ? `<div class=dining-note role=status><strong>${e(expired ? 'Cart needs a refresh' : labels[cart.status] || 'Status unavailable')}</strong>
-      <p>${when(cart.date)} · ${cart.count} ${cart.count===1?'guest':'guests'} · $${95 * cart.count} subtotal</p>
-      ${cart.verifiedAt ? '<p>Verified at ' + asTime(cart.verifiedAt) + (open && cart.expiresAt ? ' · Expires ' + asTime(cart.expiresAt) : '') + '</p>' : ''}
-      ${changed ? '<p>This cart belongs to an earlier group or date. It does not cover the new plan.</p>' : ''}</div>` : ''}
-    ${!biltState.staging ? '<p class=copy>Staging checkout is unavailable on this server.</p>' :
-      open && !changed ? '<p class=sm>Your cart is verified and unpaid. ' +
-        (accessible ? 'The Bilt staging page is available.' : protectedCart ?
-          'Bilt requires staging access in this browser.' :
-          'Couldn’t verify access to the Bilt test page. Try again or return to the meal.') + '</p>' :
-      !locked ? '<p class=copy>Check the guest count and subtotal with Bilt before opening the test payment form.</p>' : ''}
-    ${biltState.staging && eligible && protectedCart && !changed ? b('prepareCart','Check access again','link') : ''}
+  const action = open && ['available', 'protected'].includes(cart.access)
+    ? b(cart.access === 'protected' ? 'browserCart' : 'launchCart', 'Continue to Bilt')
+    : b('prepareCart', cart?.status === 'STARTING' ? 'Resume checkout' : 'Review with Bilt')
+  const message = expired ? 'Session expired' : labels[cart?.status]
+  const expiry = open && cart.expiresAt && new Date(cart.expiresAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})
+  const notice = !biltState.staging ? 'Checkout is currently unavailable.' :
+    !eligible ? (m.guests.length >= 12 ? 'Everyone must choose family style for parties of 12 or more.' :
+      'Choose family style on the menu to continue.') :
+    open && !changed && cart.access === 'unknown' ? 'Bilt checkout is temporarily unavailable.' : ''
+  draw(`${bar('receipt','<b>Test checkout</b>',null)}<div class=pad><h1>Gran Morsi</h1>
+    <p class=copy>${when(m.date)}</p>${sp}
+    ${field('UsersRound','Family style',count + ' × $95')}
+    ${field('ReceiptText','Subtotal','$' + 95 * count + '.00')}
+    <p class=sm>Before tax and tip${expiry ? ' · Expires ' + e(expiry) : ''}</p>
+    ${message || changed ? `<div class=dining-note role=status>
+      ${message ? '<strong>' + e(message) + '</strong>' : ''}
+      ${changed ? `<p>This checkout is for an earlier plan. ${when(cart.date)} · ${cart.count} × $95 · $${95 * cart.count} subtotal</p>` : ''}
+    </div>` : ''}
+    ${notice ? '<p class=copy>' + e(notice) + '</p>' : ''}
     ${termsPanel}
     </div>${foot((biltState.staging && eligible && !locked ? action : '') +
-      (cart && biltState.staging ? b('refreshCart','Refresh payment status','link') : '') + backButton('receipt','Back to menu',open || locked ? 'btn pill' : 'link'))}`)
+      (cart && biltState.staging ? b('refreshCart','Refresh payment status','link') : '') + backButton('receipt','Back to menu','link'))}`)
   fillTerms(find('gran'))
 }
 async function checkCart(create, retries = 5) {
@@ -2813,13 +2803,11 @@ async function checkCart(create, retries = 5) {
   }
   const {meal,cart} = result
   if (mid !== meal.id || screen !== 'checkout') return
-  const firstCheck = create === 'prepare' && !m.checkout?.verifiedAt
   if (m.rev !== meal.rev) pages.clear()
   m = meal
   saveMeal()
   render()
   if (screen !== 'checkout') return
-  if (firstCheck) $('.dining-note')?.scrollIntoView({block:'center'})
   if (action === 'biltCheckout' && cart.status === 'OPEN' && cart.url) {
     sessionStorage.biltMid = mid
     location.assign(cart.url)

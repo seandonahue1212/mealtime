@@ -38,7 +38,7 @@ async function run([label, engine, width, height]) {
       await p.waitForTimeout(170)
     }
     async function expectEstimate(size, optedIn) {
-      await host.locator('#app').getByText(`${optedIn} of ${size} opted in`).waitFor()
+      await host.locator('#app .ticket').getByText(`Opted-in subtotal · ${optedIn} of ${size}`).waitFor()
       const amount = label => host.locator('#app .ticket .between').filter({hasText:label}).locator('b').innerText()
       assert.equal(await amount('Full table estimate'), `$${size * 95}.00`)
       assert.equal(await amount('Opted-in subtotal'), `$${optedIn * 95}.00`)
@@ -214,6 +214,12 @@ async function run([label, engine, width, height]) {
     assert.ok(await p.locator('#app .foot a[href="https://www.opentable.com/r/gran-morsi-new-york"]').isVisible())
     await tap('receipt')
     await inspect('receipt', 'checkout')
+    const matchesAddress = await p.locator('#app .ticket .mid strong').evaluate(el => {
+      const name = getComputedStyle(el), address = getComputedStyle(el.parentElement)
+      return name.fontFamily === address.fontFamily && name.fontSize === address.fontSize &&
+        name.letterSpacing === address.letterSpacing && Number(name.fontWeight) >= 700
+    })
+    assert.ok(matchesAddress, 'The restaurant name should use the address font in bold')
     if (label === 'small') {
       await expectEstimate(2, 0)
       p = guest
@@ -238,10 +244,11 @@ async function run([label, engine, width, height]) {
       await tap('menu')
       p = host
       await tap('checkout')
-      await p.locator('#app').getByText(/1 of 2 opted in/).waitFor()
+      await p.locator('#app').getByText('1 × $95', {exact:true}).waitFor()
+      assert.doesNotMatch(await p.locator('#app').innerText(), /opted in|test data only|no charge, order/i)
       p = guest
       await tap('agree')
-      await host.locator('#app').getByText(/0 of 2 opted in/).waitFor()
+      await host.locator('#app').getByText('0 × $95', {exact:true}).waitFor()
       p = host
       await tap('receipt')
       await expectEstimate(2, 0)

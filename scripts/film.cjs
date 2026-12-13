@@ -23,7 +23,7 @@ const scenes = [
   ['All six can go.', 'Mia sees the new time without seeing Sam’s limit. Netlify Blobs keeps the plan when either friend reloads.'],
   ['The host decides.', 'Bilt can recheck supported seats before booking. A private yes never makes a reservation. Here Mia will record an example booking.'],
   ['What would it cost?', 'Family style is optional for six. The whole-table estimate is $570 before tax and tip. Diners can express interest privately.'],
-  ['Bilt verified the cart.', 'All six diners opted in. Bilt verified the $570 subtotal in staging. This cart is open and unpaid.'],
+  ['Review the subtotal.', 'All six diners chose family style. The subtotal comes to $570 before tax and tip. This is a test checkout.'],
   ['See you there.', 'This confirmation is simulated. After a real booking, everyone gets the same address, time, directions and calendar event.'],
   ['Next time is easier.', 'Friends keep their preferences for the next invitation. Dinner clubs could pay $5 a month through Whop for recurring plans and reusable guest lists.'],
 ]
@@ -228,7 +228,7 @@ body{margin:0;background:#f7f4ef;font:34px DM,Arial;color:#221f21}aside{position
     await tap('detail:gran')
     await cue(7)
     await f.locator('#app .reservation-terms summary').click()
-    await f.locator('#app .reservation-terms a[title^="String Browser"]').waitFor({ timeout:20000 })
+    await f.locator('#app .reservation-terms blockquote').waitFor({ timeout:20000 })
     await f.locator('.reservation-terms').evaluate(el => el.scrollIntoView({block:'center'}))
     await wait(4900)
     await tap('table')
@@ -270,8 +270,8 @@ body{margin:0;background:#f7f4ef;font:34px DM,Arial;color:#221f21}aside{position
     await wait(4600)
     await tap('checkout')
     await tap('prepareCart')
-    await f.getByText('Bilt verified the cart · Open').waitFor()
-    assert.match(await f.locator('.dining-note[role=status]').innerText(), /6 guests · .570 subtotal/)
+    await f.getByText('Continue to Bilt').waitFor()
+    assert.match(await f.locator('#app [data-screen=checkout]').innerText(), /6 × \$95[\s\S]*\$570\.00/)
     await cue(15)
     await wait(5500)
     await tap('receipt')

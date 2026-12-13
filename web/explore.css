@@ -209,6 +209,9 @@ body {
 .wheel-actions {
   padding-top: 14px;
 }
+.wheel-actions [hidden] {
+  display: none;
+}
 .wheel-gps {
   position: absolute;
   inset: auto 0 var(--safe);

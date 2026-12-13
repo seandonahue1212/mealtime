@@ -38,7 +38,7 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
   const names = wheel.querySelector('.wheel-names')
   const phrase = form.querySelector('.area-phrase')
   const prefix = phrase.querySelector('h1')
-  const done = page.querySelector('[type=submit]')
+  const find = page.querySelector('[type=submit]')
   const close = page.querySelector('.wheel-actions .ball')
   document.title = source.textContent.trim()
   const cycle = nearbyCycle(center, input.value)
@@ -167,7 +167,7 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
       prefix.textContent = index % n ? initialPrefix.replace(/ near$/, ' in') : initialPrefix
       align()
     }
-    done.textContent = 'Done'
+    find.hidden = true
     underline()
   }
   function glide(to, duration) {
@@ -252,7 +252,7 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
     input.select()
   }
   input.oninput = () => {
-    done.textContent = 'Find'
+    find.hidden = !input.value.trim()
     underline()
   }
   page.addEventListener('keydown', event => {
@@ -307,7 +307,7 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
   moveHeading(from, [prefix, input], true)
   Promise.allSettled(input.getAnimations().map(anim => anim.finished))
     .then(() => wheel.classList.remove('opening'))
-  for (const el of [names, done.parentElement, page.querySelector('.wheel-gps')]) {
+  for (const el of [names, close.parentElement, page.querySelector('.wheel-gps')]) {
     el.animate([{opacity:0}, {opacity:1}], { delay:235, duration:220, fill:'backwards' })
   }
 }

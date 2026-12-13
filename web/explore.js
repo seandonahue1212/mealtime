@@ -197,7 +197,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     draw(
       '<div class="between pad wheel-actions">' +
         '<button type=button class=ball aria-label="Close">' + ic('X') + '</button>' +
-        '<button class=link type=submit form=area-search>Done</button></div>' +
+        '<button class=link type=submit form=area-search hidden>Find</button></div>' +
       '<form id=area-search><div class=area-phrase><h1>' + e(prefix) + '</h1>' +
         '<div class=area-wheel><div class=wheel-names></div>' +
         '<input aria-label="City or area" name=q value="' + e(current) +

@@ -308,18 +308,39 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
       'venue-row',
     )
   }
-  function appendRows(s, items) {
+  function appendRows(s, items, { fromPan = false } = {}) {
     if (!items.length) return
     const start = s.shown.length
     const before = s.rows.length
     s.shown.push(...items)
     s.list.insertAdjacentHTML('beforeend', items.map((p, j) => markup(p, start + j, s)).join(''))
-    for (let i = before; i < s.rows.length; i++) observeRow(s.rows[i])
+    for (let i = before; i < s.rows.length; i++) {
+      const row = s.rows[i]
+      if (fromPan && i > 0 && !reduced.matches) {
+        row.classList.add('pan-pending')
+        const heading = row.previousElementSibling
+        if (heading?.matches('.nearby-label')) {
+          heading.classList.add('pan-pending')
+          watch.observe(heading)
+        }
+      }
+      observeRow(row)
+    }
     if (!before) expandPhoto()
   }
   function observeRow(row) {
     previews.observe(row)
     watch.observe(row)
+  }
+  // Start at the skillet's height on first sight, even for buffered results.
+  function riseFromPan({ target, boundingClientRect }) {
+    if (!target.classList.contains('pan-pending')) return
+    target.classList.remove('pan-pending')
+    if (boundingClientRect.top < 0 || reduced.matches || target.matches(':focus')) return
+    target.animate([
+      { opacity: 0, transform: 'translateY(48px)' },
+      { opacity: 1, transform: 'none' },
+    ], { duration: 360, easing: 'cubic-bezier(.18,.7,.3,1)' })
   }
   function active(s) {
     return s === state && !document.hidden && app.contains(s.list) && !s.status.hasAttribute('data-locating')
@@ -371,7 +392,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
         s.frame = null
         if (!active(s) || room(s) <= 0) return
         const next = s.ready.shift()
-        if (hasPhoto(next)) appendRows(s, [next])
+        if (hasPhoto(next)) appendRows(s, [next], { fromPan: true })
         fill(s)
       })
     }
@@ -469,6 +490,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
 
     s.rows = s.list.getElementsByClassName('venue-row')
     watch = new IntersectionObserver(entries => {
+      for (const entry of entries) if (entry.isIntersecting) riseFromPan(entry)
       if (entries.some(e => e.isIntersecting || e.boundingClientRect.bottom <= 0)) trackPosition(s)
     })
     s.unsubscribe?.()

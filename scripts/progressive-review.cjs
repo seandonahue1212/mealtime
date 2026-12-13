@@ -7,7 +7,7 @@ const root = process.env.URL || 'http://127.0.0.1:4388'
 async function review() {
   const browser = await engine.launch({executablePath: engine === webkit ? process.env.WEBKIT : process.env.BROWSER})
   try {
-    const page = await browser.newPage({viewport:{width:390,height:780}, isMobile:true, hasTouch:true, reducedMotion:'reduce'})
+    const page = await browser.newPage({viewport:{width:390,height:780}, isMobile:true, hasTouch:true, reducedMotion:'no-preference'})
     page.setDefaultTimeout(12000)
     const held = new Map(), errors = []
     let hold = true
@@ -39,13 +39,50 @@ async function review() {
     const extra = [...held.keys()].filter(id => !opening.includes(id))
     assert.equal(extra.length, 4)
     assert.deepEqual(await ids(), opening)
+    assert.equal(await page.locator('main .venue-row.pan-pending').count(), 0)
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+    await page.waitForFunction(() => {
+      const pan = document.querySelector('main .saute-pan')
+      return pan && getComputedStyle(pan).opacity === '1' && pan.getBoundingClientRect().bottom < innerHeight
+    })
+    const anchor = rows.nth(opening.length - 1)
+    const anchorTop = await anchor.evaluate(row => row.getBoundingClientRect().top)
+    const checkRise = async index => {
+      const motion = await page.waitForFunction(i => {
+        const row = document.querySelectorAll('main .venue-row')[i]
+        const style = getComputedStyle(row)
+        if (+style.opacity > 0 && +style.opacity < 1 && new DOMMatrix(style.transform).m42 > 0) return row.getAnimations()[0]
+      }, index)
+      await motion.evaluate(a => a.finished.then(() => true))
+      assert.deepEqual(await rows.nth(index).evaluate(row => [getComputedStyle(row).opacity, getComputedStyle(row).transform]), ['1','none'])
+    }
     const released = []
     for (const id of [extra[2], extra[0], extra[3]]) {
       held.get(id).resolve()
       released.push(id)
       await count(opening.length + released.length)
       assert.deepEqual(await ids(), [...opening, ...released])
+      if (released.length === 1) {
+        await checkRise(opening.length)
+        assert.ok(Math.abs(await anchor.evaluate(row => row.getBoundingClientRect().top) - anchorTop) < 1)
+        await page.evaluate(() => scrollTo(0,0))
+        await page.waitForTimeout(100)
+      }
     }
+    const enter = index => rows.nth(index).evaluate(row => row.scrollIntoView({block:'end'}))
+    await enter(opening.length + 1)
+    await checkRise(opening.length + 1)
+    await page.evaluate(() => scrollTo(0,0))
+    await page.waitForTimeout(100)
+    await enter(opening.length)
+    await page.waitForTimeout(100)
+    assert.equal(await rows.nth(opening.length).evaluate(row => row.getAnimations().length), 0)
+    await page.emulateMedia({reducedMotion:'reduce'})
+    await enter(opening.length + 2)
+    await page.waitForTimeout(100)
+    assert.deepEqual(await rows.nth(opening.length + 2).evaluate(row => [getComputedStyle(row).opacity, row.getAnimations().length]), ['1',0])
+    await page.evaluate(() => scrollTo(0,0))
+    await page.waitForTimeout(100)
     // A burst of ready results must still paint at most one addition per frame.
     await page.evaluate(() => {
       window.steps = []
@@ -78,7 +115,7 @@ async function review() {
     await page.waitForTimeout(200)
     assert.deepEqual(await ids(), after)
     assert.deepEqual(errors, [])
-    console.log(engine.name(), 'opening preserved, completion order verified, 100 ahead, stable on scroll back')
+    console.log(engine.name(), 'opening preserved, one upward fade per new card, reduced motion, completion order, 100 ahead, stable on scroll back')
   } finally {
     await browser.close()
   }

@@ -16,6 +16,8 @@ body {
   [data-screen='explore']:has(.venue-row)::after {
     content: '';
     flex: 0 0 var(--intro-distance);
+    /* Anchor scrolling to the cards when more arrive above this spacer. */
+    overflow-anchor: none;
   }
 }
 .masthead .row {
@@ -210,6 +212,9 @@ body {
   to { opacity: 1; }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .feed-list .pan-pending:not(:focus) {
+    opacity: 0;
+  }
   .saute-skillet, .saute-food, .saute-food > * {
     animation: pan-flick 1.25s 420ms infinite backwards;
     transform-origin: 65px 53px;

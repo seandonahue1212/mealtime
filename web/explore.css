@@ -1,5 +1,5 @@
 body {
-  --action-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  --action-bottom: max(calc(12px + var(--frame-gap)), env(safe-area-inset-bottom, 0px));
   --action-height: 55px;
   --action-top: 16px;
   --action-space: calc(var(--action-top) + var(--action-height) + var(--action-bottom) + 12px);
@@ -11,7 +11,7 @@ body {
 @media (prefers-reduced-motion: no-preference) {
   .explore-content {
     position: sticky;
-    top: env(safe-area-inset-top);
+    top: var(--screen-top);
   }
   [data-screen='explore']:has(.venue-row)::after {
     content: '';
@@ -28,7 +28,7 @@ body {
 }
 .explore-head h1,
 .area-phrase {
-  font: 400 clamp(40px, 13.6vw, 68px)/1.02 var(--s);
+  font: 400 clamp(40px, 13.6vw, calc(var(--screen-width) * .136))/1.02 var(--s);
   letter-spacing: -0.035em;
 }
 .feed-location {
@@ -61,7 +61,7 @@ body {
   inset: auto 0 0;
   padding-bottom: var(--action-bottom);
   margin-inline: auto;
-  width: min(100%, 500px);
+  width: min(100%, var(--screen-width));
   display: grid;
   grid-template-columns: 1fr 1.1fr;
   gap: 10px;
@@ -82,7 +82,7 @@ body {
 .explore-dock .btn.ghost {
   --face: white;
 }
-/* Lift the 202px Netlify badge when it cannot fit beside the 500px feed. */
+/* Lift the 202px Netlify badge when it cannot fit beside the feed. */
 @media (max-width: 904px) {
   body:has(#nl-badge-frame) {
     --action-top: 64px;
@@ -94,7 +94,7 @@ body {
 @media (max-width: 840px) {
   body:has(main > [data-screen='pick']) #nl-badge-frame {
     bottom: calc(var(--action-bottom) + var(--action-height)) !important;
-    right: max(0px, (100% - 500px) / 2) !important;
+    right: max(0px, (100% - var(--screen-width)) / 2) !important;
   }
   [data-screen='pick'] {
     padding-bottom: var(--action-space) !important;
@@ -104,7 +104,7 @@ body {
     inset: auto 0 0;
     margin-inline: auto;
     transform: none;
-    width: min(100%, 500px);
+    width: min(100%, var(--screen-width));
     padding-block: var(--action-top) var(--action-bottom);
     background: white;
     border-top: 1px solid var(--l);
@@ -146,7 +146,7 @@ body {
   grid-row: 1;
   justify-self: center;
   width: calc(100% - 20% * var(--intro));
-  height: max(240px, 100svh - env(safe-area-inset-top) - var(--header-height, 220px));
+  height: max(240px, 100svh - var(--screen-top) - var(--header-height, 220px));
   border-radius: calc(22px * var(--intro)) calc(22px * var(--intro)) 0 0;
 }
 .explore-content:has(.venue-row, .saute-pan) + .explore-dock::before {
@@ -176,7 +176,7 @@ body {
 .feed-list .venue-row:nth-child(n + 14) {
   content-visibility: auto;
   /* Estimate the full-width photo and caption before offscreen cards render. */
-  contain-intrinsic-block-size: auto calc(min(100vw, 500px) / 1.69 + 78px);
+  contain-intrinsic-block-size: auto calc(min(100vw, var(--screen-width)) / 1.69 + 78px);
 }
 .feed-status:empty {
   height: 1px;
@@ -274,7 +274,7 @@ body {
 }
 .closing-area {
   position: absolute;
-  inset: env(safe-area-inset-top) 0 auto;
+  inset: var(--screen-top) 0 auto;
   background: transparent;
   pointer-events: none;
 }

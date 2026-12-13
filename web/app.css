@@ -39,7 +39,7 @@
 #toast {
   position: fixed;
   left: 50%;
-  top: calc(12px + env(safe-area-inset-top));
+  top: calc(12px + var(--screen-top));
   transform: translateX(-50%);
   z-index: 20;
   border-radius: 20px;
@@ -884,7 +884,7 @@ details[open] > summary svg:last-child {
 /* Keep the actions visible without covering dishes or focused headings. */
 @media (min-height: 480px) and (max-height: 640px) {
   section:not([data-screen='pick']):has(.venue-menu) {
-    height: calc(100dvh - env(safe-area-inset-top));
+    height: calc(100dvh - var(--screen-top));
   }
   section:not([data-screen='pick']) > .pad:has(.venue-menu) {
     flex: 1;

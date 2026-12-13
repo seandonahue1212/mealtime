@@ -315,7 +315,7 @@
 
 /* City browsing shares the same place preview as the feed and shortlist. */
 [data-screen='cityMap'] {
-  height: calc(100dvh - env(safe-area-inset-top));
+  height: calc(100dvh - var(--screen-top));
   padding-bottom: 0 !important;
 }
 [data-screen='cityMap'] .area-canvas { min-height: 160px }
@@ -486,7 +486,7 @@ input:not(:placeholder-shown) + .search-hint { display: none }
 @media (prefers-reduced-motion: no-preference) {
   .cuisine-row .pref-list { scroll-behavior: smooth }
 }
-@media (max-width: 440px) {
+@media (max-width: 440px), (min-width: 900px) and (min-height: 600px) {
   .filters > * { font-size: 14px }
   .filters input::placeholder, .cuisine-row summary { font-size: 13px }
 }

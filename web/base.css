@@ -39,6 +39,9 @@
   --c: 'SFMono-Regular', 'Courier New', monospace;
   --t: 'Avenir Next Condensed', Impact, sans-serif;
   --pad: clamp(17px, 5.6vw, 26px);
+  --screen-width: 500px;
+  --screen-top: env(safe-area-inset-top);
+  --frame-gap: 0px;
   --safe: max(18px, env(safe-area-inset-bottom));
 }
 /* Size the checks to the surface, from a narrow trim to the full tablecloth. */
@@ -77,19 +80,19 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 main {
-  width: min(100%, 500px);
+  width: min(100%, var(--screen-width));
   margin: auto;
   position: relative;
   min-height: 100dvh;
   overflow-wrap: anywhere;
   background: white;
-  padding-top: env(safe-area-inset-top);
+  padding-top: var(--screen-top);
 }
 section {
   position: relative;
   isolation: isolate;
   background: var(--paper);
-  min-height: calc(100dvh - env(safe-area-inset-top));
+  min-height: calc(100dvh - var(--screen-top));
   display: flex;
   flex-direction: column;
 }
@@ -104,6 +107,44 @@ section:not(:has(.foot)) {
     box-shadow:
       0 0 0 1px #00000008,
       0 0 60px #2d171109;
+  }
+}
+/* Preserve document scrolling and the native viewport on phones. */
+@media (min-width: 900px) and (min-height: 600px) {
+  :root {
+    --screen-width: 393px;
+    --frame-gap: clamp(22px, (100dvh - 852px) / 2, 64px);
+    --screen-top: var(--frame-gap);
+    --safe: calc(var(--frame-gap) + 18px);
+    --pad: 22px;
+    scroll-padding-top: calc(var(--frame-gap) + 58px);
+    scroll-padding-bottom: calc(var(--frame-gap) + 160px);
+  }
+  /* Intercept taps on the bezel without blocking document scrolling. */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    width: var(--screen-width);
+    margin-inline: auto;
+    z-index: 49;
+    clip-path: polygon(0 0, 100% 0, 100% var(--frame-gap), 0 var(--frame-gap),
+      0 calc(100% - var(--frame-gap)), 100% calc(100% - var(--frame-gap)), 100% 100%, 0 100%);
+  }
+  body::after {
+    content: '';
+    position: fixed;
+    inset: var(--frame-gap) 0;
+    width: var(--screen-width);
+    margin-inline: auto;
+    border-radius: 36px;
+    box-shadow:
+      0 0 0 7px #242326,
+      0 0 0 9px #555357,
+      0 16px 42px 8px #26151c24,
+      0 0 0 100vmax #f9f7f6;
+    pointer-events: none;
+    z-index: 50;
   }
 }
 @media (max-width: 840px) {
@@ -538,9 +579,9 @@ input[type='checkbox']:checked:before {
 .back-layer {
   position: fixed;
   inset: 0;
-  width: min(100%, 500px);
+  width: min(100%, var(--screen-width));
   margin-inline: auto;
-  padding-top: env(safe-area-inset-top);
+  padding-top: var(--screen-top);
   overflow: hidden;
   overflow-wrap: anywhere;
   background: var(--paper);

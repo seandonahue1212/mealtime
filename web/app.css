@@ -1563,7 +1563,7 @@ body:has(.pref-menu[open]) { overflow: hidden; }
 }
 
 .table-when { font-size: 15px; text-wrap: balance; }
-.table-when strong { color: var(--b); white-space: nowrap; }
+.table-when strong { color: var(--b); }
 .party-share {
   font-size: 15px;
   font-weight: 650;

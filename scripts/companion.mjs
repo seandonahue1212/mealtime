@@ -37,7 +37,7 @@ createServer(async (req, res) => {
     if (
       [
         '/fonts/dm-sans.woff2',
-        '/fonts/instrument-serif-400-normal.woff2',
+        '/fonts/vidaloka-400-normal.woff2',
         '/fonts/fraunces-900-italic.woff2',
         '/cheers.svg',
       ].includes(path)

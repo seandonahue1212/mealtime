@@ -1909,7 +1909,7 @@ function table() {
   pickedTime = null
   const canShare = m.host || m.invite
   draw(`${bar('home', '', canShare ? 'share' : 'options', canShare ? 'Share' : 'Ellipsis')}<div class="pad">
- <div class=mid><h1>${e(m.title)}</h1><div class="sm table-when">${when(m.date)} · <strong>${count} ${count === 1 ? 'diner' : 'diners'}</strong><br>${timeLabel()}</div></div>
+ <div class=mid><h1>${e(m.title)}</h1><div class="sm table-when">${when(m.date)} · <strong>${timeLabel()}</strong></div></div>
  ${m.zone || !sorted.length ? b('map', ic('MapPin', 16) + e(areaLabel(m)), 'link mid-link') : ''}
  ${tableArt()}
  <div class=tools>${tool('in', 'PencilLine', 'My reply')}${tool('chat', 'MessageCircle', 'Chat')}${tool('map', 'Map', 'Map')}${sorted.length ? tool('vote', 'Heart', 'Vote') : ''}${tool('options', 'Ellipsis', 'More')}</div>

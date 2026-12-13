@@ -28,7 +28,7 @@ body {
 }
 .explore-head h1,
 .area-phrase {
-  font: 400 clamp(40px, 13.6vw, calc(var(--screen-width) * .136))/1.02 var(--s);
+  font: 400 clamp(40px, 12.85vw, calc(var(--screen-width) * .1285))/1.08 var(--s);
   letter-spacing: -0.035em;
 }
 .feed-location {

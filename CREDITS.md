@@ -4,7 +4,7 @@ The meal artwork, app, presentation and instrumental track were made for Mealtim
 
 Interface icons use [Lucide](https://lucide.dev/) under its [included license](web/LUCIDE-LICENSE.txt).
 
-The typefaces are bundled locally under the SIL Open Font License. [DM Sans](web/fonts/OFL-dmsans.txt) is used for controls, [Instrument Serif](web/fonts/OFL-instrumentserif.txt) for dinner details and [Fraunces](web/fonts/OFL-fraunces.txt) for the wordmark.
+The typefaces are bundled locally under the SIL Open Font License. [DM Sans](web/fonts/OFL-dmsans.txt) is used for controls, [Vidaloka](web/fonts/OFL-vidaloka.txt) for headings and dinner details and [Fraunces](web/fonts/OFL-fraunces.txt) for the wordmark.
 
 The NYC directory uses [DOHMH restaurant inspection records](https://data.cityofnewyork.us/d/43nn-pn8j) and [city address points](https://data.cityofnewyork.us/d/uf93-f8nk) from NYC Open Data. [Additional menu selections](netlify/server/nyc-menus.mjs) link to each restaurant or brand.
 

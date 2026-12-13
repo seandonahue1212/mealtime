@@ -3,6 +3,8 @@ import { loadCities, newYork } from './cities.js'
 import { distance } from './area.js'
 
 const wrap = (value, length) => ((value % length) + length) % length
+// Keep the full label and city ID for search and selection, even across state lines.
+const wheelName = place => place.label.replace(/, [A-Z]{2}$/, '')
 
 // Alternate the closest choices above and below the current neighborhood.
 export function nearbyCycle(center, label) {
@@ -44,6 +46,7 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm, edi
   document.title = source.textContent.trim()
   const initial = input.value
   const cycle = nearbyCycle(center, initial)
+  input.value = wheelName(cycle[0])
   let prefill = initial === center.label ? center : areas.find(a => a.label === initial)
   const initialPrefix = prefix.textContent
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -68,7 +71,7 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm, edi
   const items = Array.from({ length: 7 * n }, (_, i) => {
     const button = document.createElement('button')
     button.type = 'button'
-    button.textContent = cycle[i % n].label
+    button.textContent = wheelName(cycle[i % n])
     button.tabIndex = -1
     button.setAttribute('aria-hidden', 'true')
     button.onclick = () => {
@@ -107,7 +110,8 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm, edi
     phrase.style.removeProperty('font-size')
     const size = parseFloat(getComputedStyle(phrase).fontSize)
     const labels = items.slice(0, n)
-    const longest = Math.max(...labels.map(item => item.getBoundingClientRect().width))
+    measure.textContent = input.placeholder
+    const longest = Math.max(measure.getBoundingClientRect().width, ...labels.map(item => item.getBoundingClientRect().width))
     const fixed = prefix.offsetWidth + parseFloat(getComputedStyle(phrase).columnGap)
     const scale = (fixed + wheel.clientWidth - 3) / (fixed + longest)
     phrase.style.fontSize = Math.max(18, size * Math.min(1, scale)) + 'px'
@@ -165,7 +169,7 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm, edi
     expose(index, true)
     wheel.classList.remove('moving')
     wheel.classList.toggle('editing', document.activeElement === input)
-    input.value = cycle[index % n].label
+    input.value = wheelName(cycle[index % n])
     if (initialPrefix.endsWith(' near')) {
       prefix.textContent = index % n ? initialPrefix.replace(/ near$/, ' in') : initialPrefix
       align()
@@ -253,11 +257,19 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm, edi
     timer = setTimeout(() => glide(Math.round(position), 190), 100)
   }, { passive:false })
   let checkedPosition = false
+  function selectLocation() {
+    const place = cycle[index % n]
+    if (!form.classList.contains('typing') && input.value !== place.label && input.value === wheelName(place)) {
+      input.value = input.placeholder = place.label
+      fit()
+    }
+    input.select()
+  }
   input.onfocus = async () => {
     stop()
     if (wheel.classList.contains('moving')) settle()
     wheel.classList.add('editing')
-    input.select()
+    selectLocation()
     if (checkedPosition || generation || index !== middle) return
     checkedPosition = true
     const place = await editorPosition(signal)
@@ -268,7 +280,7 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm, edi
     input.value = input.placeholder = place.label
     input.select()
     find.hidden = false
-    underline()
+    fit()
   }
   const results = form.querySelector('.area-results')
   const search = page.querySelector('.city-search')
@@ -281,7 +293,7 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm, edi
     if (nearby.length < n-1) return
     const alternatives = nearby.slice(0,n-1)
     cycle.splice(1,n-1,...alternatives.filter((_,i)=>i%2===0),...alternatives.filter((_,i)=>i%2===1).reverse())
-    items.forEach((button,i)=>{ button.textContent = cycle[i%n].label })
+    items.forEach((button,i)=>{ button.textContent = wheelName(cycle[i%n]) })
     fit()
   }).catch(()=>{})
   function clearResults() {
@@ -328,7 +340,7 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm, edi
   }
   search.onclick = () => {
     input.focus({preventScroll:true})
-    input.select()
+    selectLocation()
     startSearch()
     find.hidden = !input.value
   }
@@ -358,7 +370,7 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm, edi
       button.tabIndex = -1
       const name = document.createElement('span'), state = document.createElement('small')
       name.textContent = place.name || place.label
-      state.textContent = place.state || 'NYC'
+      state.textContent = place.state || 'NY'
       button.append(name,state)
       button.onpointerdown = event => {
         if (event.pointerType==='mouse') event.preventDefault()
@@ -394,8 +406,10 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm, edi
       return
     }
     stop()
-    settle(Math.round(position) + direction)
+    checkedPosition = true
     input.focus({preventScroll:true})
+    settle(Math.round(position) + direction)
+    input.select()
   })
   function currentChoice() {
     stop()

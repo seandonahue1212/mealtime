@@ -12,6 +12,24 @@ export function nearbyCycle(center, label) {
     ...nearby.filter((_, i) => i % 2 === 1).reverse()]
 }
 
+// Velocity is in CSS pixels per millisecond. Keep small corrections precise,
+// while a full flick can coast for up to two complete turns in either direction.
+export function wheelGlide(position, dy, speed, step, count, reduced) {
+  const nearest = Math.round(position)
+  if (Math.abs(dy) < step / 2) {
+    const flick = Math.abs(dy) >= 14 && Math.sign(dy) * speed > .035
+    const from = Math.round(position - dy / step)
+    return { to:flick ? from + Math.sign(dy) : nearest, duration:300 }
+  }
+  if (reduced || Math.abs(speed) < .1) return { to:nearest, duration:220 }
+  const velocity = speed / step
+  const travel = velocity * 320 * Math.min(1, Math.abs(dy) / step)
+  const to = Math.round(position + Math.max(-2 * count, Math.min(2 * count, travel)))
+  // A cubic ease-out starts at three times its average velocity.
+  const duration = Math.max(180, Math.min(1250, 3 * (to - position) / velocity))
+  return { to, duration }
+}
+
 export function neighborhoodWheel(app, source, center, choose, signal) {
   const page = app.firstElementChild
   const form = page.querySelector('#area-search')
@@ -30,17 +48,21 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
   measure.className = 'measure-name'
   measure.setAttribute('aria-hidden', 'true')
   names.append(measure)
-  // Keep enough rows on either side for a long native fling. Only rebase
-  // near an end, after scrolling stops, onto an identical set of rows.
+  // The middle cycle has room for two turns and a full viewport on each
+  // side. Every new gesture starts here, independent of the last direction.
   const n = cycle.length
-  const middle = 4 * n
+  const middle = 3 * n
   const track = document.createElement('div')
   track.className = 'wheel-track'
+  const strip = document.createElement('div')
+  strip.className = 'wheel-strip'
+  track.append(strip)
   const line = document.createElement('div')
   line.className = 'wheel-line'
   names.append(track, line)
-  let index = middle, step, widths, columnWidth, timer, drag, touching = false
-  const items = Array.from({ length: 9 * n }, (_, i) => {
+  let index = middle, position = middle, step, widths, columnWidth
+  let motion, timer, drag, suppressClick
+  const items = Array.from({ length: 7 * n }, (_, i) => {
     const button = document.createElement('button')
     button.type = 'button'
     button.textContent = cycle[i % n].label
@@ -50,7 +72,7 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
       if (i === index) input.focus({ preventScroll:true })
       else apply(cycle[i % n])
     }
-    track.append(button)
+    strip.append(button)
     return button
   })
   function apply(area) {
@@ -67,12 +89,12 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
     }
     items[row].classList.toggle('current', visible)
   }
-  function underline(width) {
-    if (width == null) {
-      measure.textContent = input.value
-      width = measure.getBoundingClientRect().width
-    }
-    line.style.transform = 'scaleX(' + Math.min(1, width / columnWidth) + ')'
+  function scale(width) {
+    return 'scaleX(' + Math.min(1, width / columnWidth) + ')'
+  }
+  function underline() {
+    measure.textContent = input.value
+    line.style.transform = scale(measure.getBoundingClientRect().width)
   }
   function align() {
     track.style.setProperty('--gutter', wheel.offsetLeft + 'px')
@@ -90,18 +112,53 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
     align()
     const height = items[0].getBoundingClientRect().height
     if (height !== step) {
+      stop()
       step = height
-      track.scrollTop = (index - 2) * step
+      if (wheel.classList.contains('moving') && !drag) settle()
+      else paint(position)
     }
-    underline()
+    if (!wheel.classList.contains('moving')) underline()
   }
-  function position() { return track.scrollTop / step + 2 }
-  function settle(row = Math.round(position())) {
+  function translate(row) {
+    return 'translate3d(0,' + (2 - row) * step + 'px,0)'
+  }
+  function lineAt(row) {
+    const i = Math.floor(row)
+    const a = widths[wrap(i, n)], b = widths[wrap(i + 1, n)]
+    return scale(a + (b - a) * (row - i))
+  }
+  function paint(row) {
+    // Wrap the whole strip by exact multiples of one cycle. No row is ever
+    // removed, repositioned or remeasured while the finger is moving.
+    position = middle + wrap(row, n)
+    strip.style.transform = translate(position)
+    line.style.transform = lineAt(position)
+  }
+  function begin() {
     clearTimeout(timer)
-    if (row < n || row >= items.length - n) row = middle + wrap(row, n)
-    if (Math.abs(position() - row) * step > 0.75) track.scrollTop = (row - 2) * step
+    if (wheel.classList.contains('moving')) return
+    input.blur()
+    clearResults()
+    wheel.classList.remove('editing', 'opening')
+    wheel.classList.add('moving')
+  }
+  function stop() {
+    clearTimeout(timer)
+    if (!motion) return
+    // A second swipe picks up at the displayed position, even mid-fling.
+    const progress = motion.slide.effect.getComputedTiming().progress ?? 0
+    const row = position + (motion.to - position) * progress
+    motion.slide.onfinish = null
+    motion.slide.cancel()
+    motion.rule.cancel()
+    motion = null
+    paint(row)
+  }
+  function settle(row = Math.round(position)) {
+    stop()
     expose(index, false)
-    index = row
+    paint(row)
+    index = position
     expose(index, true)
     wheel.classList.remove('moving')
     wheel.classList.toggle('editing', document.activeElement === input)
@@ -113,63 +170,83 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
     done.textContent = 'Done'
     underline()
   }
-  function finish() {
-    if (!drag && !touching && wheel.classList.contains('moving')) settle()
-  }
-  function onScroll() {
-    const pos = position()
-    if (!wheel.classList.contains('moving')) {
-      if (Math.abs(pos - index) * step < 0.75) return
-      input.blur()
-      clearResults()
-      wheel.classList.remove('editing', 'opening')
-      wheel.classList.add('moving')
+  function glide(to, duration) {
+    const distance = to - position
+    if (reduced.matches || Math.abs(distance) < .005) return settle(to)
+    // Both transforms run on the same timeline. The ease-out starts at the
+    // release velocity and reaches zero exactly at the chosen row.
+    const timing = { duration, easing:'cubic-bezier(.333333,1,.666667,1)', fill:'both' }
+    const frames = [{ transform:lineAt(position), offset:0 }]
+    const sign = Math.sign(distance)
+    for (let i = sign > 0 ? Math.floor(position) + 1 : Math.ceil(position) - 1; i !== to; i += sign) {
+      frames.push({ transform:lineAt(i), offset:(i - position) / distance })
     }
-    // Only the underline follows scroll events. WebKit moves and fades the
-    // entire column independently, even when the main thread is busy.
-    const start = Math.floor(pos)
-    const a = widths[wrap(start, n)], b = widths[wrap(start + 1, n)]
-    underline(a + (b - a) * (pos - start))
-    clearTimeout(timer)
-    timer = setTimeout(finish, 160)
+    frames.push({ transform:lineAt(to), offset:1 })
+    const slide = strip.animate({ transform:[translate(position), translate(to)] }, timing)
+    const rule = line.animate(frames, timing)
+    motion = { slide, rule, to }
+    slide.onfinish = () => settle(to)
   }
-  track.addEventListener('scroll', onScroll, { passive:true })
-  track.addEventListener('scrollend', finish)
-  track.addEventListener('touchstart', () => { touching = true }, { passive:true })
-  function release() {
-    touching = false
-    clearTimeout(timer)
-    timer = setTimeout(finish, 160)
-  }
-  track.addEventListener('touchend', release, { passive:true })
-  track.addEventListener('touchcancel', release, { passive:true })
-
-  // A mouse can't drag a scroll view natively. Keep this path off touch.
   track.onpointerdown = event => {
-    if (event.pointerType !== 'mouse' || event.button !== 0) return
-    drag = { id:event.pointerId, y:event.clientY, top:track.scrollTop }
+    if (!event.isPrimary || event.button !== 0) return
+    suppressClick = wheel.classList.contains('moving')
+    stop()
+    drag = {
+      id:event.pointerId, x:event.clientX, y:event.clientY, start:position,
+      lastY:event.clientY, time:event.timeStamp, velocity:0,
+    }
   }
   track.onpointermove = event => {
     if (drag?.id !== event.pointerId) return
     const dy = drag.y - event.clientY
     if (!drag.moved) {
-      if (Math.abs(dy) < 5) return
-      drag.moved = true
+      const dx = Math.abs(event.clientX - drag.x)
+      if (Math.max(dx, Math.abs(dy)) < 5) return
+      if (dx > Math.abs(dy)) {
+        drag = null
+        if (suppressClick) glide(Math.round(position), 210)
+        return
+      }
+      drag.moved = suppressClick = true
       track.setPointerCapture(event.pointerId)
-      track.classList.add('dragging')
+      begin()
     }
-    track.scrollTop = drag.top + dy
-    onScroll()
+    // Sample only recent movement so a pause or reversal cancels old speed.
+    const dt = Math.max(1, event.timeStamp - drag.time)
+    const instant = (drag.lastY - event.clientY) / dt
+    drag.velocity += (instant - drag.velocity) * (1 - Math.exp(-dt / 34))
+    drag.lastY = event.clientY
+    drag.time = event.timeStamp
+    paint(drag.start + dy / step)
   }
   track.onpointerup = track.onpointercancel = track.onlostpointercapture = event => {
+    if (event.type === 'lostpointercapture' && event.target !== track) return
     if (drag?.id !== event.pointerId) return
-    if (drag.moved) {
-      track.classList.remove('dragging')
-      settle()
-    }
+    const gesture = drag
     drag = null
+    if (!gesture.moved && !suppressClick) return
+    const dy = gesture.y - gesture.lastY
+    const speed = event.type === 'pointerup' && event.pointerType === 'touch'
+      ? gesture.velocity * Math.exp(-Math.max(0, event.timeStamp - gesture.time - 20) / 35)
+      : 0
+    const { to, duration } = wheelGlide(position, dy, speed, step, n, reduced.matches)
+    glide(to, duration)
   }
+  track.addEventListener('click', event => {
+    if (!suppressClick || !event.detail) return
+    event.stopPropagation()
+    event.preventDefault()
+  }, true)
+  track.addEventListener('wheel', event => {
+    if (!event.deltaY || event.ctrlKey || drag) return
+    event.preventDefault()
+    stop()
+    begin()
+    paint(position + (event.deltaMode ? Math.sign(event.deltaY) : event.deltaY / step))
+    timer = setTimeout(() => glide(Math.round(position), 190), 100)
+  }, { passive:false })
   input.onfocus = () => {
+    stop()
     if (wheel.classList.contains('moving')) settle()
     wheel.classList.add('editing')
     input.select()
@@ -186,11 +263,13 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
     }
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
     event.preventDefault()
-    settle(Math.round(position()) + (event.key === 'ArrowDown' ? 1 : -1))
+    stop()
+    settle(Math.round(position) + (event.key === 'ArrowDown' ? 1 : -1))
     input.focus({preventScroll:true})
   })
   function currentChoice() {
-    if (wheel.classList.contains('moving') || Math.round(position()) !== index) settle()
+    stop()
+    if (wheel.classList.contains('moving')) settle()
     const typed = input.value.trim().toLowerCase()
     return cycle.find(a => a.label.toLowerCase() === typed)
   }
@@ -208,7 +287,7 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
   document.fonts.ready.then(() => { if (!signal.aborted) fit() })
   signal.addEventListener('abort', () => {
     resize.disconnect()
-    clearTimeout(timer)
+    stop()
   })
   fit()
   expose(index, true)

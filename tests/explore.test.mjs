@@ -10,7 +10,21 @@ import { cell } from '../netlify/server/discover.mjs'
 import { sources } from '../scripts/venue-photos.mjs'
 import { diningProfile } from '../web/dining.js'
 import { entreeTier } from '../web/menu-guide.js'
-import { nearbyCycle } from '../web/neighborhood-wheel.js'
+import { nearbyCycle, wheelGlide } from '../web/neighborhood-wheel.js'
+
+test('wheel flicks coast in either direction, with precise stops after a pause', () => {
+  for (const sign of [-1, 1]) {
+    const flick = (dy, speed, reduced = false) =>
+      wheelGlide(27 + sign * dy / 60, sign * dy, sign * speed, 60, 9, reduced)
+    assert.equal(flick(20, .4).to, 27 + sign)
+    assert.equal(flick(20, .01).to, 27)
+    assert.equal(flick(100, .01).to, 27 + sign * 2)
+    assert.equal(flick(120, 1, true).to, 27 + sign * 2)
+    assert.ok(sign * (flick(120, 1).to - flick(120, .5).to) >= 2)
+    assert.equal(flick(120, 10).to, 27 + sign * 20)
+    assert.ok(sign * (flick(120, -1).to - 27) < 0)
+  }
+})
 
 test('the neighborhood wheel starts with the four nearest alternatives', () => {
   for (const center of areas) {

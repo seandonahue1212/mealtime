@@ -257,22 +257,17 @@ body {
   text-align: left;
   white-space: nowrap;
 }
-/* A stationary fade keeps the native scrolling layer free of per-row effects. */
+/* Only the strip moves. The viewport and its fade stay fixed. */
 .wheel-track {
   position: absolute;
   inset: 0 -12px 0 calc(-1 * var(--gutter, 0px));
   padding-left: var(--gutter, 0px);
-  overflow: hidden auto;
-  scrollbar-width: none;
-  overscroll-behavior-y: contain;
-  scroll-snap-type: y mandatory;
+  overflow: clip;
+  touch-action: none;
   mask-image: linear-gradient(transparent, #0004 10%, #0009 30%, black 44% 56%, #0009 70%, #0004 90%, transparent);
 }
-.wheel-track::-webkit-scrollbar {
-  display: none;
-}
-.wheel-track.dragging {
-  scroll-snap-type: none;
+.wheel-strip {
+  will-change: transform;
 }
 .wheel-names button {
   display: block;
@@ -280,7 +275,7 @@ body {
   width: max-content;
   max-width: none;
   min-width: 44px;
-  scroll-snap-align: center;
+  touch-action: none;
 }
 .wheel-names button.current {
   width: 100%;

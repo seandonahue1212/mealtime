@@ -158,52 +158,63 @@ async function run() {
         await page.locator('main .area-wheel:not(.moving)').waitFor()
         assert.equal(await input.evaluate(el => el === document.activeElement), false)
       }
-      // Short flicks should work across the phrase, including the editable row.
+      // Measure the actual rows across the seam, including motion after release.
       const mid = box.y + box.height / 2
-      await track.evaluate(el => {
-        window.coast = []
-        el.addEventListener('touchend', () => {
-          window.coast.push(el.scrollTop)
-          el.addEventListener('scroll', () => window.coast.push(el.scrollTop))
-        }, { once:true, passive:true })
-      })
       await swipe(box.x + 20, mid, -20)
       assert.notEqual(await input.inputValue(), 'SoHo')
-      const coast = await page.evaluate(() => window.coast)
-      assert.ok(new Set(coast).size > 3, 'Expected momentum after touch release')
-      assert.ok(coast.every((y, i) => !i || y >= coast[i-1]), 'Wheel reversed during a flick')
       await swipe(start.x + 20, mid, 20)
       assert.equal(await input.inputValue(), 'SoHo')
-      await swipe(box.x + 20, mid + box.height, -box.height)
-      assert.notEqual(await input.inputValue(), 'SoHo')
-      await swipe(box.x + 20, mid - box.height, box.height)
-      assert.equal(await input.inputValue(), 'SoHo')
+      await track.evaluate(el => {
+        const strip = el.querySelector('.wheel-strip')
+        const step = el.clientHeight / 5
+        const count = new Set([...strip.children].map(button => button.textContent)).size
+        const sample = () => (el.getBoundingClientRect().top - strip.getBoundingClientRect().top) / step
+        el.addEventListener('touchend', () => {
+          let last = sample()
+          window.coast = [0]
+          function measure() {
+            const row = sample()
+            const delta = row - last
+            window.coast.push(window.coast.at(-1) + delta - count * Math.round(delta / count))
+            last = row
+            if (el.closest('.moving')) requestAnimationFrame(measure)
+          }
+          requestAnimationFrame(measure)
+        }, { once:true, passive:true })
+      })
+      await swipe(box.x + 20, mid + box.height, -box.height * 2)
+      const coast = await page.evaluate(() => window.coast)
+      assert.ok(coast.at(-1) > 2, 'Expected more than two rows of momentum after a fast flick')
+      assert.ok(coast.every((y, i) => !i || y >= coast[i-1] - .01), 'Wheel reversed during a flick')
       await page.touchscreen.tap(box.x + box.width / 2, mid)
       assert.ok(await input.evaluate(el => el === document.activeElement))
     }
-    // Exercise native snap points, including rebasing the repeated list.
-    const dimensions = await track.evaluate(el => {
-      const rect = el.getBoundingClientRect()
-      return { step: rect.height / 5, start: el.scrollTop, end: el.scrollHeight - rect.height }
+    // Spin through many full turns without pausing. Check all five names,
+    // including the neighbors straddling the end of each cycle.
+    const first = await input.inputValue()
+    const loop = await track.evaluate(el => {
+      const strip = el.querySelector('.wheel-strip')
+      const labels = [...new Set([...strip.children].map(button => button.textContent))]
+      const step = el.clientHeight / 5
+      const top = el.getBoundingClientRect().top
+      let row = labels.indexOf(strip.querySelector('.current').textContent)
+      for (const direction of [-1, 1]) {
+        for (let i = 0; i < labels.length * 20; i++) {
+          el.dispatchEvent(new WheelEvent('wheel', { bubbles:true, cancelable:true, deltaY:step * direction }))
+          row += direction
+          const offset = (top - strip.getBoundingClientRect().top) / step
+          if (Math.abs(offset - Math.round(offset)) > .01) return 'Misaligned row'
+          for (let j = 0; j < 5; j++) {
+            const expected = labels.at((row + j - 2) % labels.length)
+            if (strip.children[Math.round(offset) + j]?.textContent !== expected) return 'Missing ' + expected
+          }
+        }
+      }
+      return 'continuous'
     })
-    const moveTrack = async top => {
-      await track.evaluate((el, y) => { el.scrollTop = y }, top)
-      await page.waitForFunction(() => {
-        const el = document.querySelector('main .wheel-track')
-        const current = el.querySelector('.current')
-        const middle = el.getBoundingClientRect().top + el.clientHeight / 2
-        const rect = current.getBoundingClientRect()
-        return Math.abs(rect.top + rect.height / 2 - middle) < 1 &&
-          !el.closest('.moving') && el.scrollTop > 0 && el.scrollTop < el.scrollHeight - el.clientHeight
-      })
-    }
-    for (const y of [0, dimensions.end, dimensions.start]) await moveTrack(y)
-    assert.equal(await input.inputValue(), 'SoHo')
-    const gaps = await track.evaluate(el => {
-      const rows = [...el.children].map(button => button.getBoundingClientRect().top)
-      return rows.slice(1).map((y,i) => y - rows[i])
-    })
-    assert.ok(gaps.every(gap => Math.abs(gap - dimensions.step) < 1))
+    assert.equal(loop, 'continuous')
+    await page.locator('main .area-wheel:not(.moving)').waitFor()
+    assert.equal(await input.inputValue(), first)
     assert.deepEqual(await prefix.boundingBox(), start)
     await input.fill('East Village')
     assert.deepEqual(await prefix.boundingBox(), start)

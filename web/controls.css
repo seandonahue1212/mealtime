@@ -65,7 +65,10 @@
 .plate-button .plate {
   color: var(--b);
 }
-@media (max-width: 389px) {
+.masthead {
+  container-type: inline-size;
+}
+@container (max-width: 345px) {
   .account-entry .signup-label {
     display: none;
   }

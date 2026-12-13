@@ -1630,7 +1630,7 @@ function rsvp() {
      ? `
  ${!account || (guestUser() && account.name==='Guest')?firstName(''):''}
  <div class=duo>${input('start', 'Earliest start', hm(u.start ?? Math.max(0, t - 45)), 'time', 'required')}${input('end', 'Latest start', hm(u.end ?? Math.min(1439, t + 30)), 'time', 'required')}</div>
- <div class=soft>${ic('LockKeyhole', 17)}<span>Your range is private. We’ll ask before suggesting a time up to 30 minutes outside it. Saying yes lets the host review that time without booking.</span></div><details><summary><span>Dining preferences<span class=sm>Budget, cuisine and dietary needs</span></span>${ic('ChevronDown', 18)}</summary><div class=stack>
+ <div class=soft>${ic('LockKeyhole', 17)}<span>Your range is private. We’ll ask before suggesting a time up to 30 minutes outside it.</span></div><details><summary><span>Dining preferences<span class=sm>Budget, cuisine and dietary needs</span></span>${ic('ChevronDown', 18)}</summary><div class=stack>
  ${diningFields(u)}
  ${account?.diet && u.diet !== account.diet ? b('useProfileDiet','Use profile needs · ' + e(account.diet),'link') : ''}
  </div></details>`
@@ -1667,13 +1667,14 @@ const status = (p) => {
     }[m.statuses[p.id]] || p.kind
   )
 }
+// Clock positions in join order. Keep the host at six and fill opposite gaps in pairs.
+const seatHours = [6, 12, 9, 3, 7, 1, 5, 11, 8, 2, 4, 10]
 function tableArt() {
-  const guests = m.guests.slice(0, 10)
-  // Concentric ellipses in the same 340 × 256 space keep each avatar clear of its plate.
-  const seats = guests.map((guest, i) => {
-    const angle = i * 2 * Math.PI / guests.length + (guests.length % 2 ? Math.PI / 2 : 0)
-    return { guest, x: Math.cos(angle), y: Math.sin(angle) }
+  const seats = m.guests.slice(0, seatHours.length).map((guest, i) => {
+    const angle = seatHours[i] * Math.PI / 6
+    return { guest, x: Math.sin(angle), y: -Math.cos(angle) }
   })
+  const remaining = m.guests.length - seats.length
   const settings = seats.map(({ x, y }) =>
     `<g transform="translate(${170 + 89 * x - 22} ${128 + 60 * y - 22})">${plate}</g>`,
   ).join('')
@@ -1681,7 +1682,7 @@ function tableArt() {
     ? `<div class=num><div class=red>${fmt(m.booked.time).split(' ')[0]}</div>reserved</div>`
     : m.host || m.invite ? b('share', `<span>${ic('Plus', 18)}</span>Invite`, 'invite-seat')
     : `<div class=num><div class=red>${m.guests.length}</div>going</div>`
-  return `<div class="mealart${guests.length > 7 ? ' crowded' : guests.length === 2 ? ' pair' : ''}">
+  return `<div class="mealart${seats.length > 7 ? ' crowded' : ''}">
     <svg viewBox="0 0 340 256" aria-hidden="true">
       <ellipse cx="170" cy="128" rx="124" ry="85" fill="none" stroke="#df9ba5"/>
       <ellipse cx="170" cy="128" rx="119" ry="80" stroke="white" stroke-width="2" fill="none"/>
@@ -1693,7 +1694,7 @@ function tableArt() {
         ${ava(g, 0)}<span>${g.id === m.me?.id ? 'You' : e(g.name)}</span>
       </div>`,
     ).join('')}
-  </div>${m.guests.length>10?b('options','+'+(m.guests.length-10)+' more · See everyone','link mid-link'):''}`
+  </div>${remaining ? b('options', '+' + remaining + ' more · See everyone', 'link mid-link') : ''}`
 }
 const tool = (a, i, t) => b(a, ic(i) + t, '')
 function partyTerms(p) {

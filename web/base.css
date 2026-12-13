@@ -99,26 +99,25 @@ section {
 section:not(:has(.foot)) {
   padding-bottom: var(--safe);
 }
-@media (min-width: 600px) {
-  body {
-    background: #f9f7f6;
-  }
-  main {
-    box-shadow:
-      0 0 0 1px #00000008,
-      0 0 60px #2d171109;
-  }
+.phone-frame {
+  display: none;
 }
-/* Preserve document scrolling and the native viewport on phones. */
-@media (min-width: 900px) and (min-height: 600px) {
+/* Keep native scrolling and safe areas on phones. On larger screens the
+   fixed frame masks the document, including the feed and its fixed controls. */
+@media (min-width: 450px) and (min-height: 500px) {
   :root {
-    --screen-width: 393px;
-    --frame-gap: clamp(22px, (100dvh - 852px) / 2, 64px);
-    --screen-top: var(--frame-gap);
+    --screen-width: clamp(360px, 47dvh, 393px);
+    --badge-space: 0px;
+    --screen-top: max(26px, (100dvh - 852px - var(--badge-space)) / 2);
+    --frame-gap: calc(var(--screen-top) + var(--badge-space));
     --safe: calc(var(--frame-gap) + 18px);
-    --pad: 22px;
-    scroll-padding-top: calc(var(--frame-gap) + 58px);
+    --pad: calc(var(--screen-width) * .056);
+    scroll-padding-top: calc(var(--screen-top) + 58px);
     scroll-padding-bottom: calc(var(--frame-gap) + 160px);
+  }
+  body {
+    --backdrop: #f9f7f6;
+    background: var(--backdrop);
   }
   /* Intercept taps on the bezel without blocking document scrolling. */
   body::before {
@@ -128,26 +127,51 @@ section:not(:has(.foot)) {
     width: var(--screen-width);
     margin-inline: auto;
     z-index: 49;
-    clip-path: polygon(0 0, 100% 0, 100% var(--frame-gap), 0 var(--frame-gap),
+    clip-path: polygon(0 0, 100% 0, 100% var(--screen-top), 0 var(--screen-top),
       0 calc(100% - var(--frame-gap)), 100% calc(100% - var(--frame-gap)), 100% 100%, 0 100%);
   }
-  body::after {
-    content: '';
+  .phone-frame {
+    display: block;
     position: fixed;
-    inset: var(--frame-gap) 0;
+    inset: var(--screen-top) 0 var(--frame-gap);
     width: var(--screen-width);
     margin-inline: auto;
-    border-radius: 36px;
+    border-radius: 50px;
     box-shadow:
-      0 0 0 7px #242326,
-      0 0 0 9px #555357,
+      0 0 0 8px #111113,
+      0 0 0 9px #444346,
+      0 0 0 10px #a6a4a5,
+      0 0 0 11px #565457,
       0 16px 42px 8px #26151c24,
-      0 0 0 100vmax #f9f7f6;
+      0 0 0 100vmax var(--backdrop);
     pointer-events: none;
     z-index: 50;
   }
+  .phone-frame::before,
+  .phone-frame::after {
+    content: '';
+    position: absolute;
+    top: 28%;
+    width: 3px;
+    height: 8%;
+    left: -14px;
+    border-radius: 2px 0 0 2px;
+    background: #565457;
+    box-shadow: 0 76px #565457;
+  }
+  .phone-frame::after {
+    inset: 32% -14px auto auto;
+    height: 12%;
+    transform: rotate(180deg);
+    box-shadow: none;
+  }
+  @media (max-width: 840px) {
+    :root:has(#nl-badge-frame) {
+      --badge-space: 44px;
+    }
+  }
 }
-@media (max-width: 840px) {
+@media (width < 450px), (height < 500px) and (max-width: 840px) {
   body:has(#nl-badge-frame) {
     --safe: calc(64px + env(safe-area-inset-bottom));
   }

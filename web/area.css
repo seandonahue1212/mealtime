@@ -320,7 +320,7 @@
 }
 [data-screen='cityMap'] .area-canvas { min-height: 160px }
 .city-panel {
-  height: clamp(149px, 34dvh, 330px);
+  height: calc(clamp(149px, 34dvh, 330px) + var(--frame-gap));
   display: flex;
   flex-direction: column;
   padding-bottom: var(--safe);
@@ -530,7 +530,7 @@ input:not(:placeholder-shown) + .search-hint { display: none }
     }
   }
 }
-@media (max-width: 440px), (min-width: 900px) and (min-height: 600px) {
+@media (max-width: 440px), (min-width: 450px) and (min-height: 500px) {
   .filters > * { font-size: 14px }
   .filters { --hint-size: 13px }
 }

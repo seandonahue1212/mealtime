@@ -83,7 +83,7 @@ body {
   --face: white;
 }
 /* Lift the 202px Netlify badge when it cannot fit beside the feed. */
-@media (max-width: 904px) {
+@media (width < 450px), (height < 500px) and (max-width: 904px) {
   body:has(#nl-badge-frame) {
     --action-top: 64px;
   }
@@ -91,11 +91,13 @@ body {
     bottom: calc(var(--action-bottom) + var(--action-height)) !important;
   }
 }
-@media (max-width: 840px) {
+@media (width < 450px), (height < 500px) and (max-width: 840px) {
   body:has(main > [data-screen='pick']) #nl-badge-frame {
     bottom: calc(var(--action-bottom) + var(--action-height)) !important;
     right: max(0px, (100% - var(--screen-width)) / 2) !important;
   }
+}
+@media (max-width: 840px) {
   [data-screen='pick'] {
     padding-bottom: var(--action-space) !important;
   }
@@ -146,14 +148,14 @@ body {
   grid-row: 1;
   justify-self: center;
   width: calc(100% - 20% * var(--intro));
-  height: max(240px, 100svh - var(--screen-top) - var(--header-height, 220px));
+  height: max(240px, 100svh - var(--screen-top) - var(--frame-gap) - var(--header-height, 220px));
   border-radius: calc(22px * var(--intro)) calc(22px * var(--intro)) 0 0;
 }
 .explore-content:has(.venue-row, .saute-pan) + .explore-dock::before {
   content: '';
   position: absolute;
-  inset: auto 0 0;
-  height: calc(2 * (100% + 16px));
+  inset: auto 0 var(--frame-gap);
+  height: calc(2 * (100% - var(--frame-gap) + 16px));
   z-index: -1;
   --check: 16px;
   --thread: #bf233b66;

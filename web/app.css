@@ -658,9 +658,6 @@ details[open] > summary svg:last-child {
 .mealart:not(:has(.upper)) {
   margin-top: -5px;
 }
-.mealart.pair {
-  margin-bottom: -5%;
-}
 .mealart > svg {
   display: block;
   width: 100%;
@@ -734,8 +731,16 @@ details[open] > summary svg:last-child {
   font-size: 18px;
 }
 .crowded .seat {
-  width: 10%;
+  width: 9.5%;
   font-size: 11px;
+  line-height: 1.1;
+}
+.crowded .seat:not(.upper) span {
+  top: calc(100% + 2px);
+}
+.crowded .plate {
+  transform-origin: 22px 22px;
+  transform: scale(.8);
 }
 .tools {
   display: grid;

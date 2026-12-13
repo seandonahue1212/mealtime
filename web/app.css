@@ -1548,7 +1548,6 @@ body:has(.pref-menu[open]) { overflow: hidden; }
 }
 
 .table-when { font-size: 15px; text-wrap: balance; }
-.table-when span { color: var(--b); }
 .party-share {
   font-size: 15px;
   font-weight: 650;

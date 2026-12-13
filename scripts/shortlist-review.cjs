@@ -51,9 +51,9 @@ async function review(engine) {
       }))
     }
     await page.goto(url + '/#meal/' + meal.id)
-    const time = page.locator('main .table-when span')
-    assert.equal(await time.innerText(), 'Preferred 7:30 PM')
-    assert.ok(await time.evaluate(el => getComputedStyle(el).fontWeight === getComputedStyle(el.parentElement).fontWeight))
+    const when = page.locator('main .table-when')
+    assert.match(await when.innerText(), /.+ · Preferred 7:30 PM$/)
+    assert.equal(await when.evaluate(el => el.childElementCount), 0)
     assert.equal(await page.locator('main .party-rule').count(), 0)
     await shot('table')
     await tap('add')

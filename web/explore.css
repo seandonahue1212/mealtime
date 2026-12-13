@@ -395,7 +395,7 @@ body {
 }
 @media (prefers-reduced-motion: no-preference) {
   .area-wheel:not(.moving) .wheel-line {
-    transition: transform 140ms ease-out;
+    transition: transform 140ms ease-out, background-color 140ms ease-out;
   }
 }
 .area-wheel input::selection {

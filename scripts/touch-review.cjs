@@ -24,8 +24,11 @@ async function check(engine, reducedMotion) {
     release = resolve
   })
   await p.route('**/api', async (route) => {
-    if (route.request().postDataJSON().action === 'session')
+    const { action } = route.request().postDataJSON()
+    if (action === 'session')
       return route.fulfill({ json: { account: { username: 'sam', name: 'Sam' }, meals: [] } })
+    // A background venue policy lookup isn't a second save.
+    if (action === 'planPolicy') return route.fulfill({ json: {} })
     requests++
     if (requests === 1) await pause
     await route.fulfill({ json: { error: 'Try again shortly.' } })
@@ -38,6 +41,21 @@ async function check(engine, reducedMotion) {
   })
   const get = (a) => p.locator('#app [data-a="' + a + '"]').first()
   const shot = (key) => p.screenshot({ path: out + '/' + name + '-' + key + '.png' })
+  async function checkPress(selector, property) {
+    const control = p.locator('main ' + selector).first()
+    const result = await control.evaluate((el, prop) => {
+      const before = getComputedStyle(el).getPropertyValue(prop)
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))
+      const motion = el.getAnimations().find(a => a.transitionProperty === prop)
+      motion?.finish()
+      const pressed = getComputedStyle(el).getPropertyValue(prop)
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: ' ' }))
+      const release = el.getAnimations().find(a => a.transitionProperty === prop)
+      return { changed: before !== pressed, press: !!motion, release: !!release }
+    }, property)
+    const animated = reducedMotion !== 'reduce'
+    assert.deepEqual(result, { changed: true, press: animated, release: animated }, selector)
+  }
   const face = (el) =>
     el.evaluate((e) => {
       const s = getComputedStyle(e, '::before')
@@ -48,6 +66,9 @@ async function check(engine, reducedMotion) {
     const plan = get('new')
     await plan.waitFor()
     await p.evaluate(() => document.fonts.ready)
+    await checkPress('.month', 'opacity')
+    await checkPress('.day:not(.on)', 'background-color')
+    await checkPress('.link', 'opacity')
     // Both utensils must finish on the original screen, even with unequal durations.
     if (reducedMotion !== 'reduce')
       await p.addStyleTag({ content: '.plate-button .knife { transition-duration: 360ms !important }' })
@@ -135,6 +156,7 @@ async function check(engine, reducedMotion) {
     assert.equal(await p.evaluate(() => window.haptics.includes('impact')), false)
     await plan.tap()
     await get('saveplan').waitFor()
+    await checkPress('.title-field button', 'background-color')
     assert.equal(await p.evaluate(() => window.haptics.filter((x) => x === 'impact').length), 1)
     assert.equal(await p.locator('#plan [name=name]').count(), 0)
     await p.fill('[name=area]', 'Tribeca')

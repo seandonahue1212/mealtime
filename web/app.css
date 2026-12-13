@@ -1342,7 +1342,8 @@ details[open] > summary svg:last-child {
   .meal-track:not(.dragging),
   .meal-track:not(.dragging) .meal-row,
   .meal-track:not(.dragging) .meal-actions {
-    transition: transform 265ms cubic-bezier(.18,.85,.26,1), opacity 140ms ease-out;
+    transition: transform 265ms cubic-bezier(.18,.85,.26,1), opacity 140ms ease-out,
+      color 160ms ease-out, background-color 160ms ease-out, box-shadow 160ms ease-out;
   }
 }
 

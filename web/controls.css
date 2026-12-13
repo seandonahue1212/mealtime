@@ -37,6 +37,7 @@
   gap: 9px;
 }
 .btn[data-contact]::before,
+.pref-menu .btn:active::before,
 .reactions button[data-contact]::before,
 #message button[data-contact]::before {
   filter: brightness(0.91);
@@ -121,8 +122,17 @@
     7px 0 #fdf3f4,
     -7px 0 #fdf3f4;
 }
-:where(.link, .taste-details button, .month, .when-line label)[data-contact] {
+:where(.link, .taste-details button, .month, .when-line label, .feed-location)[data-contact],
+.pref-menu .link:active {
   opacity: 0.62;
+}
+:is(.title-field button, .wheel-actions .ball, .close-custom)[data-contact],
+.pref-menu .close-pref:active {
+  color: var(--r);
+  background-color: var(--p);
+}
+.wheel-names button[data-contact] {
+  color: var(--r);
 }
 .link {
   min-width: 44px;
@@ -148,7 +158,7 @@ button[aria-busy='true']:not(.btn) {
   white-space: nowrap;
 }
 @media (hover: hover) and (pointer: fine) {
-  .btn:not([data-contact]):hover::before,
+  .btn:not([data-contact], :active):hover::before,
   .reactions button:enabled:not([data-contact]):hover::before {
     filter: brightness(0.96);
   }
@@ -156,11 +166,28 @@ button[aria-busy='true']:not(.btn) {
   .top button:hover {
     color: var(--r);
   }
+  .link {
+    text-decoration: underline transparent;
+  }
   .link:hover {
-    text-decoration: underline;
+    text-decoration-color: currentColor;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
+  /* Keep these defaults below component transitions, including swipe and feed rows.
+     Never interpolate position or dimensions while a gesture is in progress. */
+  :where(button, a[href], summary, .month, .when-line label) {
+    transition-property: color, background-color, box-shadow, filter, opacity, text-decoration-color;
+    transition-duration: 160ms;
+    transition-timing-function: ease-out;
+  }
+  :where([data-contact]:not(.toggle), .pref-menu button:active) {
+    transition-duration: 55ms;
+  }
+  /* The wheel swaps its current label with an overlapping input in one frame. */
+  .wheel-names button {
+    transition-property: color;
+  }
   .tools button {
     transition: color 160ms ease-out, background-color 160ms ease-out;
   }
@@ -168,10 +195,12 @@ button[aria-busy='true']:not(.btn) {
     transition-duration: 55ms;
   }
   .btn::before,
-  .btn-label,
   .reactions button::before,
+  #message button::before {
+    transition: transform 175ms var(--settle), filter 160ms ease-out, box-shadow 160ms ease-out;
+  }
+  .btn-label,
   .reactions button svg,
-  #message button::before,
   #message button svg,
   .top button svg,
   .masthead .ball svg,
@@ -184,7 +213,8 @@ button[aria-busy='true']:not(.btn) {
   .place img {
     transition: transform 175ms var(--settle);
   }
-  .btn[data-contact]::before {
+  .btn[data-contact]::before,
+  .pref-menu .btn:active::before {
     transform: translateY(1.5px) scale(0.987, 0.955);
   }
   .btn[data-contact] > .btn-label {
@@ -201,6 +231,7 @@ button[aria-busy='true']:not(.btn) {
     transform: scale(0.88);
   }
   .btn[data-contact]::before,
+  .pref-menu .btn:active::before,
   .btn[data-contact] > .btn-label,
   .reactions button[data-contact]::before,
   #message button[data-contact]::before,
@@ -211,7 +242,7 @@ button[aria-busy='true']:not(.btn) {
     transition-timing-function: ease-out;
   }
   input[type='checkbox'] {
-    transition: background-color 135ms ease-out;
+    transition: background-color 135ms ease-out, filter 135ms ease-out;
   }
   input[type='checkbox']:before,
   summary svg {
@@ -249,8 +280,11 @@ button[aria-busy='true']:not(.btn) {
 :is(.branch, .area-results button, .agenda-action)[data-contact] {
   background-color: #fdf3f4;
 }
-.pref-trigger[data-contact], .pref-list button:active {
+.pref-trigger[data-contact], .pref-list button:is(:active, [data-contact]) {
   background-color: var(--p);
+}
+.pref-list button[aria-pressed=true]:is(:active, [data-contact]) {
+  filter: brightness(.94);
 }
 .pref-trigger[aria-expanded=true] svg {
   transform: rotate(180deg);
@@ -273,7 +307,13 @@ button[aria-busy='true']:not(.btn) {
     transition-duration: 55ms;
   }
   input:not([type=range],[type=checkbox]), select, textarea {
-    transition: border-color 130ms ease, box-shadow 130ms ease;
+    transition: border-color 130ms ease, box-shadow 130ms ease, background-color 130ms ease;
+  }
+  #area-search .row, .restaurant-search {
+    transition: box-shadow 130ms ease;
+  }
+  .diet-search, .custom-allergen {
+    transition: color 130ms ease, border-color 130ms ease;
   }
   #restaurant-results {
     transition: opacity 140ms ease;

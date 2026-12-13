@@ -264,6 +264,27 @@
   border-radius: 50%;
   box-shadow: 0 1px 5px #400a183d;
 }
+@media (prefers-reduced-motion: no-preference) {
+  /* Keep the radius and map position in sync with the pointer. */
+  #range::-webkit-slider-thumb {
+    transition: transform 175ms var(--settle);
+  }
+  #range::-moz-range-thumb {
+    transition: transform 175ms var(--settle);
+  }
+  #range:is(:active, :focus-visible)::-webkit-slider-thumb {
+    transform: scale(1.1);
+  }
+  #range:is(:active, :focus-visible)::-moz-range-thumb {
+    transform: scale(1.1);
+  }
+  .area-ring::after {
+    transition: opacity 140ms ease-out;
+  }
+  .area-map .area-marker {
+    transition: opacity .2s, filter 160ms ease-out;
+  }
+}
 .radius .sm:last-child {
   margin-top: -4px;
   font-size: 13px;

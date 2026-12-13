@@ -310,9 +310,13 @@ async function run() {
     await scrollNext()
     assert.equal((await rows.last().locator('img').boundingBox()).width, 393)
     await shot('deep')
-    const names = await page.locator('.venue-copy strong').allTextContents()
+    // Read both counts together while new restaurants are still arriving.
+    const { names, photoCount } = await page.evaluate(() => ({
+      names: Array.from(document.querySelectorAll('.venue-copy strong'), el => el.textContent),
+      photoCount: document.querySelectorAll('.venue-row > img[src^="venue-"]').length,
+    }))
     assert.ok(!names.includes('At 43 Bayard'))
-    assert.equal(await page.locator('.venue-row > img[src^="venue-"]').count(), names.length)
+    assert.equal(photoCount, names.length)
     const bad = at('venue:1')
     const broken = await bad.locator('img').getAttribute('src')
     await bad.locator('img').evaluate(img => img.dispatchEvent(new Event('error')))
@@ -473,7 +477,7 @@ async function run() {
     const pan = page.locator('main .saute-pan')
     await page.locator('main .feed-list:not(:empty) + .feed-status .saute-pan').waitFor()
     assert.equal(await rows.count(),1)
-    assert.equal(await location.innerText(),'Boston, MA')
+    assert.equal(await location.innerText(),'Boston')
     await rows.first().click()
     await page.getByText('Gnocchi').waitFor()
     await tap('planPick')
@@ -491,7 +495,7 @@ async function run() {
     await cityRequest
     session.resolve()
     await ready()
-    assert.equal(await location.innerText(),'Boston, MA')
+    assert.equal(await location.innerText(),'Boston')
     await tap('browse')
     await page.getByText('Kitchen',{exact:true}).first().waitFor()
     assert.equal(await page.locator('main .branch').count(),1)
@@ -598,7 +602,7 @@ async function run() {
     assert.deepEqual(await namesInFeed(), [...initial,'Table 10'])
     assert.equal(await page.locator('main .nearby-label').count(), 1)
     assert.equal(await page.locator('main .nearby-label + button strong').innerText(), initial[3])
-    assert.equal(await location.innerText(),'Cockrell Hill, TX')
+    assert.equal(await location.innerText(),'Cockrell Hill')
     assert.equal(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       true,

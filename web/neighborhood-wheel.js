@@ -4,7 +4,7 @@ import { distance } from './area.js'
 
 const wrap = (value, length) => ((value % length) + length) % length
 // Keep the full label and city ID for search and selection, even across state lines.
-const wheelName = place => place.label.replace(/, [A-Z]{2}$/, '')
+export const areaName = place => place.label.replace(/, [A-Z]{2}$/, '')
 
 // Alternate the closest choices above and below the current neighborhood.
 export function nearbyCycle(center, label) {
@@ -46,7 +46,8 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm, edi
   document.title = source.textContent.trim()
   const initial = input.value
   const cycle = nearbyCycle(center, initial)
-  input.value = wheelName(cycle[0])
+  input.value = areaName(cycle[0])
+  if (input.value) input.placeholder = input.value
   let prefill = initial === center.label ? center : areas.find(a => a.label === initial)
   const initialPrefix = prefix.textContent
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -71,7 +72,7 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm, edi
   const items = Array.from({ length: 7 * n }, (_, i) => {
     const button = document.createElement('button')
     button.type = 'button'
-    button.textContent = wheelName(cycle[i % n])
+    button.textContent = areaName(cycle[i % n])
     button.tabIndex = -1
     button.setAttribute('aria-hidden', 'true')
     button.onclick = () => {
@@ -169,7 +170,7 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm, edi
     expose(index, true)
     wheel.classList.remove('moving')
     wheel.classList.toggle('editing', document.activeElement === input)
-    input.value = wheelName(cycle[index % n])
+    input.value = input.placeholder = areaName(cycle[index % n])
     if (initialPrefix.endsWith(' near')) {
       prefix.textContent = index % n ? initialPrefix.replace(/ near$/, ' in') : initialPrefix
       align()
@@ -257,27 +258,19 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm, edi
     timer = setTimeout(() => glide(Math.round(position), 190), 100)
   }, { passive:false })
   let checkedPosition = false
-  function selectLocation() {
-    const place = cycle[index % n]
-    if (!form.classList.contains('typing') && input.value !== place.label && input.value === wheelName(place)) {
-      input.value = input.placeholder = place.label
-      fit()
-    }
-    input.select()
-  }
   input.onfocus = async () => {
     stop()
     if (wheel.classList.contains('moving')) settle()
     wheel.classList.add('editing')
-    selectLocation()
+    input.select()
     if (checkedPosition || generation || index !== middle) return
     checkedPosition = true
     const place = await editorPosition(signal)
     if (!place || signal.aborted || generation || index !== middle ||
-        document.activeElement !== input || input.value !== initial) return
+        document.activeElement !== input || input.value !== areaName(cycle[0])) return
     if (place.label === initial) return
     prefill = place
-    input.value = input.placeholder = place.label
+    input.value = input.placeholder = areaName(place)
     input.select()
     find.hidden = false
     fit()
@@ -293,7 +286,7 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm, edi
     if (nearby.length < n-1) return
     const alternatives = nearby.slice(0,n-1)
     cycle.splice(1,n-1,...alternatives.filter((_,i)=>i%2===0),...alternatives.filter((_,i)=>i%2===1).reverse())
-    items.forEach((button,i)=>{ button.textContent = wheelName(cycle[i%n]) })
+    items.forEach((button,i)=>{ button.textContent = areaName(cycle[i%n]) })
     fit()
   }).catch(()=>{})
   function clearResults() {
@@ -340,7 +333,7 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm, edi
   }
   search.onclick = () => {
     input.focus({preventScroll:true})
-    selectLocation()
+    input.select()
     startSearch()
     find.hidden = !input.value
   }
@@ -427,7 +420,7 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm, edi
       if (prefill) return choose(prefill, !prefill.gps)
       return input.oninput()
     }
-    if (index !== middle && input.value === cycle[index % n].label && active < 0) return apply(cycle[index % n])
+    if (index !== middle && input.value === areaName(cycle[index % n]) && active < 0) return apply(cycle[index % n])
     if (!form.classList.contains('typing')) return apply(currentChoice() || cycle[index % n])
     const id = generation
     await loadCities().catch(()=>{})

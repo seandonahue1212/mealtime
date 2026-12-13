@@ -8,7 +8,7 @@ import { neighborhood } from './districts.js'
 import { lastMealArea, namedArea } from './meal-location.js'
 import { featuredKey, areas, localCatalog, period, serviceScore } from './neighborhoods.js'
 import { distance } from './area.js'
-import { neighborhoodWheel, closeNeighborhoodWheel } from './neighborhood-wheel.js'
+import { areaName, neighborhoodWheel, closeNeighborhoodWheel } from './neighborhood-wheel.js'
 import { defaultOrder } from './dining.js'
 
 const geoOK = (p) =>
@@ -450,7 +450,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     }
     const s = state
     const prefix = slot[1] + (!district && center.gps ? ' near' : ' in')
-    const label = district || (center.gps ? 'me' : center.cityId ? center.label : center.label.split(',')[0])
+    const label = district || (center.gps ? 'me' : areaName(center))
     const heading = prefix + ' ' + label
     draw(
       '<div class=explore-content><header class="pad explore-head"><div class="between masthead"><span class=word>mealtime</span><div class=row>' +

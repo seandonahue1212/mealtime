@@ -1,12 +1,13 @@
 import { distance } from './area.js'
 import { cuisineMatches } from './dining.js'
-import { loadCities, nearbyMiles } from './cities.js'
+import { loadCities } from './cities.js'
 import { sameVenue } from './nyc.js'
 import { isDiningVenue } from './venue-filter.js'
 
 // A typed match, a selection and a fast trip to Search share one stream.
 // The server receives a public city ID only, never keystrokes or GPS.
 const feeds = new Map()
+const maxExploreMiles = 500
 // Outside the NYC boundary map, use half-mile bands around the device.
 // A manually selected city center is not the diner's location.
 export function cityPriority(center, { favorites = [], cuisine } = {}) {
@@ -125,8 +126,8 @@ export function cityFeed(city, warmMenu, preferences = () => ({})) {
   const listeners = new Set(),
     previews = new Map(),
     photos = []
-  let radius = 12, farther
-  const neighbors = [], deferred = []
+  let radius = 0, neighbors = []
+  const deferred = []
   const feed = {
     places: [],
     loading: true,
@@ -146,9 +147,15 @@ export function cityFeed(city, warmMenu, preferences = () => ({})) {
           feeds.delete(cityId)
           feeds.set(cityId, feed)
         }
-        const first = !farther
-        farther ??= (await loadCities()).nearby(center, Infinity).filter(p =>
-          p.cityId !== cityId && p.state === center.state)
+        const first = radius === 0
+        // Only build the next band when requested. Nearby towns across a
+        // state line should come before distant towns in the same state.
+        if (first || feed.atBoundary) {
+          const after = first ? -1 : radius
+          radius = first ? 12 : Math.min(radius + 6, maxExploreMiles)
+          neighbors = (await loadCities()).nearby(center, Infinity, { after, radius })
+            .filter(p => p.cityId !== cityId)
+        }
         function add(p) {
           if (feed.places.some(v => v.picture === p.picture || sameVenue(v, p))) return
           feed.places.push(p)
@@ -158,11 +165,9 @@ export function cityFeed(city, warmMenu, preferences = () => ({})) {
         // it. Keep their verified photos even after that town leaves the cache.
         const before = feed.places.length
         if (feed.atBoundary) {
-          radius = Math.min(radius + 6, nearbyMiles)
           deferred.sort((a, b) => a.miles - b.miles)
           while (deferred.length && deferred[0].miles <= radius) add(deferred.shift().place)
         }
-        while (farther.length && distance(center, farther[0]) <= radius) neighbors.push(farther.shift())
         // After the closest two towns, follow actual restaurant addresses
         // before trying more towns that may have no listings.
         if (!first) {
@@ -173,11 +178,11 @@ export function cityFeed(city, warmMenu, preferences = () => ({})) {
           await appendNearby(feed, neighbors.splice(0, first ? 2 : 1), warmMenu, place => {
             const miles = distance(center, place) ?? Infinity
             if (miles <= radius) add(place)
-            else if (miles <= nearbyMiles) deferred.push({ place, miles })
+            else if (miles <= maxExploreMiles) deferred.push({ place, miles })
           })
         }
         feed.atBoundary = !neighbors.length
-        feed.hasMore = !feed.rejected && !!(neighbors.length || farther.length || deferred.length)
+        feed.hasMore = !feed.rejected && (neighbors.length > 0 || radius < maxExploreMiles)
       } catch {
         feed.error = true
         feed.hasMore = false

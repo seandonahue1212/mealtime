@@ -536,14 +536,15 @@ async function run() {
     await page.getByRole('button', { name: 'Choose area' }).waitFor()
     await noFooter(2)
     await shot('elsewhere')
-    // A three-card city expands without a second tap. Skip duplicates,
-    // distant branches and empty pages while keeping the first cards stable.
+    // A three-card city expands without a second tap. Skip duplicates and
+    // empty pages while keeping the first cards stable beyond 70 miles.
     const texas = {
       '4815796': [1, 2, 3], // Cockrell Hill
-      '4821628': [2, 6, 110], // Duncanville, including a branch beyond 70 miles
+      '4821628': [2, 6, 800], // Duncanville, including a branch beyond 500 miles
       '4819000': [4, 5, 7, 8, 9], // Dallas
       '4833824': [1], // Highland Park
       '4830464': [10], // Grand Prairie
+      '4880296': [11, 12, 13, 14, 15, 16], // Wortham, 70.1 miles away
     }
     const requests = []
     const nextCity = Promise.withResolvers()
@@ -561,7 +562,7 @@ async function run() {
       const places = (texas[id] || []).map(n => ({
         place: {cityId:id, id:'us-tx'+n, name:'Table '+n, kind:'Italian',
           area:id==='4815796'?'Cockrell Hill, TX':'Dallas, TX', address:n+' Main St, TX',
-          lat:32.7382+n/100, lon:-96.8886, photos:[(200+n)+'-1'],
+          lat:id==='4880296'?31.7902:32.7382+n/100, lon:id==='4880296'?-96.4616:-96.8886, photos:[(200+n)+'-1'],
           reservation:'https://www.opentable.com/r/table-'+n},
       }))
       return route.fulfill({body:[...places,{done:true}].map(v=>JSON.stringify(v)).join('\n')+'\n'})
@@ -596,10 +597,12 @@ async function run() {
     await checkGingham(0)
     await shot('nearby-pan')
     nextCity.resolve()
-    await rows.nth(9).waitFor({state:'attached'})
+    await rows.nth(15).waitFor({state:'attached'})
     await pan.waitFor({state:'detached'})
     await noFooter()
-    assert.deepEqual(await namesInFeed(), [...initial,'Table 10'])
+    const expanded = await namesInFeed()
+    assert.deepEqual(expanded.slice(0,10), [...initial,'Table 10'])
+    assert.deepEqual(expanded.slice(10).sort(), ['Table 11','Table 12','Table 13','Table 14','Table 15','Table 16'])
     assert.equal(await page.locator('main .nearby-label').count(), 1)
     assert.equal(await page.locator('main .nearby-label + button strong').innerText(), initial[3])
     assert.equal(await location.innerText(),'Cockrell Hill')

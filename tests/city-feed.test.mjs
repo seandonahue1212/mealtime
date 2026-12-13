@@ -118,6 +118,8 @@ test('Carrollwood continues past 19 nearby towns, reusing more distant photos be
   const center = cityForArea('Carrollwood, FL')
   const tampa = cityForArea('Tampa, FL')
   const palmRiver = cityForArea('Palm River-Clair Mel, FL')
+  const savannah = cityForArea('Savannah, GA')
+  const outside = cityForArea('Hamlet, NC') // 500.02 miles from Carrollwood
   const calls = []
   const listing = (n, town) => ({
     id: 'us-fl-' + n, name: 'Kitchen ' + n, area: town.label,
@@ -126,8 +128,9 @@ test('Carrollwood continues past 19 nearby towns, reusing more distant photos be
   const outer = listing(3, palmRiver)
   const data = {
     [center.cityId]: [listing(1, center)],
-    [tampa.cityId]: [listing(2, tampa), outer, listing(9, cityForArea('Miami, FL'))],
+    [tampa.cityId]: [listing(2, tampa), outer, listing(5, cityForArea('Miami, FL'))],
     [palmRiver.cityId]: [outer, listing(4, palmRiver)],
+    [savannah.cityId]: [listing(6, savannah), listing(7, outside)],
   }
   t.mock.method(globalThis, 'fetch', async url => {
     if (url === '/us-cities.bin') return Response.json(rows)
@@ -159,11 +162,13 @@ test('Carrollwood continues past 19 nearby towns, reusing more distant photos be
   await feed.more(center)
   assert.equal(calls.at(-1), palmRiver.cityId)
   assert.deepEqual(ids(), ['us-fl-1','us-fl-2','us-fl-3','us-fl-4'])
-  for (let i = 0; i < 600 && feed.hasMore; i++) await feed.more(center)
+  for (let i = 0; i < 3000 && feed.hasMore; i++) await feed.more(center)
   assert.equal(feed.hasMore, false)
+  assert.ok(calls.includes(savannah.cityId))
+  assert.ok(!calls.includes(outside.cityId))
   assert.equal(new Set(calls).size, calls.length)
   assert.equal(feed.localCount, 1)
-  assert.equal(feed.places.length, 4)
+  assert.deepEqual(ids(), ['us-fl-1','us-fl-2','us-fl-3','us-fl-4','us-fl-5','us-fl-6'])
 })
 
 test('switching cities can reuse an exact locality while new results are pending', async t => {

@@ -2,7 +2,6 @@ import { normalize } from './nyc.js'
 import { distance } from './area.js'
 
 export const newYork = '3651000'
-export const nearbyMiles = 70
 const cityZone = (zone) => (zone === 'Pacific/Honolulu' ? zone : 'America/' + zone)
 export function cityPlace([cityId, name, state, lat, lon, zone]) {
   return { cityId, name, state, label: name + ', ' + state, lat, lon, timeZone: cityZone(zone) }
@@ -63,13 +62,15 @@ export function cityIndex(rows) {
       }
       return [...exact, ...names, ...prefix].slice(0, limit).map(cityPlace)
     },
-    nearby(p, limit = 10) {
+    nearby(p, limit = 10, { after = -1, radius = 70 } = {}) {
       const closest = []
       for (const row of rows) {
         const [, , , lat, lon] = row
-        if (Math.abs(lat - p.lat) > 1 || Math.abs(lon - p.lon) > 3) continue
+        // One degree of latitude spans just over 69 miles. Longitude varies
+        // with latitude, so use the actual distance for the east-west cutoff.
+        if (Math.abs(lat - p.lat) * 69 > radius) continue
         const d = distance(p, { lat, lon })
-        if (d <= nearbyMiles) closest.push({ row, d })
+        if (d > after && d <= radius) closest.push({ row, d })
       }
       return closest
         .sort((a, b) => a.d - b.d)

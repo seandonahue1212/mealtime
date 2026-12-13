@@ -1273,12 +1273,18 @@ function browsePage() {
     <div id=restaurant-results aria-live=polite></div></div>`)
   restaurantSearch({ places: [], zone: explore.center() }, explore.city() && explore.center())
 }
+// Include clicks in the desktop margins outside the phone frame.
+function dismissCuisine(event) {
+  const picker = $('.cuisine-row details[open]')
+  if (picker && !picker.contains(event.target)) picker.open = false
+}
+document.addEventListener('click', dismissCuisine, true)
+document.addEventListener('focusin', dismissCuisine)
 function cuisinePicker(row, change) {
   const picker = row.querySelector('details')
   const summary = picker.querySelector('summary')
   const list = picker.querySelector('.pref-list')
   const selected = new Set()
-  const section = row.closest('section')
   function update() {
     const text = [...selected].join(', ') || 'Any cuisine'
     summary.firstElementChild.textContent = text
@@ -1296,11 +1302,6 @@ function cuisinePicker(row, change) {
     update()
     change()
   }
-  function dismiss(event) {
-    if (!picker.contains(event.target)) picker.open = false
-  }
-  section.addEventListener('click', dismiss)
-  section.addEventListener('focusin', dismiss)
   picker.onkeydown = event => {
     if (picker.open && event.key === 'Escape') {
       picker.open = false

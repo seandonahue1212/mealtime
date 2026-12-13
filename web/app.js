@@ -8,7 +8,7 @@ import { allergens } from './allergens.js'
 import { seatingInstant, futureSeating, futureMessage, nyClock } from './meal-time.js'
 import { agendaWatch } from './agenda.js'
 import { findMenuUrl } from './menu-link.js'
-import { menuSectionTitle } from './menu-title.js'
+import { menuSectionTitle, visibleMenu } from './menu-title.js'
 import { partyPricing, policyChanged, policyExpiry } from './party-terms.js'
 import { nycMenu } from './nyc-menus.js'
 import { directory, searchCity, sameVenue } from './nyc.js'
@@ -639,7 +639,7 @@ function menuRequest(p) {
   const key = p.mapRef ? 'map:' + p.coordinates + ':' + p.name : pid
   // Local selections render on the same frame as the restaurant, even offline.
   if (key?.startsWith('nyc-') && !menus.has(key)) {
-    const selection = nycMenu(p)
+    const selection = visibleMenu(nycMenu(p))
     if (selection) {
       menus.set(key, selection)
       refreshAt.set(key, seedRefresh)
@@ -650,7 +650,7 @@ function menuRequest(p) {
 }
 function warmMenu(place, menu) {
   if (menu?.sections?.length) {
-    menus.set(place.id, menu)
+    menus.set(place.id, visibleMenu(menu))
     refreshAt.set(place.id, menu.updatedAt + 12*3600000)
   } else if (!document.hidden && !navigator.connection?.saveData) {
     const request = menuRequest(place)
@@ -660,7 +660,7 @@ function warmMenu(place, menu) {
 function loadMenu({key, params}, preview = false) {
   if (pendingMenus.has(key)) return pendingMenus.get(key)
   const previous = menus.get(key)
-  const read = api('venueMenu', {...params, preview}).then(menu => {
+  const read = api('venueMenu', {...params, preview}).then(visibleMenu).then(menu => {
     if (!Array.isArray(menu?.sections)) return null
     if (menu.sections.length || (!previous?.sections.length && (!previous?.source || menu.source))) {
       menus.set(key, menu)
@@ -1213,7 +1213,7 @@ function restaurantSearch(plan, city) {
           if (!districts.get(p).toLowerCase().includes(area)) return false
         }
         if (!max) return true
-        const menu = menus.get(featuredKey(p) || p.id) || (p.id?.startsWith('nyc-') && nycMenu(p))
+        const menu = menus.get(featuredKey(p) || p.id) || (p.id?.startsWith('nyc-') && visibleMenu(nycMenu(p)))
         return pricedItems(menu).some(item => item.amount <= Number(max))
       })
       const results = matches.filter(p => !plan.places.some(v => sameVenue(v, p)))
@@ -2793,12 +2793,12 @@ async function boot() {
     const places = Array.isArray(opening) ? opening : opening?.places
     if (!Array.isArray(places)) throw Error('Could not load restaurants. Please reload.')
     catalog = places.map(({ menu, ...place }) => {
-      if (menu) menus.set(place.id, menu)
+      if (menu) menus.set(place.id, visibleMenu(menu))
       return place
     })
     seedRefresh = opening.seedRefresh || 0
     for (const [key, menu] of Object.entries(opening.menus || {})) {
-      menus.set(key, menu)
+      menus.set(key, visibleMenu(menu))
       refreshAt.set(key, opening.seedRefresh)
     }
     biltState = data.bilt || {}

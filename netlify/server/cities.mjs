@@ -99,7 +99,7 @@ export function parseListing(html, city, slug) {
 // so a later menu tap or meal creation can resolve an ID on a cold server.
 export function cityDirectory(store, search = listingSearch, fetchPage = listingPage) {
   const pending = new Map()
-  async function populate(city, send, preview) {
+  async function populate(city, send, preview, startSearch) {
     const key = 'city-' + city.cityId
     const saved = await store.read(key).catch(() => null)
     // Older city snapshots can outlive a change to the venue filter.
@@ -109,6 +109,9 @@ export function cityDirectory(store, search = listingSearch, fetchPage = listing
       cached.forEach(send)
       return
     }
+    // Charge only the request that starts a fresh provider search. Do this
+    // before sending any rows so the endpoint can still return Retry-After.
+    startSearch?.()
     // Start with two previously verified branches while refreshing a recent city.
     // Never extend the snapshot's lifetime by copying these into the new results.
     const starters = saved?.until > now - 12 * 3600000 ? cached.slice(0, 2) : []
@@ -174,7 +177,7 @@ export function cityDirectory(store, search = listingSearch, fetchPage = listing
     const until = Date.now() + (entries.length && !failed ? 12 * 3600000 : 5 * 60000)
     await store.write(key, { until, entries }).catch(() => {})
   }
-  async function stream(id, receive, preview) {
+  async function stream(id, receive, preview, startSearch) {
     const row = byId.get(id)
     if (!row) throw Error('Unknown city')
     let lookup = pending.get(id)
@@ -185,7 +188,7 @@ export function cityDirectory(store, search = listingSearch, fetchPage = listing
         for (const send of listeners) send(entry)
       }, (token) => {
         for (const hint of previews) hint(token)
-      }).finally(() => pending.delete(id))
+      }, startSearch).finally(() => pending.delete(id))
       lookup = { entries, listeners, previews, done }
       pending.set(id, lookup)
     }

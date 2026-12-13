@@ -62,7 +62,7 @@ export function cityIndex(rows) {
       }
       return [...exact, ...names, ...prefix].slice(0, limit).map(cityPlace)
     },
-    nearby(p) {
+    nearby(p, limit = 10) {
       const closest = []
       for (const row of rows) {
         const [, , , lat, lon] = row
@@ -72,7 +72,7 @@ export function cityIndex(rows) {
       }
       return closest
         .sort((a, b) => a.d - b.d)
-        .slice(0, 10)
+        .slice(0, limit)
         .map((v) => cityPlace(v.row))
     },
     near(p) {

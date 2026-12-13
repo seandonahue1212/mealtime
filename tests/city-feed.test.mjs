@@ -69,6 +69,50 @@ test('city pages keep the original results, expand once per request and stop at 
   assert.equal(feed.localCount, 3)
 })
 
+test('Royal Pines follows Asheville addresses, retries limits and reaches beyond the picker list', async t => {
+  const center = cityForArea('Royal Pines, NC')
+  const asheville = cityForArea('Asheville, NC')
+  const fletcher = cityForArea('Fletcher, NC')
+  const hendersonville = cityForArea('Hendersonville, NC')
+  const calls = []
+  const fetch = globalThis.fetch
+  t.after(() => {
+    globalThis.fetch = fetch
+    delete globalThis.document
+    delete globalThis.Image
+  })
+  globalThis.document = { querySelector: () => true }
+  globalThis.Image = class {
+    naturalWidth = 640
+    naturalHeight = 480
+    async decode() {}
+  }
+  globalThis.fetch = async url => {
+    if (url === '/us-cities.bin') return Response.json(rows)
+    const id = new URL(url, 'http://localhost').searchParams.get('city')
+    const retry = calls.includes(id)
+    calls.push(id)
+    if (id === asheville.cityId && !retry)
+      return new Response('', {status: 429, headers: {'Retry-After': '0.01'}})
+    const town = id === hendersonville.cityId ? hendersonville : asheville
+    const entries = [fletcher.cityId, asheville.cityId, hendersonville.cityId].includes(id)
+      ? [JSON.stringify({place: {cityId:id, id:'us-'+id, name:'Cafe '+id, area:town.label,
+          lat:town.lat, lon:town.lon, photos:[id+'-1']}})] : []
+    return new Response([...entries, '{"done":true}', ''].join('\n'))
+  }
+  const feed = cityFeed(center, () => {})
+  await feed.ready
+  await feed.more(center)
+  await feed.more(center)
+  assert.deepEqual(calls.slice(3), [asheville.cityId, asheville.cityId])
+  assert.equal(feed.places.length, 2)
+  for (let i = 0; i < 20 && feed.hasMore; i++) await feed.more(center)
+  assert.equal(feed.hasMore, false)
+  assert.ok(calls.indexOf(hendersonville.cityId) > 10)
+  assert.equal(feed.places.at(-1).cityId, hendersonville.cityId)
+  assert.equal(cityFeed(center, () => {}), feed)
+})
+
 test('switching cities can reuse an exact locality while new results are pending', async t => {
   const from = cityForArea('Cambridge, MA'), to = cityForArea('Boston, MA')
   const gate = Promise.withResolvers()

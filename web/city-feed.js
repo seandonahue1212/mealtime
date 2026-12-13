@@ -39,12 +39,19 @@ async function loadPhoto(place, previews, priority) {
     }
   }
 }
-async function readListings(cityId, receive) {
+async function readListings(cityId, receive, retry = true) {
   const response = await fetch('/city-restaurants?city=' + encodeURIComponent(cityId) + '&preview=1', {
     signal: AbortSignal.timeout(23000),
     credentials: 'omit',
     priority: 'high',
   })
+  if (retry && response.status === 429) {
+    const seconds = Number(response.headers.get('Retry-After'))
+    if (seconds > 0 && seconds <= 60) {
+      await new Promise(resolve => setTimeout(resolve, seconds * 1000))
+      return readListings(cityId, receive, false)
+    }
+  }
   if (!response.ok) throw Error('City request rejected', { cause: response.status })
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
@@ -139,10 +146,20 @@ export function cityFeed(city, warmMenu) {
       feed.until = Infinity
       update()
       try {
+        // Keep the active feed cached even when we pass ten city lookups.
+        if (feeds.get(cityId) === feed) {
+          feeds.delete(cityId)
+          feeds.set(cityId, feed)
+        }
         const first = !neighbors
-        neighbors ??= (await loadCities()).nearby(center).filter(p =>
+        neighbors ??= (await loadCities()).nearby(center, Infinity).filter(p =>
           p.cityId !== cityId && p.state === center.state && distance(center, p) <= 12)
-        // Check two towns together on the first page, then one per scroll.
+        // After the closest two towns, follow actual restaurant addresses
+        // before trying more towns that may have no listings.
+        if (!first) {
+          const areas = new Set(feed.places.map(p => p.area))
+          neighbors.sort((a, b) => Number(areas.has(b.label)) - Number(areas.has(a.label)))
+        }
         await appendNearby(feed, center, neighbors.splice(0, first ? 2 : 1), warmMenu, update)
         feed.hasMore = !feed.rejected && neighbors.length > 0
       } catch {

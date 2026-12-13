@@ -142,6 +142,25 @@ test('a sparse city looks nearby before a slow page finishes and checks each lin
   assert.deepEqual(events, ['city', 'page', 'nearby', 'sent'])
 })
 
+test('cache hits and coalesced requests do not consume fresh city searches', async () => {
+  const cache = new Map()
+  const directory = cityDirectory({
+    async read(key) { return cache.get(key) },
+    async write(key, value) { cache.set(key, value) },
+  }, async () => [{ url }], async () => page())
+  let starts = 0
+  const read = () => directory.stream(boston.cityId, () => {}, undefined, () => { starts++ })
+  await Promise.all([read(), read()])
+  await read()
+  assert.equal(starts, 1)
+  const saved = cache.get('city-' + boston.cityId)
+  saved.until = Date.now() - 1000
+  const sent = []
+  await assert.rejects(directory.stream(boston.cityId, row => sent.push(row), undefined,
+    () => { throw Error('limited') }), /limited/)
+  assert.deepEqual(sent, [])
+})
+
 test('overlapping city requests share work, retry sparse results and resolve only server records for meals', async () => {
   const cache = new Map()
   const store = {

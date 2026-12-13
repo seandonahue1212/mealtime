@@ -36,6 +36,8 @@ const whop = whopConfig(process.env, cloud)
 const active = new Map(),
   queues = new Map(),
   rate = new Map()
+const cityLimit = new Error('City search limit')
+let rateReset = Date.now() + 60000
 async function read(k) {
   if (cloud)
     return await getStore({ name: 'meals', consistency: 'strong' }).getWithMetadata(k, {
@@ -588,11 +590,12 @@ const server = createServer(async (req, res) => {
       const id = url.searchParams.get('city')
       check(cities.known(id), 'Choose a listed city.')
       const bucket = 'city:' + (req.headers['x-nf-client-connection-ip'] || req.socket.remoteAddress)
-      const count = rate.get(bucket) || 0
-      check(req.headers['sec-fetch-site'] !== 'cross-site' && count < 10 && (rate.get('city') || 0) < 60,
-        'Please wait a minute before searching again.')
-      rate.set(bucket, count+1)
-      rate.set('city', (rate.get('city') || 0)+1)
+      check(req.headers['sec-fetch-site'] !== 'cross-site', 'Choose a listed city.')
+      function count(key, limit) {
+        const used = rate.get(key) || 0
+        if (used >= limit) throw cityLimit
+        rate.set(key, used + 1)
+      }
       res.setHeader('Content-Type','application/x-ndjson')
       const send = row => {
         if (res.destroyed) return
@@ -601,10 +604,18 @@ const server = createServer(async (req, res) => {
         res.write(JSON.stringify(row)+'\n')
       }
       try {
+        count('city', 60)
+        count(bucket + ':requests', 30)
         const preview = url.searchParams.get('preview') === '1' ? token => send({photo:token}) : undefined
-        await cities.stream(id,send,preview)
+        await cities.stream(id, send, preview, () => count(bucket, 10))
         send({done:true})
-      } catch { send({error:true}) }
+      } catch (error) {
+        if (error === cityLimit) {
+          res.statusCode = 429
+          res.setHeader('Retry-After', Math.max(1, Math.ceil((rateReset - Date.now()) / 1000)))
+        }
+        send({error:true})
+      }
       return res.end()
     }
     if (path === '/discover' && req.method === 'GET') return discovery(req,res,url,rate)
@@ -747,7 +758,10 @@ sockets.on('connection', (s, req) => {
     }
   })
 })
-setInterval(() => rate.clear(), 60000).unref()
+setInterval(() => {
+  rate.clear()
+  rateReset = Date.now() + 60000
+}, 60000).unref()
 setInterval(() => {
   for (const c of sockets.clients) if (c.readyState === 1) c.ping()
 }, 18000).unref()

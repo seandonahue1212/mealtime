@@ -33,7 +33,10 @@ async function review(engine, executablePath) {
       if (data.pid === 'nyc-50086442') {
         await gate.promise
         return route.fulfill({json:{source:'https://www.crownshy.nyc/menus/',updatedAt:Date.now(),
-          sections:[{title:'Dinner',items:[{name:'Test risotto',price:'$22',description:''}]}]}})
+          sections:[
+            {title:'Uncategorised',items:[{name:'Placeholder dish',price:'$4',description:''}]},
+            {title:'Dinner',items:[{name:'Test risotto',price:'$22',description:''}]},
+          ]}})
       }
       return route.abort('failed')
     })
@@ -94,6 +97,9 @@ async function review(engine, executablePath) {
     await search('Crown Shy')
     const reopened = await select('li')
     await page.locator('#app').getByText('Test risotto').waitFor()
+    assert.equal(await page.locator('#app .menu-section').count(), 1)
+    assert.equal(await page.locator('#app .menu-section[open] summary').innerText(), 'Dinner')
+    assert.equal(await page.locator('#app').getByText('Placeholder dish').count(), 0)
     assert.equal(calls.filter(c=>c.pid==='nyc-50086442').length,1)
     await tap('add')
     // Explore may already have completed this preview before the search.

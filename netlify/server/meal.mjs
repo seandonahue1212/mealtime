@@ -1,3 +1,4 @@
+import { evaluate, incompatible } from './terms.mjs'
 import { orderTiedSeats } from './dining-order.mjs'
 import { allergens } from '../../web/allergens.js'
 import { futureSeating, futureMessage } from '../../web/meal-time.js'
@@ -202,7 +203,15 @@ export function advanceRevision(m, action) {
   else delete m.bookingRev
   m.rev++
 }
-const slotKey = (m, p, t) => [m.plan, p.id, t].join(':')
+export const partyKey = m => hash(people(m).map(u=>u.id).sort().join(','))
+export function quoteKey(m){
+  const seat=m.booked??match(m).open[0]
+  const place=m.places.find(p=>p.id==='gran')
+  const info=evaluate(place||{},m.date,seat?.time??m.time,people(m).length)
+  return hash(JSON.stringify([m.plan,m.date,seat?.time??m.time,seat?.pid,place?.price,
+    partyKey(m),menuParty(m),m.menuVersion||0,info.detail]))
+}
+const slotKey = (m, p, t) => [m.plan, m.roster || 0, p.id, t].join(':')
 function slots(m, p, expired = false) {
   if (!p.checked || awaitingReplies(m) || p.count !== people(m).length) return null
   const stale = Date.now() - p.checked >= (p.source === 'Bilt' ? 5 : 15) * 60000
@@ -216,6 +225,12 @@ export function match(m, { includeExpired = false } = {}) {
     statuses = {}
   for (const p of m.places) {
     const times = slots(m, p)
+    const eligible = t => {
+      const info = evaluate(p,m.date,t,group.length)
+      if (info.problem || incompatible(info,group)) return 'terms'
+      if (group.some(u=>u.budget && Math.max(info.each||0,(info.minimum||0)/group.length)>u.budget)) return 'review'
+      return ''
+    }
     const conflict = !cachedPolicy(p.id).policyReview && p.threshold <= group.length &&
       group.some(u => u.budget && (p.price || p.minimum / group.length) > u.budget)
     statuses[p.id] = conflict
@@ -227,11 +242,17 @@ export function match(m, { includeExpired = false } = {}) {
           : 'sold'
     if (conflict) continue
     const candidates = times ?? (includeExpired && slots(m, p, true))
-    if (!candidates) continue
-    for (const t of candidates) {
+    if (!candidates || !candidates.length) {
+      statuses[p.id] = eligible(m.time) || statuses[p.id]
+      continue
+    }
+    const options = candidates.filter(t=>!eligible(t))
+    if(!options.length) statuses[p.id]=eligible(candidates[0])
+    for (const t of options) {
       const k = slotKey(m, p, t),
         out = group.filter((u) => t < u.start || t > u.end)
-      const denied = m.denied.some((a) => a.time === t && out.some((u) => u.id === a.id))
+      const denied = m.denied.some(a=>out.some(u=>u.id===a.id &&
+        (a.time===t || (a.time>u.end && t>u.end) || (a.time<u.start && t<u.start))))
       if (denied) continue
       const missing = out.filter(
         (u) => !m.accept.some((a) => a.time === t && a.id === u.id && a.plan === m.plan),
@@ -265,14 +286,16 @@ export function match(m, { includeExpired = false } = {}) {
   const rank = (a, b) => Math.abs(a.time - m.time) - Math.abs(b.time - m.time) || b.pref - a.pref
   open.sort(rank)
   orderTiedSeats(open, m, venues)
-  asks.sort((a, b) => a.total - b.total || a.peak - b.peak || rank(a, b))
-  const requests = open.length ? [] : (asks[0]?.requests || [])
+  const chosen = open.findIndex(o=>o.pid===m.proposal?.pid && o.time===m.proposal.time)
+  if(chosen>0) open.unshift(...open.splice(chosen,1))
+  asks.sort((a,b)=>a.requests.length-b.requests.length || a.peak-b.peak || a.total-b.total || rank(a,b))
+  const requests = open.length || m.booked || m.reserving || m.rechecking?.until>Date.now() ? [] : (asks[0]?.requests || [])
   return { open, ask: requests[0] ?? null, requests, statuses, recoverable }
 }
 export const member = (m, key) => m.members[hash(key)]
 export function hasReply(m, key) {
   const me = hash(key)
-  return !!(m.members[me] || m.pending[me] || m.declines?.[me])
+  return !!(m.members[me] || m.pending[me] || m.declines?.[me] || m.reinvited?.[me])
 }
 // Older restricted invitations put a "no" in the approval queue. Those replies
 // came from a host link and must never be presented or admitted as requests.
@@ -283,13 +306,13 @@ const declinedLink = (m, me) => m.pending[me]?.declined
 export function getView(m, key, code) {
   check(!m.demo, 'This sample has been retired. Start a new meal.')
   const me = hash(key), u = m.members[me], host = me === m.host
-  const ticket = m.invites[hash(code)]
+  const ticket = (m.reinvited?.[me] && {}) || m.invites[hash(code)]
   const { id: mid, title, area, date, time, invite, suggest, style, rev, booked } = m
-  if (u?.declined || m.invites[declinedLink(m, me)]) {
+  if (u?.declined || m.invites[declinedLink(m, me)] || (m.reinvited?.[me] && m.declines?.[me])) {
     return {
       id: mid, title, area, date, time, invite, rev, dateVersion: m.dateVersion || 0,
       me: { declined: true, excluded: !!u?.excluded }, guests: [],
-      needsAdmission: !u && !invite, closedForMe: !!booked,
+      needsAdmission: !u && !invite && !m.reinvited?.[me], closedForMe: !!booked,
     }
   }
   const guests = people(m).map(({ name, id }) => ({ name, id }))
@@ -324,7 +347,7 @@ export function getView(m, key, code) {
     return {
       ...meta,
       invited: true,
-      needsAdmission: !invite,
+      needsAdmission: !invite && !m.reinvited?.[me],
       places: m.places.map(({ name, id, img }) => ({ name, id, img })),
     }
   }
@@ -334,6 +357,9 @@ export function getView(m, key, code) {
   return {
     ...meta,
     host,
+    proposal:open[0] && {pid:open[0].pid,time:open[0].time},
+    checking:!!(m.rechecking?.until>Date.now()),
+    ...(host && {autoCheck:!!m.autoCheck, recoverNeeded:!!m.recoverNeeded, checkError:m.checkError, confirmation:m.confirmation}),
     me: u,
     version: [m.plan, m.booked?.at || 0, m.reopened?.at || 0].join('-'),
     ...(host ? { reservationNote: reservationNote(m), recoverable } : {}),
@@ -343,17 +369,23 @@ export function getView(m, key, code) {
     acceptedTimes: m.accept.filter(a => a.id === u.id && a.plan === m.plan).map(a => a.time),
     reopened: !m.booked && m.reopened,
     reserving: m.reserving,
-    ...(host && m.staging ? { checkout: { partyChanged: !!m.staging.party && m.staging.party !== menuParty(m), access:m.staging.access, status:m.staging.status, count:m.staging.count, date:m.staging.date, verifiedAt:m.staging.verifiedAt, expiresAt:m.staging.expiresAt } } : {}),
+    ...(host && m.staging ? { checkout: { partyChanged: !!m.staging.party && m.staging.party !== menuParty(m) || !!m.staging.quote && m.staging.quote!==quoteKey(m), handedOff:m.staging.handedOff, access:m.staging.access, status:m.staging.status, count:m.staging.count, date:m.staging.date, verifiedAt:m.staging.verifiedAt, expiresAt:m.staging.expiresAt } } : {}),
     places: m.places.map(place => {
       // Check freshness before stripping private provider data. Only the host
       // needs the remaining inventory and provider-specific booking options.
       const times = slots(m, place)
-      const { biltId, routes, ...v } = place
+      const { biltId, routes, termsData, ...v } = place
+      const detailAt = t=>evaluate(place,m.date,t,guests.length)
+      const terms=detailAt(open.find(s=>s.pid===v.id)?.time ?? m.time)
       return {
         ...v,
         // Older plans only described the twelve-person requirement.
         ...(v.id === 'gran' && familyStyle),
         ...cachedPolicy(v.id),
+        terms:terms.detail,
+        ...(terms.source && terms.detail && {termsSource:terms.source, termsChecked:terms.checkedAt}),
+        termsUnclear:!!terms.uncertain,
+        ...(host && times && {slotTerms:Object.fromEntries(times.map(t=>[t,detailAt(t).detail]))}),
         times: host || !times ? times : open.filter(s => s.pid === v.id).map(s => s.time),
         ...(host && times && routes ? { routes } : {}),
       }
@@ -373,6 +405,8 @@ export function getView(m, key, code) {
   }
 }
 export function mutate(m, key, x, verified) {
+  const before=partyKey(m), priorSize=people(m).length
+  const leader=m.autoCheck && ['join','reply','proceed','permit'].includes(x.action) && match(m).open[0]?.pid
   const me = hash(key),
     host = m.host === me,
     u = m.members[me],
@@ -391,7 +425,8 @@ export function mutate(m, key, x, verified) {
   }
   if (!u && (a === 'join' || a === 'reply')) {
     const link = a === 'join' ? hash(x.code) : declinedLink(m, me)
-    const t = m.invites[link]
+    const named=m.reinvited?.[me]
+    const t = (named && {}) || m.invites[link]
     check(!m.rejected?.[me] && t && !m.booked && (!t.byGuest || m.invite), 'Invitation closed.')
     if (x.declined) {
       // Remember only which invitation can be used to change this reply.
@@ -403,7 +438,7 @@ export function mutate(m, key, x, verified) {
     const guest = { ...reply(x), id: id() }
     delete m.declines?.[me]
     delete m.pending[me]
-    if (!m.invite) m.pending[me] = guest
+    if (!m.invite && !named) m.pending[me] = guest
     else m.members[me] = guest
   } else {
     check(u, 'Please join this meal first.')
@@ -411,6 +446,12 @@ export function mutate(m, key, x, verified) {
       check(host && m.booked && m.rev === x.rev && x.cancelled === true,
         'Confirm cancellation with the restaurant before reopening the plan.')
       m.reopened = { at:Date.now(), name:m.places.find(p => p.id === m.booked.pid).name }
+      delete m.confirmation
+      delete m.proposal
+      delete m.reinvited
+      delete m.rechecking
+      delete m.recoverNeeded
+      delete m.checkError
       delete m.booked
       m.plan++
       m.accept = []
@@ -516,12 +557,29 @@ export function mutate(m, key, x, verified) {
         m.places.push({ ...v, by: u.name })
         break
       }
+      case 'autoCheck':
+        check(host)
+        m.autoCheck=x.enabled===true
+        delete m.recoverNeeded
+        return
+      case 'propose':
+        check(host && x.rev===bookingRevision(m) && match(m).open.some(s=>s.pid===x.pid&&s.time===x.time),
+          'The table changed. Review the latest options.')
+        m.proposal={pid:x.pid,time:x.time}
+        return
       case 'remove':
         check(p, 'Restaurant already removed.')
+        if(p.id==='gran') {
+          for(const diner of Object.values(m.members)) delete diner.menu
+          m.menuVersion=(m.menuVersion||0)+1
+        }
         m.places = m.places.filter((v) => v.id !== p.id)
         for (const votes of Object.values(m.votes)) delete votes[p.id]
         break
       case 'slots':
+        delete m.rechecking
+        delete m.recoverNeeded
+        delete m.checkError
         check(!awaitingReplies(m), 'Wait for replies to the new date before checking tables.')
         check(
           p && x.count === people(m).length && x.date === m.date,
@@ -561,6 +619,9 @@ export function mutate(m, key, x, verified) {
         m.messages = m.messages.slice(-100)
         return
       case 'menu':
+        check(m.places.some(v=>v.id==='gran') && (!m.booked||m.booked.pid==='gran'),'Menu unavailable.')
+        if(x.ok && people(m).length>=12) check(x.price===114 && x.rev===bookingRevision(m),
+          'Review the required menu and automatic gratuity first.')
         u.menu = !!x.ok
         return
       case 'confirm': {
@@ -584,8 +645,23 @@ export function mutate(m, key, x, verified) {
         throw Error('Unknown action.')
     }
   }
+  if(partyKey(m)!==before){
+    if(leader) m.previousLead=leader
+    if(priorSize<12 && people(m).length>=12 && m.places.some(p=>p.id==='gran')){
+      for(const diner of Object.values(m.members)) delete diner.menu
+      m.menuVersion=(m.menuVersion||0)+1
+    }
+    m.roster=(m.roster||0)+1
+    for(const p of m.places) delete p.checked
+    delete m.proposal
+    delete m.rechecking
+    delete m.checkError
+  }
+  if(m.autoCheck && (before!==partyKey(m)||a==='add'||a==='edit'||a==='proceed')) m.recoverNeeded=true
+  if(m.proposal && !match(m).open.some(s=>s.pid===m.proposal.pid && s.time===m.proposal.time)) delete m.proposal
   // A compromise applies to this time and day. Adding another venue or
   // refreshing inventory must not make someone consent to the same shift twice.
+  if (a==='edit' || a==='remove' || a==='add') delete m.rechecking
   if (a==='edit') {
     m.plan++
     m.accept = []

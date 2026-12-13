@@ -146,7 +146,8 @@ async function run([label, engine, width, height]) {
     if (label === 'large' || process.env.AUDIT_ALL)
       await p.addScriptTag({ path: require.resolve('axe-core/axe.min.js') })
     await inspect('invitation', 'in')
-    await tap('in')
+    await tap('inviteLogin')
+    await tap('signup')
     await signup(p, 'Sam')
     if (await p.locator('#reply [name=name]').count()) throw Error('Unexpected name field')
     await p.fill('[name=end]', '19:30')
@@ -183,6 +184,7 @@ async function run([label, engine, width, height]) {
     await p.locator('input[name=time]').first().fill('19:45')
     await tap('times')
     p = guest
+    await tap('ask')
     await inspect('shift', 'yes')
     await tap('yes')
     await inspect('guest', 'map')

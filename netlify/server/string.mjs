@@ -1,3 +1,5 @@
+import { load } from 'cheerio'
+import { extractTerms, pages } from './terms.mjs'
 import { menuLocation, menuResults } from './menu-match.mjs'
 import { branchMenus, publicPage, venuePage } from '../../web/menu-link.js'
 import { nycMenu } from './nyc-menus.mjs'
@@ -87,7 +89,7 @@ async function request(endpoint, body, signal, policy = false) {
   }
   const raw = await readText(response)
   if (body.format === 'raw') return raw
-  if (browser) return { data: policyText(raw) }
+  if (browser) return { data: policyText(raw), html:raw }
   let result
   try {
     result = JSON.parse(raw)
@@ -474,3 +476,40 @@ export async function listingSearch(label, signal, nearby = false) {
   return (await request('search', {query, engine:'duckduckgo'}, signal)).results
 }
 export const listingPage = (url, signal) => request('fetch', { url, format:'raw', executeJS:false }, signal)
+
+// Only reviewed URLs or an official result matched to the branch can affect
+// eligibility. A submitted booking link alone never establishes a policy.
+const termsReads = new Map()
+export async function discoverTerms(p) {
+  if (!process.env.STRING_API_KEY?.trim() || !p?.id || !p.address || !p.name) return
+  const known = pages[p.id] || branchMenus.get(p.id)
+  const key=JSON.stringify([known||'',p.name,p.address])
+  const now=Date.now(), old=termsReads.get(key)
+  if(old && old.until>now) return old.read
+  const signal=AbortSignal.timeout(12500)
+  const read=(async()=>{
+    const targets=known?[{url:known}]:(await searchMenus(p,null,'official reservations group policies FAQ',signal))
+      .filter(r=>r.official && (r.branch || r.verify))
+    const rules=[], seen=new Set()
+    for(const target of targets){
+      if(!venuePage(target.url) || seen.has(target.url) || seen.size>=2 || signal.aborted) continue
+      seen.add(target.url)
+      const page=await request('content',{url:target.url,format:'html',timeout:'8s'},signal,true).catch(()=>null)
+      if(!page) continue
+      const $=load(page.html)
+      $('script,style,nav,footer,head,template,svg,noscript,iframe,[hidden],[aria-hidden="true"]').remove()
+      $('br,p,li,div,section,h1,h2,h3,h4,h5,h6').after('\n')
+      const body=$.root().text()
+      if(target.verify && !target.verify(body)) continue
+      rules.push(...extractTerms(body,target.url))
+      if(rules.length>=40) break
+    }
+    if(!rules.length) return
+    return {rules:rules.slice(0,40),checkedAt:Date.now(),mode:'browser'}
+  })().catch(()=>undefined)
+  if(termsReads.size>=500) termsReads.delete(termsReads.keys().next().value)
+  const entry={read,until:now+600000}
+  termsReads.set(key,entry)
+  if(await read) entry.until=now+12*hour
+  return read
+}

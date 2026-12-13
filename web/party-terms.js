@@ -17,7 +17,7 @@ export function partyPricing(place, count) {
   const rule = count >= threshold ? 'Required' : count >= (place.recommended ?? 6) ? 'Recommended' : 'Optional'
   return {
     summary: dollars(price) + ' each · ' + rule + ' family style',
-    detail: rule + ' for ' + count + ' · ' + dollars(price * count) + ' before tax and tip.',
+    detail: rule + ' for ' + count + ' · ' + dollars(price * count) + (count>=threshold ? ' plus '+dollars(price*count/5)+' automatic gratuity · '+dollars(price*count*1.2)+' before tax ($114 each).' : ' before tax and tip.'),
   }
 }
 

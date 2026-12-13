@@ -155,8 +155,12 @@ async function scenario(hostContext, guestContext, owner, diners, { restricted, 
   for (const pid of ['gran', 'white']) await button(host, 'select:' + pid).waitFor()
   check(!(await host.locator('#app').innerText()).includes('$416.67'), 'Six-person estimate shown at five')
   await guest.goto(await invitation(host, mid))
-  await tap(guest, restricted ? 'decline' : 'in')
-  if (!sam) sam = client(guestContext.request, (await signup(guest, 'Sam')).username)
+  if (!sam) {
+    await tap(guest,'inviteLogin')
+    await tap(guest,'signup')
+    sam=client(guestContext.request,(await signup(guest,'Sam')).username)
+    if(restricted) await tap(guest,'decline')
+  } else await tap(guest, restricted ? 'decline' : 'in')
   if (restricted) {
     step = 'checking a private decline before requesting admission'
     await submit(guest, 'reply', 'join')
@@ -197,6 +201,7 @@ async function scenario(hostContext, guestContext, owner, diners, { restricted, 
   await tap(host, 'slots')
   await host.locator('#slots [name=time]').first().fill('19:45')
   const proposed = await submit(host, 'times', 'slots')
+  await tap(guest,'ask')
   await button(guest, 'yes').waitFor()
   check(g.frames.includes(proposed.rev), 'Proposal did not reach the guest socket')
   check((await button(guest, 'no').innerText()).includes('7:30'), 'Wrong original time')

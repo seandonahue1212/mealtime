@@ -31,6 +31,7 @@ export function session(cookie = '') {
   return auth
 }
 export function accountStore(x, auth) {
+  if (x.action==='guestJoin') return auth?.store || 'account-'+hash(x.guestName)
   if (x.action === 'redeemDevice') {
     check(typeof x.device === 'string' && /^whop~[a-f0-9]{24}\.[a-f0-9]{40}$/.test(x.device),
       'Enter the complete device code from your Whop profile.')
@@ -48,7 +49,7 @@ export function authenticated(data, auth) {
 }
 export function publicProfile(account) {
   const { defaultTime, ...settings } = account.profile
-  return { username: account.username, ...settings }
+  return { username: account.username, ...settings, ...(account.favorites?.length && {favorites:account.favorites}) }
 }
 export async function signIn(x, previous) {
   const signup = x.action === 'signup'
@@ -98,6 +99,10 @@ export function redeemDevice(account, code) {
   delete account.pairing
   return issue(account)
 }
+export function guestSession(username,name) {
+  check(/^guest~[a-f0-9]{40}$/.test(username))
+  return issue({username,key:id(),profile:profile({name}),meals:[],rev:0,sessions:[]})
+}
 export function whopSignIn(identity, previous) {
   check(identity.username.startsWith('whop~') && (!previous || previous.username === identity.username))
   return issue(previous ?? { rev: 0, username: identity.username, key: id(), profile: profile(identity), sessions: [], meals: [] })
@@ -133,13 +138,19 @@ export function dinerKey(account, meal) {
 }
 export async function dashboard(account, read) {
   const meals = []
-  for (let i = 0; i < account.meals.length; i += 6) {
+  const incoming=(await Promise.all([account.key,account.legacyKey].filter(Boolean).map(async key=>{
+    const list=(await read('inbox-'+hash(key)))?.data?.invites
+    return Array.isArray(list)?list:[]
+  }))).flat()
+  const all=[...new Set([...account.meals,...incoming.filter(mid=>!account.hidden?.includes(mid))])]
+  for (let i = 0; i < all.length; i += 6) {
     const batch = await Promise.all(
-      account.meals.slice(i, i + 6).map(async (mid) => {
+      all.slice(i, i + 6).map(async (mid) => {
         const meal = (await read(mid))?.data
         if (!meal || meal.demo) return
         const key = dinerKey(account, meal)
         if (!hasReply(meal, key)) return
+        if(meal.reinvited?.[hash(key)] && (meal.booked||meal.declines?.[hash(key)]) && !meal.members[hash(key)]) return
         const v = getView(meal, key)
         if (v.closed) return
         const { id, title, area, date, guests, host, waiting, pending } = v
@@ -152,6 +163,7 @@ export async function dashboard(account, read) {
           host,
           waiting,
           pending,
+          ...(v.invited && {invited:true}),
           time: v.booked?.time ?? v.open?.[0]?.time ?? meal.time,
           done: !!v.booked,
           ask: v.booked ? undefined : v.ask?.time,

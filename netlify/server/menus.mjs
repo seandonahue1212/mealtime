@@ -41,6 +41,13 @@ export function policyEvidence(policy, page) {
     .replace(/[\u2010-\u2014]/g, '-')
     .replace(/\s+/g, ' ')
   if (!policy.topic.test(text)) return { status: 'unavailable', evidence: [] }
+  // An old sentence can coexist with a newer, conflicting price on the same page.
+  if (policy === sources.get('white').policy &&
+    [...text.matchAll(/minimum spend[^.$]{0,75}\$([\d,]+)/gi)].some(m=>m[1].replaceAll(',','')!=='2500'))
+    return {status:'changed', evidence:[]}
+  if (policy === sources.get('gran').policy &&
+    [...text.matchAll(/\$([\d,]+) per person family[- ]style/gi)].some(m=>m[1]!=='95'))
+    return {status:'changed', evidence:[]}
   const evidence = []
   for (const term of policy.terms) {
     const match = text.match(term)

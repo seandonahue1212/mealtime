@@ -4,7 +4,11 @@ import { sealBilt, restoreBilt, biltConfig, authorize, memberState, liveMember, 
   availability, lookup, applyLookup, previewBooking, reserve, cartFor } from './bilt.mjs'
 import { begin, callback, flowCookie, identify, whopConfig } from './whop.mjs'
 import { whopSignIn, deviceCode, redeemDevice } from './accounts.mjs'
-import { hash, advanceRevision, bookingRevision, awaitingReplies } from './meal.mjs'
+import { guestSession } from './accounts.mjs'
+import { alerts, notices } from './alerts.mjs'
+import { discoverTerms } from './string.mjs'
+import { beginCheck, gather, finishCheck } from './recovery.mjs'
+import { id, match, partyKey, hash, advanceRevision, bookingRevision, awaitingReplies } from './meal.mjs'
 import {discovery, mapVenue} from './discover.mjs'
 import { createServer } from 'node:http'
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises'
@@ -69,8 +73,21 @@ function subscribe(key, socket) {
     if (!group?.size) active.delete(key)
   })
 }
-function notify(m) {
-  for (const key of [...Object.keys(m.members), ...Object.keys(m.pending)])
+const push=alerts({read,save,queued})
+const watchers=new Map()
+const pendingNotices=new Map()
+function notify(m,announce=true) {
+  if(announce){
+    clearTimeout(pendingNotices.get(m.id))
+    pendingNotices.set(m.id,setTimeout(async()=>{
+      pendingNotices.delete(m.id)
+      const current=(await read(m.id).catch(()=>null))?.data
+      if(!current || current.rechecking?.until>Date.now()) return
+      for(const [key,event] of notices(current)) void push.deliver(key,m.id,event).catch(()=>{})
+    },900))
+  }
+
+  for (const key of [...Object.keys(m.members), ...Object.keys(m.pending), ...Object.keys(m.reinvited||{})])
     for (const c of active.get('agenda:' + key) || [])
       if (c.readyState === 1) c.send('{"changed":true}')
   for (const c of active.get(m.id) || [])
@@ -115,18 +132,117 @@ async function queued(k, run) {
   }
 }
 
+async function refreshRules(mid,places){
+  const evidence=new Map()
+  const remaining=places.slice()
+  async function collect(){
+    while(remaining.length){
+      const p=remaining.shift()
+      const data=await discoverTerms(p)
+      if(data) evidence.set(p.id,data)
+    }
+  }
+  await Promise.all([collect(),collect()])
+  if(!evidence.size) return
+  await queued(mid,async()=>{
+    const snap=await read(mid),m=snap?.data
+    if(!m||m.booked||m.reserving) return
+    let changed=false
+    for(const place of m.places){
+      const facts=evidence.get(place.id)
+      if(facts && (!place.termsData || facts.checkedAt>place.termsData.checkedAt)){
+        place.termsData=facts
+        changed=true
+      }
+    }
+    if(changed){
+      await save(mid,m,snap.etag)
+      notify(m)
+    }
+  })
+}
+async function batch(mid,auth,rev,pid,auto=false){
+  const account=(await read(auth.store))?.data
+  check(authenticated(account,auth),'Sign in again to check tables.')
+  const customer=liveMember(auth.token)
+  const {job,snapshot,key}=await queued(mid,async()=>{
+    const snap=await read(mid),m=snap?.data
+    check(m && !m.demo)
+    const key=dinerKey(account,m)
+    check(hash(key)===m.host && (!auto||(m.autoCheck && m.recoverNeeded)),'Host only.')
+    const job=beginCheck(m,auto?bookingRevision(m):rev,pid,auto)
+    await save(mid,m,snap.etag)
+    notify(m)
+    return {job,snapshot:m,key}
+  })
+  const results=await gather(job,snapshot,customer)
+  return queued(mid,async()=>{
+    const snap=await read(mid),m=snap.data
+    const owned=m.rechecking?.id===job.id
+    const accepted=finishCheck(m,job,results)
+    if(owned){
+      await save(mid,m,snap.etag)
+      notify(m)
+    }
+    check(accepted,'The group changed. Review the latest table.')
+    return getView(m,key)
+  })
+}
+function watch(mid,auth){
+  clearTimeout(watchers.get(mid)?.timer)
+  watchers.set(mid,{auth:{store:auth.store,token:auth.token},until:memberState(auth.token).until||Date.now()})
+}
+setInterval(()=>{for(const [mid,w] of watchers) if(w.until<Date.now()) watchers.delete(mid)},60000).unref()
+function recover(m){
+  const w=watchers.get(m.id)
+  if(!m.recoverNeeded || !w || w.until<Date.now() || !m.autoCheck || m.booked || m.reserving || awaitingReplies(m) || !m.places.length) return
+  clearTimeout(w.timer)
+  if(w.running) return
+  w.timer=setTimeout(()=>{
+    if(watchers.get(m.id)!==w) return
+    w.timer=null
+    w.running=true
+    void batch(m.id,w.auth,null,null,true).catch(()=>{
+      if(watchers.get(m.id)===w) watchers.delete(m.id)
+    }).finally(async()=>{
+      w.running=false
+      const next=(await read(m.id).catch(()=>null))?.data
+      if(next?.recoverNeeded) recover(next)
+    })
+  },700)
+}
+async function inviteAgain(m){
+  for(const key of Object.keys(m.reinvited||{})){
+    const k='inbox-'+key
+    await queued(k,async()=>{
+      const snap=await read(k)
+      const data=snap?.data||{rev:0,invites:[]}
+      data.invites=[...data.invites.slice(-29),m.id]
+      await save(k,data,snap?.etag)
+    })
+    void push.deliver(key,m.id,'invited').catch(()=>{})
+  }
+  notify(m)
+}
+
 function accountFeed(account) {
   return exploreOrder(venues, hash(account.key), account.profile.cuisine)
 }
 
 async function api(x, req, res, ip) {
   const auth = session(req.headers.cookie)
-  const store = accountStore(x, auth)
+  const guest=x.action==='guestJoin'
+  if(guest){
+    const data=auth && (await read(auth.store))?.data
+    check(!authenticated(data,auth),'Already signed in. Refresh your invitation.')
+    x.guestName='guest~'+id()
+  }
+  const store = accountStore(x, guest?null:auth)
   const loggingIn = x.action === 'signup' || x.action === 'signin' || x.action === 'redeemDevice'
-  if (loggingIn) {
-    const bucket = 'login:' + ip
+  if (loggingIn || guest) {
+    const bucket = (guest?'guest:':'login:') + ip
     const count = rate.get(bucket) || 0
-    check(count < 15, 'Please wait a minute.')
+    check(count < (guest?45:15), 'Please wait a minute.')
     rate.set(bucket, count + 1)
   }
   return queued(store, async () => {
@@ -134,11 +250,35 @@ async function api(x, req, res, ip) {
     if (loggingIn) {
       const { account, token } = x.action === 'redeemDevice' ?
         redeemDevice(snap?.data, x.device) : await signIn(x, snap?.data)
-      await save(store, account, snap?.etag)
+      let upgraded=false
+      if(x.action==='signup' && auth && auth.store!==store && (await read(auth.store))?.data.username?.startsWith('guest~')){
+        await queued(auth.store,async()=>{
+          const prior=await read(auth.store)
+          if(!authenticated(prior?.data,auth)||!prior.data.username.startsWith('guest~')) return
+          account.key=prior.data.key
+          account.meals=prior.data.meals
+          account.hidden=prior.data.hidden
+          account.favorites=prior.data.favorites
+          const sessions=prior.data.sessions
+          prior.data.sessions=[]
+          const tag=await save(auth.store,prior.data,prior.etag)
+          try{
+            await save(store,account,snap?.etag)
+            upgraded=true
+          }catch(error){
+            prior.data.sessions=sessions
+            await save(auth.store,prior.data,tag)
+            throw error
+          }
+        })
+      }
+      if(!upgraded) await save(store, account, snap?.etag)
       setSession(res, cloud, account, token)
       return { ...await dashboard(account, read), feed: accountFeed(account) }
     }
-    const account = authenticated(snap?.data, auth) ? snap.data : null
+    const visitor=guest && guestSession(x.guestName,x.declined?'Guest':x.name)
+    if(guest){x.action='join';x.username=x.guestName}
+    const account = visitor?.account || (authenticated(snap?.data, auth) ? snap.data : null)
     if (account && (x.action === 'session' || x.action.startsWith('bilt'))) await restoreBilt(auth, account)
     const saveBilt = async result => {
       sealBilt(auth, account)
@@ -165,6 +305,11 @@ async function api(x, req, res, ip) {
       res.statusCode = 401
       return { error: 'Sign in again to continue.' }
     }
+    if(x.action==='pushKey') return {publicKey:await push.publicKey()}
+    if(x.action==='pushSubscribe'){
+      await push.subscribe(hash(account.key),auth,x.subscription)
+      return {ok:true}
+    }
     if (x.action === 'deviceCode') {
       const code = deviceCode(account,auth)
       await save(store,account,snap.etag)
@@ -174,6 +319,7 @@ async function api(x, req, res, ip) {
     if (x.action === 'biltStart') return saveBilt(authorize(auth.token, x.mid))
     if (x.action === 'biltDisconnect') {
       disconnectBilt(auth.token)
+      for(const [mid,w] of watchers) if(w.auth.token===auth.token) watchers.delete(mid)
       return saveBilt(memberState(auth.token))
     }
     if (x.action === 'biltAvailability') {
@@ -194,25 +340,51 @@ async function api(x, req, res, ip) {
     async function remember(mid) {
       if (account.meals.includes(mid)) return
       account.meals = [...account.meals.slice(-59), mid]
-      await save(store, account, snap.etag)
+      await save(store, account, snap?.etag)
     }
     if (x.action === 'create') {
       const verified = await cities.resolve(x.places || [])
       const m = create({ ...x, ...account.profile, diet: x.diet ?? account.profile.diet,
         shareAllergies: typeof x.diet === 'string' && x.shareAllergies === true }, account.key, verified)
+      if(x.invitePrevious===true){
+        check(typeof x.repeatFrom==='string' && /^[a-f0-9]{40}$/.test(x.repeatFrom))
+        const prior=(await read(x.repeatFrom))?.data
+        check(prior && !prior.demo && prior.host===hash(dinerKey(account,prior)),'Only the previous host can reuse a group.')
+        m.reinvited=Object.fromEntries(Object.entries(prior.members)
+          .filter(([key,u])=>key!==prior.host&&!u.declined&&!u.needsReply).map(([key])=>[key,true]))
+      }
       await remember(m.id)
       await save(m.id, m)
+      if(m.reinvited) await inviteAgain(m)
+      void refreshRules(m.id,m.places).catch(()=>{})
       void warmMenus(m.places)
       return getView(m, account.key)
     }
     check(typeof x.mid === 'string' && /^[a-f0-9]{40}$/.test(x.mid), 'Invalid meal code.')
     // Removing a plan from one agenda does not cancel a group meal or a restaurant booking.
     if (x.action === 'removeMeal') {
-      if (account.meals.includes(x.mid)) {
+      if (!account.hidden?.includes(x.mid) || account.meals.includes(x.mid)) {
+        account.hidden=[...(account.hidden||[]).slice(-59),x.mid]
         account.meals = account.meals.filter(mid => mid !== x.mid)
         await save(store, account, snap.etag)
       }
       return { ok: true }
+    }
+    if(x.action==='biltBatch'){
+      const view=await batch(x.mid,auth,x.rev,x.pid)
+      if(view.autoCheck) watch(x.mid,auth)
+      return view
+    }
+    if(x.action==='favorite'){
+      const meal=(await read(x.mid))?.data
+      check(meal && member(meal,dinerKey(account,meal)),'Join the meal first.')
+      const place=meal.places.find(p=>p.id===x.pid)
+      check(place,'Restaurant unavailable.')
+      const {id,name,address,kind,book,img,picture,cityId,area,lat,lon}=place
+      const others=(account.favorites||[]).filter(p=>p.id!==id)
+      account.favorites=x.ok?[{id,name,address,kind,book,img,picture,cityId,area,lat,lon},...others.slice(0,19)]:others
+      await save(store,account,snap.etag)
+      return {account:publicProfile(account)}
     }
     let found
     if (x.action === 'biltTables') {
@@ -226,7 +398,19 @@ async function api(x, req, res, ip) {
       const m = mealSnap?.data
       check(m && !m.demo, 'Meal unavailable or expired.')
       const key = dinerKey(account, m)
-      if (x.action === 'read') return getView(m, key, x.code)
+      if (x.action === 'read') {
+        const view=getView(m,key,x.code)
+        // A host reconnect can re-arm an unprocessed RSVP on a new server.
+        if(view.host && view.autoCheck && auth && view.recoverNeeded && !view.checking && !view.awaiting && !m.booked && !m.reserving){
+          const w=watchers.get(m.id)
+          if(!w || w.until<=Date.now()){
+            await restoreBilt(auth,account)
+            if(memberState(auth.token).tables) watch(m.id,auth)
+          }
+          if(!watchers.get(m.id)?.timer) recover(m)
+        }
+        return view
+      }
       if (x.action.startsWith('bilt')) {
         check(m.host === hash(key), 'Host only.')
         let tag = mealSnap.etag
@@ -258,22 +442,42 @@ async function api(x, req, res, ip) {
             check(n < 8, 'Wait a minute before opening another test cart.')
             rate.set(bucket, n + 1)
           }
+          if(x.action!=='biltStatus') check((m.booked||match(m).open[0])?.pid==='gran',
+            'Choose a current Gran Morsi table first.')
           const cart = await cartFor(m,x,persist)
           return { meal:getView(m,key), cart }
         } else check(false,'Unknown action.')
         return getView(m,key)
       }
+      if(x.action==='autoCheck' && x.enabled===true){
+        await restoreBilt(auth,account)
+        check(memberState(auth.token).tables,'Connect Bilt to check live tables.')
+      }
       const verified = x.action === 'add' ? await cities.resolve([x.place]) : undefined
+      const rename=!guest && ['reply','join'].includes(x.action) && account.username.startsWith('guest~') &&
+        account.profile.name==='Guest' && !x.declined && typeof x.name==='string' && x.name.trim()
+      if(rename) updateProfile(account,{...account.profile,name:x.name})
+      const previous=partyKey(m)
       const extra = mutate(m, key, { ...x, name: account.profile.name }, verified)
       const view = getView(m, key, x.code)
+      if (rename && account.meals.includes(m.id)) await save(store,account,snap.etag)
       if (x.action === 'join') await remember(m.id)
       // Declining an invitation leaves the party unchanged. A member withdrawing
       // via "reply" still invalidates the host's review.
       const action = x.action === 'join' && view.me?.declined ? 'decline' : x.action
       await save(m.id, m, mealSnap.etag, action)
-      if (x.action === 'add') void menuFor(m.places.at(-1))
-      notify(m)
-      return { ...view, rev: m.rev, bookingRev: bookingRevision(m), ...extra }
+      if(guest) setSession(res,cloud,account,visitor.token)
+      if(x.action==='autoCheck'){
+        if(m.autoCheck) watch(m.id,auth)
+        else watchers.delete(m.id)
+      }
+      if(previous!==partyKey(m)||['add','edit','proceed'].includes(x.action)) recover(m)
+      if (x.action === 'add') {
+        void menuFor(m.places.at(-1))
+        void refreshRules(m.id,[m.places.at(-1)]).catch(()=>{})
+      }
+      notify(m,!['message','link','decline','settings','autoCheck'].includes(action))
+      return { ...view, ...((guest||rename) && {guestAccount:publicProfile(account)}), rev: m.rev, bookingRev: bookingRevision(m), ...extra }
     })
   })
 }
@@ -417,9 +621,6 @@ const server = createServer(async (req, res) => {
       check(req.headers['content-type']?.split(';')[0] === 'application/json')
       check(req.headers['sec-fetch-site'] !== 'cross-site')
       const ip = req.headers['x-nf-client-connection-ip'] || req.socket.remoteAddress
-      const count = rate.get(ip) || 0
-      check(count < 450, 'Please wait a minute.')
-      rate.set(ip, count + 1)
       let raw = ''
       for await (const b of req) {
         raw += b
@@ -432,6 +633,11 @@ const server = createServer(async (req, res) => {
         check(false, 'Invalid request.')
       }
       check(typeof x?.action === 'string')
+      const preview=x.action==='venueMenu' && x.preview===true
+      const bucket=(preview?'preview:':x.action==='read'?'read:':'actions:')+ip
+      const count=rate.get(bucket)||0
+      check(count<(preview?180:x.action==='read'?900:450),'Please wait a minute.')
+      rate.set(bucket,count+1)
       // Read shared policy evidence separately from the meal and account
       // queues. Only a policy or booking check ever waits on a live page.
       if (cloud && !['locations','venueMenu'].includes(x.action)) {

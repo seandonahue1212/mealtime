@@ -442,6 +442,11 @@ export async function findTables(member, plan, place, expected) {
     }
   }
 }
+export function reservationReference(data) {
+  const result=Array.isArray(data)?data[0]:data
+  const r=result.reservation || result.data?.reservation || result.data || result
+  return String(field(r,'reservationId','confirmationNumber','confirmationCode','bookingId')).trim().slice(0,128)
+}
 export function bookingResult(data, plan, venueId) {
   if (Array.isArray(data) && data.length !== 1) return 'unknown'
   const result = Array.isArray(data) ? data[0] : data

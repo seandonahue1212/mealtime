@@ -105,7 +105,7 @@ async function review() {
       assert.equal(await app.locator('.mealart .seat').count(), 2)
     }
     await page.goto(invite)
-    await tap('in')
+    await tap('inviteLogin')
     await authorize('Cancel')
     await app.locator('.invite-context').filter({ hasText: title }).waitFor()
     assert.equal(tokens, 0)

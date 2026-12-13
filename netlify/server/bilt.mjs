@@ -6,13 +6,14 @@ import { checkout, sessionInfo, sessionForOrder, verifySession, hostedAccess } f
 import {
   argumentsFor, noteRequest,
   findTables,
-  bookingResult,
+  bookingResult, reservationReference,
   bookingRoute,
   slotTerms,
   providerLink,
   localWindow,
 } from './tables.mjs'
-import { check, id, menuParty, reservationNote, match, people, bookingRevision, awaitingReplies } from './meal.mjs'
+import {evaluate} from './terms.mjs'
+import { check, id, quoteKey, menuParty, reservationNote, match, people, bookingRevision, awaitingReplies } from './meal.mjs'
 import { recommendations } from '../../scripts/personalize.mjs'
 
 const sessions = new Map(),
@@ -191,6 +192,10 @@ function allowed(m, x) {
       match(m).open.some((s) => s.pid === x.pid && s.time === x.time),
     'Review the latest table before booking.',
   )
+  check(!m.rechecking || m.rechecking.until<=Date.now(),'Wait for the shortlist check to finish.')
+  check(!evaluate(place,m.date,x.time,people(m).length).uncertain,'Confirm the current terms directly with the restaurant.')
+  check(place.id!=='gran' || people(m).length<12 || people(m).every(u=>u.menu),
+    'Everyone must agree to family style before reserving.')
   return place
 }
 async function recheck(member, m, x, verify) {
@@ -304,11 +309,13 @@ export async function reserve(member, token, m, x, persist, verify = checkPolicy
   await persist()
   let outcome = 'unknown'
   try {
+    const result=await member.reserve(args)
     outcome = bookingResult(
-      await member.reserve(args),
+      result,
       details,
       m.places.find((p) => p.id === pid).biltId,
     )
+    if(outcome==='confirmed') m.confirmation=reservationReference(result)
   } catch {}
   if (outcome === 'unknown') return
   delete m.reserving
@@ -323,14 +330,18 @@ export async function reserve(member, token, m, x, persist, verify = checkPolicy
 export async function cartFor(m, x, persist, provider = { checkout, sessionInfo, sessionForOrder, hostedAccess }) {
   const diners = people(m)
   const count = diners.filter(u => u.menu).length
-  check(
+  if(x.action!=='biltStatus') check(
     !m.reserving && !awaitingReplies(m) && m.places.some((p) => p.id === 'gran') && (!m.booked || m.booked.pid === 'gran'),
     'Choose Gran Morsi for this test menu.',
   )
   const launch = x.action === 'biltCheckout'
   const create = launch || x.action === 'biltPrepare'
   const checkPrice = () => check(!cachedPolicy('gran').policyReview, 'The menu price changed. Review the restaurant terms.')
-  if (create) checkPrice()
+  if (create) {
+    checkPrice()
+    const info=evaluate(m.places.find(p=>p.id==='gran'),m.date,m.booked?.time ?? match(m).open[0]?.time ?? m.time,diners.length)
+    check(!info.uncertain && !info.problem,'Check the current restaurant terms before checkout.')
+  }
   if (create) check(count > 0 && (diners.length < 12 || count === diners.length),
     'Choose family style first. Parties of 12 or more need everyone to opt in.')
   if (create) check(bookingRevision(m) === x.rev && x.count === count, 'The meal changed. Review the subtotal again.')
@@ -345,6 +356,11 @@ export async function cartFor(m, x, persist, provider = { checkout, sessionInfo,
   const verify = async (handoff = false) => {
     const data = await provider.sessionInfo(cart.sessionId)
     const status = verifySession(data, cart)
+    if(status==='COMPLETED'){
+      check(!cart.payment || cart.payment===data.checkoutPaymentId,'Bilt returned a different payment. Check the original order.')
+      cart.payment=data.checkoutPaymentId
+    }
+    check(!cart.payment || ['COMPLETED','REVERSED'].includes(status),'Verify this order with Bilt before continuing.')
     // A conditional save at handoff also detects meal edits on another server.
     if (handoff || status !== cart.status || !cart.verifiedAt) {
       cart.status = status
@@ -363,12 +379,15 @@ export async function cartFor(m, x, persist, provider = { checkout, sessionInfo,
     return state === 'available' || (browser && state === 'protected')
   }
   const sameMeal = () => cart.count === count && cart.date === m.date &&
-    (!cart.party || cart.party === menuParty(m))
+    (!cart.party || cart.party === menuParty(m)) && (!cart.quote || cart.quote===quoteKey(m))
   if (cart?.sessionId) {
     const status = await verify()
     if (!create || status === 'COMPLETED' || status === 'PROCESSING' || (launch && status !== 'OPEN'))
       return { status, count: cart.count }
-    if (status !== 'OPEN') cart = null
+    if (status !== 'OPEN' || (!launch && !sameMeal() && cart.handedOff===false)) {
+      m.pastCarts=[...(m.pastCarts||[]).slice(-9),cart]
+      cart=null
+    }
     else {
       check(sameMeal(), 'The open test cart has a different date or headcount, or different participants. Wait for it to expire.')
       check(!cart.expiresAt || cart.expiresAt > Date.now(), 'Bilt is updating this expired cart. Refresh payment status.')
@@ -378,7 +397,7 @@ export async function cartFor(m, x, persist, provider = { checkout, sessionInfo,
   }
   if (!create) return { status: cart?.status || 'NONE' }
   if (!cart) {
-    cart = m.staging = { order: 'meal-' + id(), count, party: menuParty(m), date: m.date, status: 'STARTING' }
+    cart = m.staging = { order: 'meal-' + id(), count, quote:quoteKey(m), handedOff:false, party: menuParty(m), date: m.date, status: 'STARTING' }
     await persist()
   }
   // A timed-out first POST may have succeeded. Recover that exact order even if
@@ -396,6 +415,8 @@ export async function cartFor(m, x, persist, provider = { checkout, sessionInfo,
     checkPrice()
     check(!cart.expiresAt || cart.expiresAt > Date.now(), 'This test cart expired. Refresh payment status.')
     check(result.url, 'This checkout was already opened. Return to Bilt or refresh payment status.')
+    cart.handedOff=true
+    await persist()
     return { status, count, url: result.url }
   }
   return { status, count }

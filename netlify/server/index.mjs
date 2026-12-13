@@ -208,7 +208,7 @@ async function batch(mid,auth,rev,pid,auto=false,options={}){
   if(auto || options.resume) check(row.bilt && row.biltTablesUntil>Date.now() &&
     !(row.biltRetryAt>Date.now()),'Reconnect Bilt to resume.')
   const customer=options.publicTables ? null : liveMember(auth.token)
-  check(!(customer?.retryAt>Date.now()),'Bilt paused checks. Try again later or check directly.')
+  check(!(customer?.retryAt>Date.now()),'Bilt paused checks. Try again later.')
   const {job,snapshot,key}=await updateCheck(mid,async(m,etag)=>{
     const key=dinerKey(account,m)
     check(hash(key)===m.host && (!auto||(m.autoCheck && (m.recoverNeeded||options.resume))),'Host only.')

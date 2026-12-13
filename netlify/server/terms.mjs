@@ -1100,7 +1100,7 @@ export function evaluate(place, date, time, count, now = Date.now(), policyRevie
     penalty && '$' + penalty + ' per person late cancellation or no-show fee',
     deposit && '$' + deposit + ' deposit per person',
     values.groupDeposit && '$' + values.groupDeposit + ' deposit for the group menu',
-    values.separateCancellation && 'Check the separate group cancellation terms before booking.',
+    values.separateCancellation && 'Separate group cancellation terms apply.',
     excluded?.length && 'Cannot accommodate ' + excluded.join(', '),
     conditionalDeposit &&
       'Deposit required for Resy parties of ' +
@@ -1120,17 +1120,17 @@ export function evaluate(place, date, time, count, now = Date.now(), policyRevie
         : date.slice(5, 7) === '12'
           ? 'Lunch prix fixe is unavailable in December.'
           : 'Lunch prix fixe is $35 per person.'),
-    values.packagePrice && 'Group menu is $' + values.packagePrice + ' per person. Ask if it is required.',
+    values.packagePrice && 'Group menu is $' + values.packagePrice + ' per person. Requirement unknown.',
     uncertain &&
       !contact &&
       !values.packagePrice &&
       (state === 'conflict'
-        ? 'Published requirements disagree. Confirm with the restaurant.'
+        ? 'Published requirements disagree.'
         : state === 'expired'
-          ? 'The policy check has expired. Check again or call the restaurant.'
+          ? 'The policy check has expired.'
           : place.termsPending
-            ? 'Restaurant policies are unverified. Check again or call the restaurant.'
-            : 'Check current requirements with the restaurant.'),
+            ? 'Restaurant policies are unverified.'
+            : 'Group terms are unverified.'),
   ]
   return {
     ...values,

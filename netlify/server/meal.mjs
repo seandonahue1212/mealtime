@@ -26,7 +26,7 @@ const num = (n, min = 0, max = 1439) => {
 }
 const familyStyle = {
   recommended: 6,
-  rule: 'Family style costs $95 per person before tax and tip. Recommended for parties of 6 or more and required for 12 or more. Confirm availability with the restaurant.',
+  rule: 'Family style costs $95 per person before tax and tip. Recommended for parties of 6 or more and required for 12 or more.',
 }
 export const venues = [
   {
@@ -206,7 +206,7 @@ export function seatTerms(m, p, time, group = people(m)) {
   }
   if (!missingSpend && !missingSize) return info
   return { ...info, uncertain:true, state:'incomplete', detail:[info.detail,
-    'Confirm the party size and any required spend with the restaurant.'].filter(Boolean).join(' · ') }
+    'Party size or minimum spend unverified.'].filter(Boolean).join(' · ') }
 }
 export function policyStatus({ status, mode, checkedAt }) {
   return { status, mode, checkedAt }
@@ -822,7 +822,7 @@ export function mutate(m, key, x, verified) {
           'The table changed. Check availability and review it again.')
         const info = seatTerms(m,p,x.time)
         check(info.state === 'incomplete' && x.confirmed === true,
-          'Confirm the party size and required spend directly with the restaurant.')
+          'Party size and required spend must be confirmed.')
         check(Number.isSafeInteger(x.cents) && x.cents >= 0 && x.cents <= 10000000 &&
           x.cents >= Math.round((info.each || 0)*100) && x.cents * count >= Math.round((info.minimum || 0)*100),
           'Enter the full minimum per person, including the published requirement.')
@@ -897,7 +897,7 @@ export function mutate(m, key, x, verified) {
           delete u.menu
           return
         }
-        check(!quote.unavailable, 'Check the current menu terms with the restaurant.')
+        check(!quote.unavailable, 'The current menu terms are unavailable.')
         if (quote.required || x.price != null || x.version != null)
           check(x.price === quote.price && x.rev === bookingRevision(m) &&
             (x.version == null || x.version === quote.version),

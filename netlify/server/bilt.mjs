@@ -199,9 +199,9 @@ export async function availability(member, plan, place, revision) {
     result = await findTables(member, plan, place, place.biltId)
   } catch (error) {
     if (error.message === 'Connect Bilt again.' || error.retryAt) throw error
-    check(false, 'Bilt could not check this restaurant. Try again or check directly.')
+    check(false, 'Bilt could not check this restaurant. Try again.')
   }
-  check(result, 'No exact Bilt listing or supported availability result. Check directly.')
+  check(result, 'No exact Bilt listing or supported availability result.')
   return {
     pid: place.id,
     ...plan,
@@ -249,13 +249,13 @@ function allowed(m, x, reverify = false) {
     'Review the latest table before booking.',
   )
   check(!m.rechecking || m.rechecking.until<=Date.now(),'Wait for the shortlist check to finish.')
-  check(!place.termsPending, 'Restaurant terms are unverified. Check again or contact the restaurant directly.')
+  check(!place.termsPending, 'Restaurant terms are unverified.')
   // A fresh dedicated read can settle a dispute. It must succeed before
   // either a provider handoff or a reservation preview leaves the server.
   const dispute = cachedPolicy(place.id).policyReview
   check((!dispute && !seatTerms(m,place,x.time).uncertain) ||
     (reverify && place.rule && dispute),
-    'Confirm the current terms directly with the restaurant.')
+    'Current restaurant terms are unverified.')
   check(place.id!=='gran' || !menuAgreement(m, x).pending,
     'Everyone must agree to family style before reserving.')
   return place
@@ -296,7 +296,7 @@ async function recheck(member, m, x, verify) {
   if (place.rule) {
     const policy = await verify(place)
     check(policy.status === 'verified',
-      'The current group terms could not be confirmed. Review them and book directly with the restaurant.')
+      'The current group terms could not be confirmed.')
   }
   // Policy recovery can restore a budget limit. Inventory can also expire during either read.
   allowed(m, x)
@@ -365,7 +365,7 @@ function automaticTerms(place, plan) {
 export async function planOffer(member, token, plan, place, verify = checkPolicy) {
   check(member.booking && plan.count >= 2 && futureSeating(plan.date,plan.time,Date.now(),plan.timeZone),
     'Choose a future table for at least two diners.')
-  if (place.rule) check((await verify(place)).status === 'verified','Check the restaurant terms directly.')
+  if (place.rule) check((await verify(place)).status === 'verified','Restaurant terms are unverified.')
   const policy = automaticTerms(place, plan)
   const found = await findTables(member,plan,place)
   const slot = found?.slots.get(plan.time)
@@ -405,7 +405,7 @@ export async function reserveAgreed(member,m,offer,persist,verify = checkPolicy)
   const route = bookingRoute(slot)
   applyLookup(m,{ ...plan, pid:a.pid, plan:m.plan, restaurant:found.match.id, checked:found.at,
     times:[a.time], routes:{[a.time]:route} })
-  if (place.rule) check((await verify(place)).status === 'verified','Check the restaurant terms directly.')
+  if (place.rule) check((await verify(place)).status === 'verified','Restaurant terms are unverified.')
   allowed(m,{ pid:a.pid, time:a.time, rev:bookingRevision(m) })
   const {args, note, field, ...details} = slotDetails(member,plan,place,found,slot,reservationNote(m))
   check(JSON.stringify(details) === JSON.stringify(offer.details) &&

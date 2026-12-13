@@ -48,7 +48,7 @@ export function availabilityWorker({ read, save, remove, queued, notify, list, k
   }
   async function issue(m, auth, account, customer) {
     check(secret && m.autoCheck && !m.booked && !m.reserving && customer.connection,
-      'Automatic checks unavailable. Check tables directly.')
+      'Automatic checks unavailable.')
     const { access_token, session, until, seq, version, lastCalls, retryAt, tools } = snapshot(customer)
     const member = { access_token, session, until, seq, version, lastCalls, retryAt, tools:tableTools(tools) }
     const issued = Date.now(), token = hash(auth.token)

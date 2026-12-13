@@ -1,12 +1,12 @@
 // Availability alone does not establish a price or group requirement.
 export function termsAdvice(state) {
   switch (state) {
-    case 'none': return 'No matching rule found on the restaurant page. Confirm group pricing directly.'
-    case 'unchecked': return 'Group pricing hasn’t been checked. Ask the restaurant.'
-    case 'expired': return 'The policy check expired. Recheck or contact the restaurant.'
-    case 'incomplete': return 'Check the party size and minimum spend with the restaurant.'
-    case 'conflict': return 'Published requirements disagree. Confirm the terms directly.'
-    case 'unresolved': return 'Group terms are unverified. Confirm costs and requirements directly.'
+    case 'none': return 'No matching group pricing found.'
+    case 'unchecked': return 'Group pricing hasn’t been checked.'
+    case 'expired': return 'The policy check expired.'
+    case 'incomplete': return 'Party size or minimum spend unverified.'
+    case 'conflict': return 'Published requirements disagree.'
+    case 'unresolved': return 'Group terms are unverified.'
     default: return ''
   }
 }
@@ -14,7 +14,7 @@ export function termsAdvice(state) {
 // Round the per-diner estimate up to cover the restaurant's group minimum.
 export function partyPricing(place, count, quote) {
   if (!count) return {}
-  if (place.termsUnclear || place.policyReview) return {summary:'Confirm current terms with the restaurant'}
+  if (place.termsUnclear || place.policyReview) return {summary:termsAdvice('unresolved')}
   const { minimum, threshold, price } = place
   const dollars = value => '$' + value.toLocaleString('en-US')
   if (minimum) {
@@ -27,7 +27,7 @@ export function partyPricing(place, count, quote) {
     }
   }
   if (place.id !== 'gran') return {}
-  if (place.termsUnclear || quote?.unavailable) return {summary:'Check current family-style pricing'}
+  if (place.termsUnclear || quote?.unavailable) return {summary:'Family-style pricing unavailable'}
   const required = count >= threshold
   const rule = required ? 'Required' : count >= (place.recommended ?? 6) ? 'Recommended' : 'Optional'
   const each = quote?.price ?? (required ? Math.round(price * 120) / 100 : price)

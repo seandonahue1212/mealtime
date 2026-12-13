@@ -183,7 +183,7 @@ export function finishCheck(m, job, results, retryAt) {
   if (failed)
     m.checkError = failed + ' ' + (failed === 1 ? 'place needs' : 'places need') + ' a direct check.'
   if (failed && retryAt > Date.now()) m.checkError = 'Bilt paused checks. Try again in ' +
-    Math.ceil((retryAt - Date.now()) / 1000) + ' seconds or check directly.'
+    Math.ceil((retryAt - Date.now()) / 1000) + ' seconds.'
   const selection = match(m)
   const pending = m.places.filter(p => job.ids.includes(p.id) && !p.checkFailed && decisionTerms(m,p,selection).uncertain).length
   m.checkResult = { at: Date.now(), retries: job.retries, failed, pending, remaining: job.remaining,

@@ -51,7 +51,7 @@ test('verified page with no applicable terms outranks a failed check without cla
   assert.equal(view.places[0].termsState,'unresolved')
   assert.equal(view.places[1].termsState,'none')
   assert.equal(view.places[1].termsUnclear,false)
-  assert.match(termsAdvice(view.places[1].termsState), /No matching rule.*Confirm group pricing/)
+  assert.equal(termsAdvice(view.places[1].termsState), 'No matching group pricing found.')
   assert.doesNotMatch(JSON.stringify(view), /private-source|private passage|private-branch/)
   assert.equal(recordTermsCheck(m.places[1],undefined),false)
   mutate(m,'host',{action:'propose',rev:m.rev,pid:'nobu',time:1170})

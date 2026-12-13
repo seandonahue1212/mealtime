@@ -848,7 +848,7 @@ function reservationTerms(p, additional = []) {
   // display a superseded price while waiting for that meal revision.
   const scoped = policyDisputed(p) && !p.policyReview ? '' : p.slotTerms?.[time] ?? p.terms
   const hasMinimum = p.minimum && count >= p.threshold && scoped
-  const rule = disputed ? (scoped ? '' : 'Check current requirements with the restaurant.') :
+  const rule = disputed ? (scoped ? '' : 'Group terms are unverified.') :
     hasMinimum ? '' : p.rule
   const advice = disputed ? '' : termsAdvice(p.slotStates?.[time] ?? p.termsState)
   const terms = [...new Set([rule, scoped, advice, ...additional].map(t => t?.trim()).filter(Boolean))]
@@ -858,7 +858,7 @@ function reservationTerms(p, additional = []) {
   const result = policyResult(p)
   const saved = p.rule && !disputed && result?.status !== 'verified'
   return `<h2>Reservation terms</h2>
-    ${saved ? '<p class="sm saved-terms">Confirm current terms with the restaurant before booking.</p>' : ''}
+    ${saved ? '<p class="sm saved-terms">Saved terms</p>' : ''}
     ${terms.map(t => '<p class=copy>' + e(t) + '</p>').join('')}
     ${cost ? '<p class=party-share>' + e(cost) + '</p>' : ''}`
 }
@@ -1165,7 +1165,7 @@ function checkSetup() {
           return
         }
         const text = policy?.walk ? 'Walk-ins only at this time.' : times ? 'No tables returned for this search.' :
-          result?.error || (!searchable ? 'Check this venue directly.' : live ? 'Checking Bilt…' : '')
+          result?.error || (!searchable ? 'Live checks are unavailable.' : live ? 'Checking Bilt…' : '')
         row.innerHTML = (text ? '<p class=sm>'+e(text)+'</p>' : '') +
           (live && searchable && !result ? '' : b('setupWalk:'+index,policy?.walk ? 'Plan a walk-in' : 'I verified it’s walk-in only','link'))
       }
@@ -1832,16 +1832,14 @@ function tableArt() {
 const tool = (a, i, t) => b(a, ic(i) + t, '')
 function partyTerms(p) {
   if (p.contactRequired) return p.terms || 'Contact the restaurant directly'
-  if (needsTermsCheck(p)) return termsAdvice(p.termsState) || 'Confirm current terms with the restaurant'
+  if (needsTermsCheck(p)) return termsAdvice(p.termsState) || 'Group terms are unverified.'
   const { summary } = partyPricing(p, m.guests.length, m.menuQuote)
   if (!summary) return p.terms || termsAdvice(p.termsState)
   return (policyResult(p)?.status === 'verified' ? '' : 'Saved terms · ') + summary
 }
-function mealChecks(p) {
-  const note = needsTermsCheck(p) ? 'Confirm costs directly before deciding. ' :
-    m.me.budget && p.id === 'gran' && m.me.budget < p.price ? 'Family style is above your limit. ' :
-    !p.rule ? 'Check menu prices with the restaurant. ' : ''
-  return '<p class=sm>' + note + 'Confirm dietary needs directly with the restaurant.</p>'
+function budgetNotice(p) {
+  return p.id === 'gran' && !needsTermsCheck(p) && m.me.budget && m.me.budget < p.price
+    ? '<p class=sm>Family style is above your limit.</p>' : ''
 }
 function remainingTime(expires) {
   const seconds = Math.ceil((expires - Date.now()) / 1000)
@@ -2015,7 +2013,7 @@ function detail() {
   const p = find(focused),
     v = fit(p)
   draw(`${bar('table', '<b>Restaurant</b>', null)}<div class=pad>${p.id.startsWith('nyc-') && !hasPhoto(p) ? '' : exploreHero(p)}<h1>${e(p.name)}</h1><div class=pick-details><p class=copy>${e(p.kind)} · ${e(p.address || m.area)}</p>
- <h2>For ${m.guests.length} ${m.guests.length === 1 ? 'diner' : 'diners'}</h2><div class=soft>${e(status(p))}</div>${mealChecks(p)}
+ <h2>For ${m.guests.length} ${m.guests.length === 1 ? 'diner' : 'diners'}</h2><div class=soft>${e(status(p))}</div>${budgetNotice(p)}
  ${p.contactRequired ? restaurantContact(p) : ''}
  ${termsPanel}
  ${p.id === 'gran' && !needsTermsCheck(p) ? b('menu', m.menuQuote?.required ? menuAction() : 'Family-style estimate · $' + p.price + ' each', 'link') : ''}
@@ -2066,13 +2064,13 @@ function review() {
  ${field('CalendarDays', 'Date', when(m.date))}${field('Clock', 'Local time', fmt(t))}${field('UsersRound', 'Party size', m.guests.length)}`
   const waitingForMenu = p.id === 'gran' && m.menuQuote.required && m.menuAgree < m.guests.length
   const menuNotice = waitingForMenu ? 'Recording a reservation keeps menu agreement pending. ' +
-    (m.menuQuote.unavailable ? 'Check the current terms with the restaurant.' :
+    (m.menuQuote.unavailable ? 'Menu terms are unavailable.' :
       'Everyone must agree to $' + m.menuQuote.price + ' each before tax for in-app booking or test checkout.') : ''
   if (existing) {
     Object.assign(lastReview, { recordExisting: true, date: m.date, checked: p.checked })
     draw(`${bar('table', '<b>Existing booking</b>', null)}<div class=pad>${details}${sp}
     <p class=soft>The availability check expired. Check these details against your confirmation. Saving updates the group only. It won’t send a reservation. ${menuNotice}</p>
-    ${mealChecks(p)}${termsPanel}</div>
+    ${budgetNotice(p)}${termsPanel}</div>
     ${foot(b('confirm', 'Record existing booking') + backButton('table', 'Back to table', 'link'))}`)
     return fillTerms(p)
   }
@@ -2087,15 +2085,15 @@ function review() {
   const action = waitingForMenu ? b('receipt','Review required menu · '+m.menuAgree+' of '+m.guests.length+' agreed') : live ? b('previewBooking', 'Review reservation with Bilt') :
     handoff ? linkout(handoff, 'Open ' + e(route.platform) + ' via Bilt', true) :
     redirect ? b('previewBooking', 'Review link with Bilt') : direct
-  let guidance = 'Recheck the table and terms with the restaurant. Mark it booked only after receiving confirmation.'
+  let guidance = 'Mark it booked only after receiving confirmation.'
   if (waitingForMenu) guidance = menuNotice
-  else if (directCheck) guidance = 'Ask the restaurant whether it accepts this party at this time and what each person must spend.'
-  else if (needsTermsCheck(p, t)) guidance = 'Confirm the terms directly with the restaurant. In-app booking is paused.'
+  else if (directCheck) guidance = 'In-app booking requires a confirmed party size and minimum spend.'
+  else if (needsTermsCheck(p, t)) guidance = 'In-app booking is paused.'
   else if (live) guidance = 'Bilt found this table. Check the latest terms before confirming a real reservation.'
   else if (redirect) guidance = route.payment
     ? 'Bilt found a table that may require a card or deposit. Review the terms on ' + e(route.platform) + ' before paying. Return after confirmation.'
     : 'Bilt found this seating. Finish on ' + e(route.platform) + ' and return after confirmation.'
-  else if (route?.payment) guidance = 'This seating may require a card or deposit. Confirm the terms and booking with the restaurant.'
+  else if (route?.payment) guidance = 'This seating may require a card or deposit.'
   draw(`${bar('table', '<b>Review table</b>', null)}
  <div class=pad><img class=hero-photo src=${photo(p)} alt="">${details}
  ${sp}<div class=soft>${guidance}</div>${sp}
@@ -2106,7 +2104,7 @@ function review() {
    <p class=sm>Before tax and tip. Enter 0 only if the restaurant confirmed there’s no minimum. For a group minimum, split evenly and round up to the next cent.</p>
    <label class="between toggle">The restaurant confirmed this amount and can seat ${m.guests.length} at ${fmt(t)} on ${when(m.date)}.<input name=accepted type=checkbox required></label>
    ${b('confirmTerms','Save and check group fit','btn ghost')}</form>` : ''}
- ${mealChecks(p)}${termsPanel}${menuPanel}
+ ${budgetNotice(p)}${termsPanel}${menuPanel}
  ${live || (waitingForMenu && needsTermsCheck(p, t)) ? direct : ''}
  ${!live && !waitingForMenu ? b('copyPlan','Copy booking details','link') : ''}
  ${!waitingForMenu && connected() && biltState.tables?b('liveTable','Find a replacement','link'):''}
@@ -2130,7 +2128,7 @@ function receipt() {
   const { price, fee, required, unavailable } = m.menuQuote
   if (unavailable || policyDisputed(gran)) {
     draw(`${bar(back, '<strong>Meal details</strong>', null)}<div class=pad><h1>Gran Morsi</h1>
-      <p class=soft>Check the current menu and charges with the restaurant. Approvals and test checkout are paused.</p>
+      <p class=soft>Menu approvals and test checkout are paused.</p>
       ${restaurantContact(gran)}
       ${termsPanel}</div>${foot(backButton('table', 'Back to table'))}`)
     return fillTerms(gran)
@@ -2177,7 +2175,7 @@ function manageBooking() {
     ${foot(b('reopen','Reopen planning') + b('table','Keep confirmed plan','link'))}`)
   draw(`${bar('options','<b>Manage reservation</b>',null)}<div class=pad>
     <h1>${e(p.name)}</h1><p class=copy>${when(m.date)} · ${fmt(m.booked.time)} · ${m.booked.count} going</p>
-    <h2>Contact the restaurant first</h2>
+    <h2>Changes and cancellations</h2>
     <p class=copy>Manage your booking ${m.booked.source === 'Bilt' ? 'in Bilt' : 'through your booking provider'}. Check the cancellation policy before you make changes.</p>
     ${restaurantContact(p)}
     <h2>Plan another time</h2>
@@ -2199,7 +2197,6 @@ function done() {
   const p = find(m.booked.pid)
   draw(`${bar('home', '', 'options', 'Ellipsis')}<div class="mid pad">${sp}<div class="ctr red">${ic(m.menuPending ? 'Clock' : 'CircleCheck', 18)}${reservationLabel()}</div><h1>${e(p.name)}</h1><p class=table-when>${when(m.date)} · <strong>${fmt(m.booked.time)}</strong></p>
  ${m.booked.source === 'Walk-in' ? '<p class=sm>No reservation made. Seating depends on availability when you arrive.</p>' : m.booked.source !== 'Bilt' ? '<p class=sm>Reported by the host</p>' : ''}
- ${m.booked.source === 'Host' && (m.me.bookingDiet || m.me.shareAllergies) ? '<p class=sm>Mealtime couldn’t send your allergies for this booking. Tell the restaurant directly.</p>' : ''}
  ${m.booked.source !== 'Walk-in' && needsTermsCheck(p, m.booked.time) ? '<p class=soft>' + e(partyTerms(p)) + '</p>' + restaurantContact(p) : ''}
  ${m.menuRequired ? `<p class=copy>${m.menuAgree} of ${m.guests.length} agreed${m.menuQuote.unavailable ? ' · terms need review' : ' to $' + m.menuQuote.price + ' each before tax'}</p>
    ${b('receipt', m.me.menu ? 'Review or withdraw menu choice' : menuAction(), m.me.menu ? 'link' : 'btn pill')}` : ''}
@@ -2818,7 +2815,7 @@ async function action(cmd, source) {
       }
       const details = pick.checked ? 'Bilt found ' + fmt(pick.time) + '. No seat held. We’ll recheck.' :
         'Availability still needs checking.'
-      const note = pick.known ? 'Checked against known group rules.' : termsAdvice(pick.termsState) || 'Confirm group terms with the restaurant.'
+      const note = pick.known ? 'Checked against known group rules.' : termsAdvice(pick.termsState) || 'Group terms are unverified.'
       if (!await decision(pick.name + ' · ' + pick.address + '. ' + note + ' ' + details, 'Add to shortlist')) return
       if (meal !== mid || rev !== m?.bookingRev) return
       await change('add', { place:{id:pick.id}, backupRev:rev })

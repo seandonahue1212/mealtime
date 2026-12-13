@@ -5,6 +5,16 @@
     content="width=device-width,initial-scale=1"
   />
   <title>Mealtime · Group meal planning</title>
+  <script>
+    // The shared video link opens the browser's standalone media player.
+    function openVideo() {
+      if (location.hash !== "#video") return;
+      document.documentElement.hidden = true;
+      location.replace("Mealtime-Dec13.mp4");
+    }
+    openVideo();
+    window.addEventListener("hashchange", openVideo);
+  </script>
   <style>
     @font-face {
       font-family: DM;
@@ -267,6 +277,5 @@
       if (event.key === "ArrowLeft") draw(page - 1);
     };
     draw(1);
-    if (location.hash === "#video") mode(true);
   </script>
 </html>

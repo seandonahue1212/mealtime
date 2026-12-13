@@ -50,6 +50,12 @@ test('a lost staging response is recovered by order, then only an explicit brows
       assert.equal(options.method, 'POST')
       assert.equal(order.orderId, options.headers['Idempotency-Key'])
       assert.equal(order.lineItems[0].amountCents, 9500)
+      assert.equal(order.lineItems[0].integratorSkuId, 'gran-morsi-family-style-v1')
+      assert.equal(order.lineItems[0].currency,'USD')
+      assert.equal(order.lineItems[0].quantity,1)
+      assert.deepEqual(order.metadata,{package:order.lineItems[0].integratorSkuId,
+        service:'2099-12-19T19:30',quoteVersion:m.staging.item.quoteVersion})
+      assert.match(order.metadata.quoteVersion,/^[a-f0-9]{64}$/)
       posts.push(order)
       if (posts.length === 1) {
         data.orderId = order.orderId

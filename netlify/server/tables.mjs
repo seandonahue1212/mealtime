@@ -378,7 +378,8 @@ export function bookingRoute(slot) {
     return { method: handoff ? 'redirect' : 'direct', platform, payment: true }
   }
   if (!context) return { method: slot.ambiguous ? 'direct' : 'api' }
-  if (platform && method === 'redirect') return { method: 'redirect', platform }
+  if (platform && method === 'redirect' && !slot.ambiguous && trustedLink(slot))
+    return { method: 'redirect', platform }
   if (
     !platform ||
     method !== 'api' ||
@@ -395,8 +396,8 @@ export function providerLink(slot) {
   return trustedLink(slot)
 }
 function trustedLink(slot) {
-  // Multiple seat types may share a clock time. Let the provider show the choices.
-  const links = [!slot.ambiguous && slot.row.booking_url,
+  // Never construct a URL from a venue name or a saved directory record.
+  const links = [slot.row.booking_url,
     slot.context?.platform_info?.[slot.row.platform]?.booking_url, slot.context?.booking_url]
   const domain = { open_table: 'opentable.com', resy: 'resy.com', sevenrooms: 'sevenrooms.com' }[slot.row.platform]
   for (const link of links) {

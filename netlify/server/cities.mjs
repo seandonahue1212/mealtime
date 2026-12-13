@@ -5,6 +5,7 @@ import { cityPlace } from '../../web/cities.js'
 import { distance } from '../../web/area.js'
 import { normalize, sameVenue } from '../../web/nyc.js'
 import { venuePage } from '../../web/menu-link.js'
+import { publicLinks } from '../../web/reservations.js'
 import { isDiningVenue } from '../../web/venue-filter.js'
 import { structuredMenu } from './menu-html.mjs'
 import { listingSearch, listingPage } from './string.mjs'
@@ -65,13 +66,12 @@ export function parseListing(html, city, slug) {
           : [],
       )
     if (!photos.length) continue
-    const reservation = urlFor(slug),
-      area = locality + ', ' + city.state
+    const area = locality + ', ' + city.state
     const address = street + ', ' + area
     const id =
       'us-' +
       createHash('sha256')
-        .update(reservation + '|' + address)
+        .update(urlFor(slug) + '|' + address)
         .digest('hex')
         .slice(0, 20)
     const kind = field([].concat(data.servesCuisine)[0], 35).split(',')[0] || 'Restaurant'
@@ -84,8 +84,8 @@ export function parseListing(html, city, slug) {
       lat,
       lon,
       kind,
-      reservation,
-      book,
+      reviewed: true,
+      ...(book && { book }),
       photos: photos.slice(0, 3),
       cityId: city.cityId,
     }
@@ -95,6 +95,9 @@ export function parseListing(html, city, slug) {
   }
 }
 
+// Previously cached listings included provider URLs. Only publish the restaurant website.
+const publicEntry = entry => ({ ...entry, place: { ...publicLinks(entry.place), reviewed: true } })
+
 // Share a bounded search across concurrent diners. Persist public branches separately
 // so a later menu tap or meal creation can resolve an ID on a cold server.
 export function cityDirectory(store, search = listingSearch, fetchPage = listingPage) {
@@ -103,7 +106,7 @@ export function cityDirectory(store, search = listingSearch, fetchPage = listing
     const key = 'city-' + city.cityId
     const saved = await store.read(key).catch(() => null)
     // Older city snapshots can outlive a change to the venue filter.
-    const cached = saved?.entries.filter(({ place }) => isDiningVenue(place.name, place.kind)) || []
+    const cached = saved?.entries.filter(({ place }) => isDiningVenue(place.name, place.kind)).map(publicEntry) || []
     const now = Date.now()
     if (saved?.until > now && (cached.length || !saved.entries.length)) {
       cached.forEach(send)
@@ -200,7 +203,7 @@ export function cityDirectory(store, search = listingSearch, fetchPage = listing
   async function read(id) {
     if (typeof id !== 'string' || !/^us-[a-f0-9]{20}$/.test(id)) return
     const entry = await store.read(id).catch(() => null)
-    if (entry && isDiningVenue(entry.place.name, entry.place.kind)) return entry
+    if (entry && isDiningVenue(entry.place.name, entry.place.kind)) return publicEntry(entry)
   }
   async function resolve(places) {
     const verified = new Map()

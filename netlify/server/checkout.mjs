@@ -37,7 +37,11 @@ async function send(url, init = {}) {
     if (token === bearer) expires = 0
   }
 }
-export async function checkout(count, orderId, back = 'http://localhost:45454/result') {
+export const familyPackage = Object.freeze({
+  integratorSkuId: 'gran-morsi-family-style-v1', title:'Gran Morsi · Family style · Test menu',
+  unitPriceCents:9500, currency:'USD', lineItemType:'PRODUCT',
+})
+export async function checkout(count, orderId, back = 'http://localhost:45454/result', item) {
   if (!(count >= 1 && count <= 32 && Number.isInteger(count))) throw Error('Choose a party of 1 to 32.')
   const r = await send(gateway, {
     method: 'POST',
@@ -50,15 +54,12 @@ export async function checkout(count, orderId, back = 'http://localhost:45454/re
       orderId,
       lineItems: [
         {
-          integratorSkuId: 'family-style',
-          title: 'Family style · Demo menu',
-          lineItemType: 'PRODUCT',
+          ...(item ? familyPackage : { ...familyPackage, integratorSkuId:'family-style', title:'Family style · Demo menu' }),
           quantity: count,
-          unitPriceCents: 9500,
-          amountCents: 9500 * count,
-          currency: 'USD',
+          amountCents: familyPackage.unitPriceCents * count,
         },
       ],
+      ...(item && {metadata:{package:item.sku, service:item.service, quoteVersion:item.quoteVersion}}),
       redirectOverrides: {
         paymentSuccess: back,
         sessionCancel: back,
@@ -114,10 +115,14 @@ export function verifySession(data, cart) {
     data.sessionId !== cart.sessionId ||
     (data.orderId != null && data.orderId !== cart.order) ||
     (data.mode != null && data.mode !== 'hosted') ||
-    data.amounts?.currency !== 'USD' ||
+    data.amounts?.currency !== familyPackage.currency ||
     data.amounts?.subtotalCents !== cart.count * 9500
   )
     throw Error('Unexpected cart')
+  if (data.status === 'REVERSED' && cart.payment && data.checkoutPaymentId && cart.payment !== data.checkoutPaymentId)
+    throw Error('Unexpected reversal')
+  if (cart.status === 'REVERSED' && data.status !== 'REVERSED') throw Error('Verify reversal with Bilt.')
+  if (['COMPLETED', 'CAPTURED'].includes(data.status) && data.paymentStatus === 'AUTHORIZED') return 'AUTHORIZED'
   if (['COMPLETED', 'CAPTURED'].includes(data.status))
     return typeof data.checkoutPaymentId === 'string' && data.checkoutPaymentId.trim()
       ? 'COMPLETED'

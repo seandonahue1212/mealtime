@@ -1,4 +1,4 @@
-import { bookable, provider } from './reservations.js'
+import { bookable, listed } from './reservations.js'
 import { streetStyle, installSymbols } from './map-style.js'
 import { sautePan } from './saute-pan.js'
 
@@ -115,7 +115,7 @@ export function mountCityMap(root, listings, view, list) {
       places.forEach(p => bounds.extend(centerOf(p)))
       map.fitBounds(bounds,{padding:55,maxZoom:15,duration:0})
     }
-    if (view.focus && !provider(view.focus)) delete view.focus
+    if (view.focus && !listed(view.focus)) delete view.focus
     if (view.focus) {
       const pin = new gl.Marker({ color: '#bf233b' }).setLngLat(centerOf(view.focus)).addTo(map)
       pin.getElement().setAttribute('aria-label', view.focus.name)

@@ -29,7 +29,7 @@ export function publicPage(value) {
 }
 
 // Booking, directory and delivery pages are not restaurant websites.
-const thirdParty = /(?:^|\.)(?:google|goo|bing|yahoo|duckduckgo|resy|opentable|exploretock|sevenrooms|yelp|tripadvisor|mapquest|facebook|instagram|wheree|zmenu|menuism|menupages|restaurantguru|doordash|ubereats|postmates|grubhub|seamless|toasttab)\.|(?:^|\.)order\.online$/i
+const thirdParty = /(?:^|\.)(?:google|goo|bing|yahoo|duckduckgo|resy|opentable|bilt|dinewithbilt|exploretock|sevenrooms|yelp|tripadvisor|mapquest|facebook|instagram|wheree|zmenu|menuism|menupages|restaurantguru|doordash|ubereats|postmates|grubhub|seamless|toasttab)\.|(?:^|\.)order\.online$/i
 
 export function venuePage(value) {
   const url = publicPage(value)

@@ -2,6 +2,8 @@ import { scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import { check, hash, id, hasReply, getView } from './meal.mjs'
 import { bookingSummary } from '../../web/meal-location.js'
+import { publicLinks } from '../../web/reservations.js'
+import { mealSummary } from '../../web/meal-time.js'
 
 const derive = promisify(scrypt)
 const lifetime = 30 * 86400
@@ -33,11 +35,6 @@ export function session(cookie = '') {
 }
 export function accountStore(x, auth) {
   if (x.action==='guestJoin') return auth?.store || 'account-'+hash(x.guestName)
-  if (x.action === 'redeemDevice') {
-    check(typeof x.device === 'string' && /^whop~[a-f0-9]{24}\.[a-f0-9]{40}$/.test(x.device),
-      'Enter the complete device code from your Whop profile.')
-    return 'account-' + hash(x.device.split('.')[0])
-  }
   if (x.action !== 'signup' && x.action !== 'signin') return auth?.store
   check(
     typeof x.username === 'string' && /^[a-zA-Z0-9_.-]{3,32}$/.test(x.username),
@@ -50,7 +47,7 @@ export function authenticated(data, auth) {
 }
 export function publicProfile(account) {
   const { defaultTime, ...settings } = account.profile
-  return { username: account.username, ...settings, ...(account.favorites?.length && {favorites:account.favorites}) }
+  return { username: account.username, ...settings, ...(account.favorites?.length && {favorites:account.favorites.map(publicLinks)}) }
 }
 export async function signIn(x, previous) {
   const signup = x.action === 'signup'
@@ -85,28 +82,20 @@ export async function signIn(x, previous) {
   }
   return issue(account)
 }
-// Pair a second device without transferring Whop credentials, Bilt access or
-// an existing session cookie. A conditional account save consumes the code.
-export function deviceCode(account,auth) {
-  check(account.username.startsWith('whop~') && authenticated(account,auth), 'Sign in with Whop first.')
-  const code = account.username + '.' + id()
-  account.pairing = {digest:hash(code), until:Date.now()+120000, issuer:auth.token}
-  return code
-}
-export function redeemDevice(account, code) {
-  const p = account?.pairing
-  check(p && code.startsWith(account.username + '.') && account.username.startsWith('whop~') && p.until > Date.now() &&
-    authenticated(account,{token:p.issuer}) && p.digest === hash(code), 'Code invalid or expired. Request another device code.')
-  delete account.pairing
-  return issue(account)
-}
 export function guestSession(username,name) {
   check(/^guest~[a-f0-9]{40}$/.test(username))
   return issue({username,key:id(),profile:profile({name}),meals:[],rev:0,sessions:[]})
 }
-export function whopSignIn(identity, previous) {
-  check(identity.username.startsWith('whop~') && (!previous || previous.username === identity.username))
-  return issue(previous ?? { rev: 0, username: identity.username, key: id(), profile: profile(identity), sessions: [], meals: [] })
+// Only a current session can carry a guest or former passwordless identity into signup.
+// Keep the diner key so existing seats and invitations survive the change of username.
+export function upgradeAccount(account, prior, auth) {
+  check(authenticated(prior, auth) && !prior.digest && prior.username.includes('~'),
+    'Your session changed. Refresh before creating an account.')
+  account.key = prior.key
+  account.meals = prior.meals
+  account.hidden = prior.hidden
+  account.favorites = prior.favorites
+  account.profile = { ...prior.profile, name: account.profile.name }
 }
 function issue(account) {
   const token = id()
@@ -154,7 +143,7 @@ export async function dashboard(account, read) {
         if(meal.reinvited?.[hash(key)] && (meal.booked||meal.declines?.[hash(key)]) && !meal.members[hash(key)]) return
         const v = getView(meal, key)
         if (v.closed) return
-        const { id, title, area, date, guests, host, waiting, pending } = v
+        const { id, title, area, date, guests, host, pending } = v
         return {
           id,
           title,
@@ -162,12 +151,9 @@ export async function dashboard(account, read) {
           date,
           guests: guests ?? [],
           host,
-          waiting,
           pending,
           ...(v.invited && {invited:true}),
-          time: v.booked?.time ?? v.open?.[0]?.time ?? meal.time,
-          done: !!v.booked,
-          ask: v.booked ? undefined : v.ask?.time,
+          ...mealSummary(v),
           approvals: v.host && !v.booked ? v.requests.length : 0,
           reopened: !!v.reopened,
           declined: v.me?.declined,

@@ -1,4 +1,3 @@
-import { bookingProvider } from './reservations.js'
 // Food inspection permits also cover private kitchens and concession stands.
 // Never match a street or neighborhood.
 const excluded = [
@@ -49,14 +48,14 @@ export function isDiningVenue(name, cuisine = '', description = '') {
   )
 }
 
-// Permit records alone cannot establish bookability. Never transfer a link
+// Preserve only reviewed branches. Never carry approval forward
 // when the business name, street address, borough or ZIP changes.
 export function retainReservations(rows, approved) {
   const prior = new Map(approved.map(row => [row[0], row]))
   return rows.flatMap(row => {
     const old = prior.get(row[0])
-    if (!bookingProvider(old?.[8]) || !old.slice(1, 5).every((v, i) => v === row[i + 1])) return []
+    if (old?.length !== 8 || !old.slice(1, 5).every((v, i) => v === row[i + 1])) return []
     if (/\b(?:bakery|bakeries|bake shop|patisserie|desserts|ice cream|donuts?|doughnuts?|bagels?)\b/i.test(row[1] + ' ' + row[5])) return []
-    return [[...row.slice(0, 8), old[8]]]
+    return [row.slice(0, 8)]
   })
 }

@@ -251,7 +251,7 @@ async function run([label, engine, width, height]) {
     await tap('table')
     await tap('review')
     await inspect('review', 'confirm')
-    assert.ok(await p.locator('#app .foot a[href="https://www.opentable.com/r/gran-morsi-new-york"]').isVisible())
+    assert.ok(await p.locator('#app .foot a[href="https://www.granmorsi.com/"]').isVisible())
     await tap('receipt')
     await inspect('receipt', 'checkout')
     const matchesAddress = await p.locator('#app .ticket .mid strong').evaluate(el => {

@@ -160,6 +160,7 @@ async function readPolicy(policy, mode) {
 const checks = new Map()
 const policies = policyCache()
 export const cachedPolicy = policies.current
+export const lastPolicyChange = policies.lastChange
 export const syncPolicies = policies.sync
 export async function checkPolicy(place) {
   const policy = sources.get(place?.id)?.policy

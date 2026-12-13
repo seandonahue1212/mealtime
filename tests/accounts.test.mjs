@@ -11,6 +11,8 @@ import {
   setSession,
   signIn,
   updateProfile,
+  upgradeAccount,
+  guestSession,
 } from '../netlify/server/accounts.mjs'
 
 const signup = { action: 'signup', username: 'Casey_1', password: id(), name: ' Casey ' }
@@ -143,26 +145,37 @@ test('Encrypted Bilt login and member survive a cold start only for the issuing 
   assert.equal(account.sessions[0].bilt,undefined)
 })
 
-test('Whop pairing preserves the account, consumes one code and never transfers Bilt', async t => {
-  const {whopSignIn,deviceCode,redeemDevice} = await import('../netlify/server/accounts.mjs')
-  const {account,token} = whopSignIn({username:'whop~' + 'a'.repeat(24),name:'Guest'})
-  let cookie
-  setSession({setHeader:(_,v)=>{cookie=v}},true,account,token)
-  const auth = session(cookie)
-  account.sessions[0].bilt = 'fake'
-  const code = deviceCode(account,auth)
-  assert.equal(accountStore({action:'redeemDevice',device:code}),auth.store)
-  assert.ok(!JSON.stringify(account).includes(code))
-  assert.throws(()=>redeemDevice(account,code+'0'))
-  const next = redeemDevice(account,code)
-  assert.equal(next.account.key,account.key)
-  assert.notEqual(next.token,token)
-  assert.equal(account.sessions.at(-1).bilt,undefined)
-  assert.throws(()=>redeemDevice(account,code))
-  const expired = deviceCode(account,auth)
-  account.pairing.until = Date.now()-1
-  assert.throws(()=>redeemDevice(account,expired))
-  const revoked = deviceCode(account,auth)
-  account.sessions.shift()
-  assert.throws(()=>redeemDevice(account,revoked))
+test('active guests and former passwordless accounts keep their seats and preferences on signup', async () => {
+  for (const username of ['guest~' + id(), 'legacy~' + id().slice(0, 24)]) {
+    const {account: prior, token} = guestSession('guest~' + id(), 'Sam')
+    prior.username = username
+    assert.throws(() => accountStore({...signup, username}))
+    let cookie
+    setSession({setHeader: (_, value) => { cookie = value }}, true, prior, token)
+    const auth = session(cookie)
+    const meal = create({...plan, name:'Sam'}, prior.key)
+    prior.meals = [meal.id]
+    prior.hidden = [id()]
+    prior.favorites = [{id:'gran'}]
+    prior.sessions[0].bilt = 'private'
+    updateProfile(prior, {name:'Sam', budget:50, diet:'vegan', defaultArea:'Tribeca'})
+    const {account} = await signIn(signup)
+    const fresh = structuredClone(account)
+    assert.throws(() => upgradeAccount(account, prior, session(cookie.replace(token, id()))))
+    assert.deepEqual(account, fresh)
+    upgradeAccount(account, prior, auth)
+    assert.equal(account.profile.name, 'Casey')
+    assert.equal(account.profile.budget, 50)
+    assert.equal(account.profile.diet, 'vegan')
+    assert.equal(account.profile.defaultArea, 'Tribeca')
+    assert.deepEqual(account.hidden, prior.hidden)
+    assert.deepEqual(account.favorites, prior.favorites)
+    assert.deepEqual(account.sessions, fresh.sessions)
+    const login = await signIn({...signup, action:'signin'}, account)
+    const view = await dashboard(login.account, async mid => mid === meal.id ? {data:meal} : null)
+    assert.equal(view.meals[0].host, true)
+    assert.equal(view.meals[0].id, meal.id)
+    prior.sessions[0].until = 0
+    assert.throws(() => upgradeAccount(fresh, prior, auth))
+  }
 })

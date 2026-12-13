@@ -57,7 +57,9 @@ test('city discovery requires branch-level reservation, location and photo evide
   const parse = (overrides) => parseListing(page(overrides), boston, 'sample-boston')
   const { place, menu } = parse()
   assert.equal(place.address, '1 Main St, Boston, MA')
-  assert.equal(reservation(place), url)
+  assert.equal(reservation(place), undefined)
+  assert.equal(place.reviewed, true)
+  assert.equal(reservation(parse({url:'https://sample.example/'}).place), 'https://sample.example/')
   assert.deepEqual(menu.sections[0].items, [
     { name: 'Salad', price: '$13', description: 'Local greens' },
   ])
@@ -216,7 +218,8 @@ test('overlapping city requests share work, retry sparse results and resolve onl
   assert.throws(() => create(plan, 'key'), /Restaurant unavailable/)
   const meal = create(plan, 'key', verified)
   assert.equal(meal.places[0].name, 'Sample')
-  assert.equal(meal.places[0].reservation, url)
+  assert.equal(meal.places[0].reservation, undefined)
+  assert.equal(meal.places[0].reviewed, true)
   assert.equal(getView(meal, 'key').city.cityId, boston.cityId)
   mutate(meal, 'key', { action: 'edit', title: 'Dinner', ...plan, area: 'Seattle, WA' })
   assert.equal(getView(meal, 'key').timeZone, 'America/Los_Angeles')
@@ -239,4 +242,19 @@ test('reservations and calendar exports follow city local time across daylight s
   assert.equal(local('Seattle, WA', '2027-11-07', 90), Date.parse('2027-11-07T08:30Z'))
   assert.equal(local('Honolulu, HI', '2027-06-12', 1140), Date.parse('2027-06-13T05:00Z'))
   assert.equal(local('Chicago, IL', '2027-06-12', 1140), Date.parse('2027-06-13T00:00Z'))
+})
+
+test('cached city listings lose direct provider links while keeping the same public branch', async () => {
+  const { place } = parseListing(page(), boston, 'sample-boston')
+  const legacy = { place:{ ...place, book:'https://resy.com/cafe', reservation:url } }
+  delete legacy.place.reviewed
+  const directory = cityDirectory({
+    async read(key) {
+      return key === place.id ? legacy : { until: Date.now() + 60000, entries:[legacy] }
+    },
+  }, async () => assert.fail('unexpected network request'))
+  const entries = []
+  await directory.stream(boston.cityId, entry => entries.push(entry))
+  assert.deepEqual(entries, [{place}])
+  assert.deepEqual((await directory.read(place.id)).place, place)
 })

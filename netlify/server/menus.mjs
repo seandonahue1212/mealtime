@@ -1,11 +1,11 @@
 import seed from './menu-seed.json' with { type: 'json' }
-import { bookingLinks } from '../../web/booking-links.js'
+import { reviewedBranches } from '../../web/booking-links.js'
 import { featured } from '../../web/neighborhoods.js'
 
 // Reviewed public selections are shipped with the server for cold starts.
 // Display prices never change the budget matching rules.
 export const seedTime = Date.parse('2026-12-12T16:00:00Z')
-export const sources = new Map(Object.entries(seed).filter(([id]) => bookingLinks.has(id)))
+export const sources = new Map(Object.entries(seed).filter(([id]) => reviewedBranches.has(id)))
 for (const { photo } of featured) sources.get(photo).featured = true
 // Only return short, matched excerpts. Keep amounts and group sizes attached
 // to their actual policy so unrelated prices cannot verify a changed rule.

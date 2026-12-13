@@ -39,3 +39,10 @@ test('public checks refresh independently of the meal, with shorter expiry for d
   assert.equal(policyChanged(failed, {...failed, policyReview:true}), true)
   assert.equal(policyChanged({...failed, policyReview:true}, checked), true)
 })
+
+test('shortlist totals follow the current agreement without quoting a disputed fee', () => {
+  const updated = partyPricing(gran, 12, {price:118.75, fee:25})
+  assert.match(updated.detail, /\$285 automatic gratuity · \$1,425 before tax \(\$118.75 each\)/)
+  assert.doesNotMatch(updated.summary, /114/)
+  assert.equal(partyPricing(gran, 12, {unavailable:true}).detail, undefined)
+})

@@ -441,7 +441,7 @@ async function run() {
       if (id !== '2507000') await slowCity.promise
       const places = id==='2507000' ? ['Kitchen','No photo'].map((name,i)=>({
         place:{cityId:id,id:'us-'+i,name,kind:'Italian',area:'Boston, MA',address:'1 Main St, Boston, MA',
-          lat:42.36,lon:-71.06,reservation:'https://www.opentable.com/r/kitchen',photos:[(100+i)+'-1']},
+          lat:42.36,lon:-71.06,reviewed:true,photos:[(100+i)+'-1']},
         menu:{sections:[{title:'Pasta',items:[{name:'Gnocchi',price:'$22'}]}],updatedAt:Date.now()},
       })) : []
       const hints = places.map(({place})=>({photo:place.photos[0]}))
@@ -563,7 +563,7 @@ async function run() {
         place: {cityId:id, id:'us-tx'+n, name:'Table '+n, kind:'Italian',
           area:id==='4815796'?'Cockrell Hill, TX':'Dallas, TX', address:n+' Main St, TX',
           lat:id==='4880296'?31.7902:32.7382+n/100, lon:id==='4880296'?-96.4616:-96.8886, photos:[(200+n)+'-1'],
-          reservation:'https://www.opentable.com/r/table-'+n},
+          reviewed:true},
       }))
       return route.fulfill({body:[...places,{done:true}].map(v=>JSON.stringify(v)).join('\n')+'\n'})
     })
@@ -618,7 +618,7 @@ async function run() {
         return {place:{cityId, id:'us-fl'+n, name:'Kitchen '+n, kind:'Italian',
           area:outer?'Palm River-Clair Mel, FL':'Carrollwood, FL', address:n+' Oak St, FL',
           lat:outer?27.9245:28.0582, lon:outer?-82.3794:-82.5158, photos:[(500+n)+'-1'],
-          reservation:'https://www.opentable.com/r/kitchen-'+n}}
+          reviewed:true}}
       })
       await route.fulfill({body:[...places,{done:true}].map(v=>JSON.stringify(v)).join('\n')+'\n'})
     })

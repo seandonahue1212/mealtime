@@ -1,6 +1,6 @@
 // Show the same rule on the shortlist and the reservation page. Only the
 // restaurant's minimum is binding. Rounding the split up keeps it covered.
-export function partyPricing(place, count) {
+export function partyPricing(place, count, quote) {
   if (!count) return {}
   const { minimum, threshold, price } = place
   const dollars = value => '$' + value.toLocaleString('en-US')
@@ -14,10 +14,16 @@ export function partyPricing(place, count) {
     }
   }
   if (place.id !== 'gran') return {}
-  const rule = count >= threshold ? 'Required' : count >= (place.recommended ?? 6) ? 'Recommended' : 'Optional'
+  if (place.termsUnclear || quote?.unavailable) return {summary:'Check current family-style pricing'}
+  const required = count >= threshold
+  const rule = required ? 'Required' : count >= (place.recommended ?? 6) ? 'Recommended' : 'Optional'
+  const each = quote?.price ?? (required ? Math.round(price * 120) / 100 : price)
+  const tip = Math.round((each-price)*count*100)/100
   return {
-    summary: dollars(price) + ' each · ' + rule + ' family style',
-    detail: rule + ' for ' + count + ' · ' + dollars(price * count) + (count>=threshold ? ' plus '+dollars(price*count/5)+' automatic gratuity · '+dollars(price*count*1.2)+' before tax ($114 each).' : ' before tax and tip.'),
+    summary: dollars(price) + ' each · ' + rule + ' family style' +
+      (tip ? ' · ' + dollars(each) + ' with gratuity' : ''),
+    detail: rule + ' for ' + count + ' · ' + dollars(price * count) +
+      (tip ? ' plus '+dollars(tip)+' automatic gratuity · '+dollars(each*count)+' before tax ('+dollars(each)+' each).' : ' before tax and tip.'),
   }
 }
 

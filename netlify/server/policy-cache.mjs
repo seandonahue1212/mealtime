@@ -78,5 +78,6 @@ export function policyCache() {
       }
     }
   }
-  return { current, sync, record }
+  // Reverification can clear a dispute, but cannot restore old approvals.
+  return { current, sync, record, lastChange: id => entries.get(id)?.changed || 0 }
 }

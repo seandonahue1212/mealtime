@@ -45,3 +45,16 @@ export function seatingInstant(date, time, timeZone) {
   return false
 }
 export const futureMessage = 'Choose a future date and time at the restaurant.'
+
+// The agenda is assembled both on sign-in and after each local reply.
+export function mealSummary(view) {
+  const { timing, menuPending, menuRequired } = view
+  return {
+    time: timing?.current ?? view.booked?.time ?? view.time,
+    timing, menuPending, menuRequired,
+    menuReply: !!menuPending && !view.me?.menu && !view.me?.needsReply,
+    done: !!view.booked,
+    waiting: timing?.state === 'waiting',
+    ask: view.booked ? undefined : view.ask?.time,
+  }
+}

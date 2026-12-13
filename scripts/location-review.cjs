@@ -34,7 +34,7 @@ async function review() {
           name: 'Place ' + n, id: 'us-' + n, area: 'Knoxville, TN', kind: 'Italian',
           address: n + ' Main St', cityId: '4740000', photos: [n + '-1'],
           lat: 35.9651 + n / 100, lon: -83.9207,
-          reservation: 'https://www.opentable.com/r/place-' + n,
+          reviewed:true,
         },
       }))
       return route.fulfill({ body: [...rows, {done:true}].map(r => JSON.stringify(r)).join('\n') + '\n' })

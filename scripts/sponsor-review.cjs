@@ -29,7 +29,6 @@ assert.equal(process.env.STAGING_CART, '1', 'Set STAGING_CART=1 for a Bilt test 
     await tap(host,'new')
     await host.fill('#plan [name=area]', 'Tribeca')
     await tap(host,'saveplan')
-    await button(host,'whop').waitFor()
     const {username} = await signup(host,'Host')
     const member = url.startsWith('https:') || url === 'http://localhost:4130'
     if (member) {
@@ -51,7 +50,8 @@ assert.equal(process.env.STAGING_CART, '1', 'Set STAGING_CART=1 for a Bilt test 
     const qr = await host.locator('img[alt="Invitation QR code"]').getAttribute('src')
     await tap(host,'table')
     await guest.goto(new URL(qr,url).searchParams.get('url'))
-    await tap(guest,'in')
+    await tap(guest,'inviteLogin')
+    await tap(guest,'signup')
     await signup(guest,'Guest')
     await guest.fill('[name=end]','19:30')
     await tap(guest,'reply')
@@ -87,8 +87,8 @@ assert.equal(process.env.STAGING_CART, '1', 'Set STAGING_CART=1 for a Bilt test 
     await tap(guest,'yes')
     await tap(host,'review')
     await checkTerms()
-    const link = host.getByRole('link',{name:'Restaurant reservations'})
-    assert.match(await link.getAttribute('href'), /^https:\/\/www\.opentable\.com\/r\/gran-morsi-new-york/)
+    const link = host.getByRole('link',{name:'Restaurant website'})
+    assert.equal(await link.getAttribute('href'), 'https://www.granmorsi.com/')
     await tap(host,'receipt')
     await tap(host,'agree')
     await host.locator('#app .ticket').getByText(/1 of 2/).waitFor()

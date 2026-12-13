@@ -1,4 +1,5 @@
 import { clean, key, kindKey, cuisineMatches, arrange } from '../../web/dining.js'
+import { nyClock } from '../../web/meal-time.js'
 // This module never adds private fields to restaurant objects sent to a meal.
 const dayMs = 86400000
 const merchant = (s) => key(clean(s).replace(/^(tst|sq|toast)\s*\*\s*/i, ''))
@@ -81,12 +82,13 @@ function localMatch(p, candidates) {
     return null
   return matches.length === 1 ? matches[0] : null
 }
-function* charges(history, pool, now) {
+function* charges(history, pool, now, strict = false) {
   for (const o of records(history)) {
     const amount = o.amount_cents ?? o.amountCents ?? o.transaction_amount ?? o.transactionAmount ?? o.amount
     if (!['string', 'number'].includes(typeof amount) || !Number.isFinite(Number(amount)) || !(amount > 0)) continue
     // A provider may return records outside the requested date range.
     const date = o.transactionDate ?? o.transaction_date ?? o.postedDate ?? o.posted_date ?? o.date
+    if (strict && (!date || !/^(posted|settled|completed)$/i.test(o.status))) continue
     if (date != null) {
       const time = Date.parse(date)
       if (!(time >= now - 90 * dayMs && time <= now)) continue
@@ -130,7 +132,7 @@ function unmatched(catalog, history, now = Date.now()) {
   }
   return [...names.values()].slice(0, 3)
 }
-function diningProfile(catalog, history, offers, search, now = Date.now()) {
+function diningProfile(catalog, history, offers, search, now = Date.now(), strict = false) {
   const pool = [...catalog],
     extra = [],
     seen = new Set(),
@@ -155,7 +157,8 @@ function diningProfile(catalog, history, offers, search, now = Date.now()) {
     const p = venueInfo(o)
     if ((o.restaurantName || o.restaurant || o.name || o.displayName || o.markdown_link) && p.name) add(p)
   }
-  for (const { p, dining } of charges(history, pool, now)) {
+  for (const { p, dining } of charges(history, pool, now, strict)) {
+    if (strict && (!dining || !city(p.address) || !/^\d/.test(p.address) || !pool.some(v => exact(v,p)))) continue
     const match = localMatch(p, pool)
     if (!match && !dining && !p.kind) continue
     const place = match || (dining ? add(p) : null)
@@ -201,6 +204,20 @@ function diningProfile(catalog, history, offers, search, now = Date.now()) {
       o.expires_at ||
       o.end_date ||
       o.valid_until
+    // No purchase amount or payment method is known while planning. Do not
+    // guess whether an activation, spending condition or card requirement is met.
+    if (strict && (
+      !city(p.address) || !/^\d/.test(p.address) || !through ||
+      !(o.is_active === true || o.isActive === true || o.active === true) ||
+      !(o.is_redeemed === false || o.isRedeemed === false || o.redeemed === false) ||
+      !(o.requires_activation === false || o.requiresActivation === false ||
+        o.activated === true || o.isActivated === true || o.is_activated === true) ||
+      Object.entries(o).some(([name,value]) =>
+        /spend|purchase|minimum|threshold|payment|card|qualifying|terms|conditions|restrictions|requirements|days?ofweek|weekdays?/.test(key(name)) && !!value) ||
+      /payment|spend|purchase|minimum|using|pay with|card|weekdays?|weekends?|only on/i.test(
+        [o.description,o.benefit_description,o.benefitDescription,o.title,o.benefit?.description].join(' ')) ||
+      !pool.some(v => exact(v,p))
+    )) continue
     const starts = from ? Date.parse(from) : now
     const expires = through
       ? Date.parse(through) + (/^\d{4}-\d{2}-\d{2}$/.test(through) ? dayMs - 1 : 0)
@@ -227,7 +244,8 @@ function diningProfile(catalog, history, offers, search, now = Date.now()) {
       text,
       conditions,
       expires: Math.min(expires, now + dayMs),
-      through: through ? new Date(expires).toISOString().slice(0, 10) : '',
+      through: strict && !/^\d{4}-\d{2}-\d{2}$/.test(through)
+        ? nyClock(expires - dayMs).date : through ? new Date(expires).toISOString().slice(0, 10) : '',
     })
   }
   return { at: now, extra, visited, branches, kinds: kinds.slice(0, 12), benefits: benefits.slice(0, 10) }

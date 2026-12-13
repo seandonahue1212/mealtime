@@ -1226,6 +1226,14 @@ details[open] > summary svg:last-child {
 :is([data-screen='invitation'], [data-screen='preview']) .foot {
   padding-top: 12px;
 }
+:is([data-screen='invitation'], [data-screen='preview']) .foot p {
+  margin: 0 0 9px;
+  text-wrap: balance;
+}
+[data-expires] {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 :is([data-screen='invitation'], [data-screen='preview']) .foot .between {
   padding-top: 5px !important;
 }

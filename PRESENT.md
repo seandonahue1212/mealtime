@@ -12,7 +12,7 @@ Mia wants to get six friends together in Tribeca. One person is watching their s
 
 **0:30–1:00 · Joining**
 
-Friends see an invitation before they sign in. Sam can use Whop in a browser or a regular account. He prefers to start by 7:30. Only he sees his time range, and a later table needs his approval.
+Friends see an invitation before they sign in. Sam can reply as a guest or sign in to his Mealtime account. He prefers to start by 7:30. Only he sees his time range, and a later table needs his approval.
 
 **1:00–1:30 · Why six matters**
 
@@ -30,12 +30,12 @@ The host reviews the time and party before making a reservation. A guest’s yes
 
 **2:50–3:00 · Next dinner**
 
-Friends save the plan to their calendars. Dinner clubs could pay $5 per month through Whop for recurring events and reusable guest lists. That is a proposed business model.
+Friends save the plan to their calendars. Mia can choose **Plan again** to invite the group to another dinner.
 
 ## Live walkthrough
 
 1. On the laptop, choose **Create a table**. Sign in or create an account. Set a date, time, area and restaurant. Enable guest suggestions and invitations. Create the invitation.
-2. Scan the invitation QR on your phone. Choose **Count me in**, sign in with a different account, set a time window and join. Suggest a restaurant. Show the update on the laptop.
+2. Scan the invitation QR on your phone. Choose **Count me in**, enter a first name, set a time window and join. Suggest a restaurant. Show the update on the laptop.
 3. Open **Vote** on the phone. Swipe and undo. On the laptop, select a restaurant and show **Enter checked times**. For a real meal, use only times verified with the restaurant.
 4. With an eligible member signed in on the laptop, open **Check tables → Check tables with Bilt**. Show the matching options. Stop before **Confirm real reservation**. Use the recording for the simulated confirmation.
 5. Open the Gran Morsi menu estimate and show how many diners opted in. As host, choose **Review Bilt checkout**. For a new cart, select **Review with Bilt**. In a browser with staging access, select **Continue to Bilt**, then **Continue as guest**. Compare the quantity and total. Stop before **Pay now**. If staging access is unavailable, show the Mealtime estimate and describe the prior test.

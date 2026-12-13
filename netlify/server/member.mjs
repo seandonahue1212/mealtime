@@ -69,7 +69,17 @@ export async function connect(code, code_verifier) {
 export async function resumeMember(saved) {
   const { access_token, until } = saved
   if (!access_token || !(until > Date.now())) throw Error('Connect Bilt again.')
-  let { session, seq = 0, version = '2025-06-18', tools, booking, lastCalls = [] } = saved
+  let { session, seq = 0, version = '2025-06-18', tools, booking, lastCalls = [], retryAt = 0 } = saved
+  function wait(delay = 60) {
+    if (Number.isFinite(delay)) retryAt = Math.max(retryAt, Date.now() + Math.ceil(delay * 1000))
+    const seconds = Math.max(1, Math.ceil((retryAt - Date.now()) / 1000))
+    throw Object.assign(Error('Wait ' + seconds + ' seconds before checking Bilt again.'), { retryAt })
+  }
+  function retry(message, header) {
+    const value = String(message).replaceAll('\\','').match(/retry_after_seconds["'\s:=]+(\d+(?:\.\d+)?)/i)?.[1]
+    const seconds = Number(header || value) || (Date.parse(header) - Date.now()) / 1000
+    wait(seconds > 0 ? seconds : 60)
+  }
   async function rpc(method, params = {}, notify = false) {
     const body = { jsonrpc: '2.0', method, params, ...(notify ? {} : { id: ++seq }) }
     const result = await fetch(resource, {
@@ -84,6 +94,7 @@ export async function resumeMember(saved) {
         ...(seq > 1 || notify ? { 'MCP-Protocol-Version': version } : {}),
       },
     })
+    if (result.status === 429) retry(await result.text(), result.headers.get('Retry-After'))
     if ([401, 403, 404].includes(result.status)) throw Error('Connect Bilt again.')
     if (!result.ok)
       throw Error('Member MCP returned ' + result.status + '. Reconnect or continue without Bilt.')
@@ -93,13 +104,13 @@ export async function resumeMember(saved) {
       return
     }
     function parse(msg) {
+      const detail = JSON.stringify(msg)
+      if (/RATE_LIMITED/.test(detail)) retry(detail, result.headers.get('Retry-After'))
       if (msg.error || msg.result?.isError)
         throw Error(
           /ACCESS_NOT_ENABLED/.test(JSON.stringify(msg))
             ? 'Bilt has not enabled this account.'
-            : /RATE_LIMITED/.test(JSON.stringify(msg))
-              ? 'Wait a minute before checking again.'
-              : 'Bilt could not run that request. Check the tool fields and account access.',
+            : 'Bilt could not run that request. Check the tool fields and account access.',
         )
       return msg.result
     }
@@ -145,8 +156,9 @@ export async function resumeMember(saved) {
   async function call(name, args) {
     if (Date.now() >= until) throw Error('Connect Bilt again.')
     const now = Date.now()
+    if (retryAt > now) wait(0)
     lastCalls = lastCalls.filter((t) => t > now - 60000)
-    if (lastCalls.length >= 50) throw Error('Wait a minute before checking again.')
+    if (lastCalls.length >= 50) wait((lastCalls[0] + 60000 - now) / 1000)
     lastCalls.push(now)
     const { method, params } = toolRequest(name, args)
     const r = await rpc(method, params)
@@ -156,6 +168,7 @@ export async function resumeMember(saved) {
     tools,
     until,
     booking,
+    get retryAt() { return retryAt > Date.now() ? retryAt : undefined },
     async read(name, args) {
       if (!tools.some((t) => t.name === name)) throw Error('Read-only dining features only.')
       return call(name, args)
@@ -166,7 +179,7 @@ export async function resumeMember(saved) {
       return call('make_reservation', args)
     },
   }
-  credentials.set(member, () => ({ access_token, until, session, version, seq, tools, booking, lastCalls }))
+  credentials.set(member, () => ({ access_token, until, session, version, seq, tools, booking, lastCalls, retryAt }))
   return member
 }
 

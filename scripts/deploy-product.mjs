@@ -13,8 +13,12 @@ if (JSON.parse(readFileSync('.netlify/state.json', 'utf8')).siteId !== site)
 const cli = realpathSync(execFileSync('which', ['netlify'], {encoding:'utf8'}).trim())
 const vars = parseEnv(readFileSync('.env', 'utf8'))
 const keys = ['BILT_CLIENT_ID', 'BILT_CLIENT_SECRET', 'STRING_API_KEY']
-for (const name of [...keys, 'WHOP_CLIENT_ID']) {
+for (const name of keys) {
   if (!vars[name]?.trim()) throw Error('Missing ' + name)
+  delete process.env[name]
+}
+for (const name of ['BILT_WEBHOOK_PUBLIC_KEY','BILT_MCP_UNTIL']) {
+  if (vars[name]?.trim()) keys.push(name)
   delete process.env[name]
 }
 const dir = mkdtempSync(join(tmpdir(), 'mealtime-product-'))
@@ -40,7 +44,6 @@ for (const stream of [process.stdout, process.stderr]) {
 process.argv.splice(1, process.argv.length, cli, 'deploy', '--site', site, '--prod',
   '--context', 'production', '--message', 'Mealtime ' + revision,
   '--env', 'MEAL_REVISION=' + revision,
-  '--env', 'WHOP_CLIENT_ID=' + vars.WHOP_CLIENT_ID,
-  '--env', 'WHOP_ENV=production', '--env', 'BILT_MCP_ENABLED=true',
+  '--env', 'BILT_MCP_ENABLED=true',
   ...keys.flatMap(k => ['--secret-env', k + '=' + vars[k]]))
 await import(cli)

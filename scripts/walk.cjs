@@ -87,7 +87,7 @@ const browserPath = process.env.BROWSER
         await tap(host, 'times')
       }
       await wait(guest, 'minutes later')
-      await wait(host, 'No table fits yet')
+      await wait(host, 'Waiting for private replies')
       await shot(guest, 'shift')
       await shot(host, 'waiting')
       assert(!(await host.getByText('Only you can see this').count()))
@@ -129,7 +129,7 @@ const browserPath = process.env.BROWSER
       await tap(host, 'receipt')
       await tap(host, 'review')
       await tap(host, 'confirm')
-      await wait(guest, 'Confirmed by host')
+      await wait(guest, 'Reserved externally')
       await shot(host, 'done')
       await tap(host, 'home')
       await tap(host, 'new')
@@ -141,7 +141,7 @@ const browserPath = process.env.BROWSER
       await tap(host, 'preview')
       await shot(host, 'pepolino')
       await guest.reload()
-      await wait(guest, 'Confirmed by host')
+      await wait(guest, 'Reserved externally')
       console.log('Confirmed on both phones, persisted through refresh.')
     } catch (err) {
       for (let p of [host, guest]) console.log((await p.locator('body').innerText()).slice(-430))

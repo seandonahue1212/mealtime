@@ -12,7 +12,7 @@ const scenes = [
   ['Start with a craving.', 'Explore puts nearby restaurants, menus and group policies in one place. Mia picks Gran Morsi for pasta.'],
   ['Dinner in Tribeca.', 'Mia proposes 7:30. She decides who can invite more friends and who can suggest restaurants.'],
   ['One invitation.', 'Friends follow a link or scan a code. They see the plan before they sign in. Only the host needs Bilt to search live tables.'],
-  ['Dinner is open to everyone.', 'Sam can continue with Whop in the browser or use a Mealtime account. Signing in brings him back to this invitation.'],
+  ['Dinner is open to everyone.', 'Sam can reply as a guest or create a Mealtime account to open this dinner on any device.'],
   ['A private reply.', 'Sam prefers to start by 7:30. Only he can see his time range. A later table needs his approval.'],
   ['A table for six.', 'At six diners, One White Street has a $2,500 minimum. That puts it outside the group’s budget. Nobody sees whose limit it is.'],
   ['Read the fine print.', 'String Browser checks the restaurant’s own page. Gran Morsi recommends its $95 menu for six and requires it for twelve.'],
@@ -25,7 +25,7 @@ const scenes = [
   ['What would it cost?', 'Family style is optional for six. The whole-table estimate is $570 before tax and tip. Diners can express interest privately.'],
   ['Review the subtotal.', 'All six diners chose family style. The subtotal comes to $570 before tax and tip. This is a test checkout.'],
   ['See you there.', 'This confirmation is simulated. After a real booking, everyone gets the same address, time, directions and calendar event.'],
-  ['Next time is easier.', 'Friends keep their preferences for the next invitation. Dinner clubs could pay $5 a month through Whop for recurring plans and reusable guest lists.'],
+  ['Next time is easier.', 'Friends keep their preferences for the next invitation. The host can invite the same group again with a new date.'],
 ]
 const html = `<!doctype html><style>
 @font-face{font-family:DM;src:url('/fonts/dm-sans.woff2') format('woff2');font-weight:100 1000}
@@ -205,9 +205,10 @@ body{margin:0;background:#f7f4ef;font:34px DM,Arial;color:#221f21}aside{position
     await show(guest)
     await cue(3)
     await wait(4100)
-    await tap('in')
+    await tap('inviteLogin')
+    await tap('signup')
     await cue(4)
-    await el('whop').waitFor()
+    await el('authenticate').waitFor()
     await wait(4700)
     // Keep test account credentials out of all recorded frames.
     await active.send('Page.stopScreencast')

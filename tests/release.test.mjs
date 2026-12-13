@@ -1,3 +1,4 @@
+import { notices } from '../netlify/server/alerts.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { create, getView, id, match, mutate } from '../netlify/server/meal.mjs'
@@ -42,6 +43,8 @@ test('only a host can reopen a cancelled reservation and old inventory and invit
   act(5,'respond',{yes:true,keyReply:match(meal).ask.key})
   act(0,'menu',{ok:true})
   act(0,'confirm',{pid:'gran',time:1185,count:6,confirmed:true,rev:meal.rev})
+  meal.autoCheck = true
+  meal.confirmation = 'old-private-confirmation'
   const cancellation = {rev:meal.rev,cancelled:true}
   assert.throws(()=>act(1,'reopen',cancellation))
   assert.throws(()=>act(0,'reopen',{...cancellation,rev:-1}))
@@ -57,8 +60,14 @@ test('only a host can reopen a cancelled reservation and old inventory and invit
   assert.equal(view.ask,null)
   assert.throws(()=>getView(meal,keys[6],code))
   assert.throws(()=>act(0,'reopen',cancellation))
+  assert.equal(getView(meal,keys[0]).recoverNeeded, true)
+  assert.equal(meal.lastCancelled.confirmation, 'old-private-confirmation')
+  assert.ok(!JSON.stringify(view).includes('old-private-confirmation'))
   check(6)
-  assert.ok(match(meal).ask)
+  assert.equal(match(meal).ask, null)
+  assert.equal(match(meal).open[0].time, 1185)
+  // Even a fast automatic replacement must not swallow the cancellation.
+  assert.equal([...notices(meal).values()].filter(e => e.startsWith('reopened-')).length,5)
 })
 test('host sees approval count, other guests never see a pending name or request', async () => {
   const {meal,keys,act,join}=dinner()

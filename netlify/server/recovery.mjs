@@ -1,12 +1,17 @@
-import { check, id, partyKey, match, bookingRevision, awaitingReplies } from './meal.mjs'
+import { check, hash, id, partyKey, match, bookingRevision, awaitingReplies, possibleDuringWindow } from './meal.mjs'
+import { localWindow } from './tables.mjs'
 import { lookup, applyLookup } from './bilt.mjs'
-import { discoverTerms } from './string.mjs'
+import { discoverTerms, checkPolicy } from './string.mjs'
 
-// Keep network calls outside both write queues. The ticket supersedes older
-// jobs, including results for a different party with the same headcount.
+// No session material goes in the meal. A replacement worker needs its own
+// authenticated host session and may resume only these read-only checks.
 const signature = (m) =>
-  JSON.stringify([partyKey(m), m.plan, m.roster, m.date, m.time, m.places.map((p) => p.id)])
-export function beginCheck(m, rev, pid, auto = false) {
+  hash(JSON.stringify([partyKey(m), m.plan, m.roster, m.date, m.time, m.places.map((p) => p.id)]))
+const current = (m, job) => m.rechecking?.id === job.id && m.rechecking.owner === job.owner &&
+  job.signature === signature(m) &&
+  !m.booked && !m.reserving && !awaitingReplies(m)
+
+export function beginCheck(m, rev, pid, auto = false, { remaining = false, resume, owner = id() } = {}) {
   check(
     bookingRevision(m) === rev &&
       !awaitingReplies(m) &&
@@ -15,77 +20,155 @@ export function beginCheck(m, rev, pid, auto = false) {
       m.places.some((p) => !pid || p.id === pid),
     'Review the latest meal before checking.',
   )
-  check(!(m.rechecking?.until > Date.now()), 'Already checking tables.')
+  const old = m.rechecking
+  check(!(old?.until > Date.now()), 'Already checking tables.')
+  if (resume) check(old?.id === resume && current(m, old) && old.retries === 0 &&
+    (!old.auto || m.autoCheck), 'This check can no longer be resumed.')
   const { statuses } = match(m)
-  const list = m.places.filter((p) =>
-    pid ? p.id === pid : !auto || !['review', 'terms'].includes(statuses[p.id]),
-  )
+  const list = m.places.filter((p) => {
+    if (resume) return old.ids.includes(p.id)
+    if (pid) return p.id === pid
+    if (remaining) return (statuses[p.id] === 'unknown' || m.checkResult?.remaining?.includes(p.id)) && !p.checkFailed
+    if (!auto || !['review', 'terms'].includes(statuses[p.id])) return true
+    const window = localWindow(m, p)
+    return window && possibleDuringWindow(m, p, window)
+  })
   const first = m.proposal?.pid || m.previousLead
-  if (auto) {
+  if (auto && !resume) {
     const votes = Object.values(m.votes)
     const score = (p) => votes.reduce((sum, row) => sum + (row[p.id] || 0), p.id === first ? 100 : 0)
     list.sort((a, b) => score(b) - score(a))
   }
-  const ticket = { id: id(), until: Date.now() + 27000 }
+  const places = list.slice(0, auto ? 5 : 20)
+  const ticket = {
+    id: id(), owner, until: Date.now() + 27000, signature: signature(m),
+    auto, retries: resume ? 1 : 0, ids: places.map(p => p.id),
+    rows: resume ? old.rows : [],
+    remaining: resume ? old.remaining : auto ? list.slice(5).map(p => p.id) : [],
+  }
   m.rechecking = ticket
   delete m.checkError
+  delete m.checkResult
   delete m.recoverNeeded
   delete m.previousLead
-  return { ...ticket, signature: signature(m), places: list.slice(0, auto ? 5 : 20) }
+  return { ...ticket, places }
 }
-export async function gather(job, m, member, find = lookup, policy = discoverTerms) {
-  const results = []
-  let index = 0,
-    timer
-  async function worker() {
-    while (index < job.places.length && Date.now() < job.until - 1200) {
-      const place = job.places[index++]
-      const [data, terms] = await Promise.allSettled([find(member, m, place.id), policy(place)])
-      results.push({ pid: place.id, data: data.value, terms: terms.value })
+
+// Discovery sometimes finishes without extracting any new rules. A branch
+// with a dedicated verifier may still have a fresh, positive policy check.
+// Never drop old rules, replace a dispute or bypass a still-running check.
+export async function recoveryPolicy(p, discover = discoverTerms, verify = checkPolicy) {
+  const facts = await discover(p)
+  if (facts || !p.rule || p.termsData?.rules?.length || !process.env.STRING_API_KEY?.trim()) return facts
+  const result = await verify(p)
+  if (result.status === 'verified')
+    return { rules:[], checkedAt:result.checkedAt, mode:result.mode, dedicated:true }
+}
+
+// Persist each response independently. Checkpoints do not publish a partial
+// proposal or trigger a private question before a better seat arrives.
+export function checkpoint(m, job, result) {
+  if (!current(m, job) || m.rechecking.until <= Date.now()) return false
+  const rows = m.rechecking.rows
+  const prior = rows.find(row => row.pid === result.pid)
+  if (prior) Object.assign(prior, result)
+  else rows.push(result)
+  return true
+}
+export async function gather(job, m, member, find = lookup, policy = recoveryPolicy, saveResult = async () => {}) {
+  const results = job.places.map(p => ({ pid: p.id, ...job.rows?.find(r => r.pid === p.id) }))
+  // A host may reconnect minutes after the original lease expired.
+  // Leave enough time for application of the result before its freshness limit.
+  for (const row of results) {
+    if (row.data && job.until - row.data.checked >= 120000) delete row.data
+    if (row.terms && job.until - row.terms.checkedAt >= 12 * 3600000) {
+      delete row.terms
+      delete row.policyDone
     }
+  }
+  const deadline = job.until - 1000
+  let timer, closed = false
+  async function pool(field, fetch) {
+    let index = 0
+    async function worker() {
+      while (!closed && index < results.length && Date.now() < deadline) {
+        const i = index++, row = results[i]
+        if (row[field] || (field === 'terms' && row.policyDone)) continue
+        if (field === 'data' && member?.retryAt > Date.now()) return
+        let value
+        try { value = await fetch(job.places[i]) } catch { continue }
+        if (closed || Date.now() >= deadline) return
+        const part = { pid: row.pid, [field]: value }
+        if (field === 'terms') part.policyDone = !!value || !process.env.STRING_API_KEY?.trim()
+        Object.assign(row, part)
+        try { await saveResult(part) } catch { /* The final write also carries all completed rows. */ }
+      }
+    }
+    await Promise.all([worker(), worker()])
   }
   try {
     await Promise.race([
-      Promise.all([worker(), worker()]),
-      new Promise((resolve) => {
-        timer = setTimeout(resolve, Math.max(1, job.until - Date.now() - 1000))
-      }),
+      Promise.all([pool('data', p => find(member, m, p.id)), pool('terms', policy)]),
+      new Promise(resolve => { timer = setTimeout(resolve, Math.max(1, deadline - Date.now())) }),
     ])
-    return results.slice()
+    return results
   } finally {
+    closed = true
     clearTimeout(timer)
   }
 }
-export function finishCheck(m, job, results) {
-  if (m.rechecking?.id !== job.id) return false
+export function finishCheck(m, job, results, retryAt) {
+  if (!current(m, job) || m.rechecking.until <= Date.now()) return false
   delete m.rechecking
-  if (
-    job.until <= Date.now() ||
-    job.signature !== signature(m) ||
-    m.booked ||
-    m.reserving ||
-    awaitingReplies(m)
-  )
-    return false
-  let failed = 0
+  let failed = 0, pending = 0
   for (const { id } of job.places) {
     const p = m.places.find((p) => p.id === id)
     const row = results.find((r) => r.pid === id)
-    if (row?.terms && (!p.termsData || p.termsData.checkedAt < row.terms.checkedAt)) p.termsData = row.terms
-    if (row?.data) {
+    if (row?.terms && !(row.terms.dedicated && p.termsData?.rules?.length) && (!p.termsData || p.termsData.checkedAt < row.terms.checkedAt)) p.termsData = row.terms
+    if (row?.data?.pid === id) {
       try {
         applyLookup(m, row.data)
+        delete p.checkFailed
+        if (!row.terms && !row.policyDone && !(p.termsData?.checkedAt > Date.now() - 12 * 3600000)) {
+          p.termsPending = true
+          pending++
+        } else delete p.termsPending
         continue
       } catch {}
     }
     if (p.source === 'Bilt') delete p.checked
+    p.checkFailed = true
     failed++
   }
   if (!job.places.length)
     m.checkError = 'No shortlisted place fits these requirements. Add another restaurant.'
   if (failed)
     m.checkError = failed + ' ' + (failed === 1 ? 'place needs' : 'places need') + ' a direct check.'
+  if (failed && retryAt > Date.now()) m.checkError = 'Bilt paused checks. Try again in ' +
+    Math.ceil((retryAt - Date.now()) / 1000) + ' seconds or check directly.'
+  m.checkResult = { at: Date.now(), retries: job.retries, failed, pending, remaining: job.remaining,
+    status: !job.places.length || failed === job.places.length ? 'failed' : failed || pending ? 'partial' : 'complete' }
   if (m.proposal && !match(m).open.some((s) => s.pid === m.proposal.pid && s.time === m.proposal.time))
     delete m.proposal
   return true
+}
+
+export function settleLostCheck(m, expected) {
+  const job = m.rechecking
+  if (!job || job.id !== expected || job.until > Date.now() || job.retries === 0 || m.booked || m.reserving) return false
+  delete m.rechecking
+  m.checkResult = { at: Date.now(), retries: job.retries || 0, status: 'interrupted' }
+  m.checkError = 'Check interrupted. Check tables again or enter times directly.'
+  return true
+}
+
+// Retry only local, idempotent intent against a fresh snapshot. Every claim,
+// checkpoint and completion revalidates its own preconditions on each attempt.
+export async function retryWrite(write) {
+  for (let n = 0; ; n++) {
+    try { return await write() }
+    catch (error) {
+      if (n >= 2 || error.code !== 'MEAL_CONFLICT') throw error
+    }
+  }
 }

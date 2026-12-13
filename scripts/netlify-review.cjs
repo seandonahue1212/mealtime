@@ -219,11 +219,11 @@ async function scenario(hostContext, guestContext, owner, diners, { restricted, 
   step = 'checking the private ' + answer + ' and reload'
   const response = await submit(guest, answer, 'respond')
   await seats(guest, 6)
-  await button(host, restricted ? 'editplan' : 'review').waitFor()
+  await button(host, restricted ? 'backup' : 'review').waitFor()
   check(h.frames.includes(response.rev), 'Reply did not reach the host socket')
   await Promise.all([host.reload(), guest.reload()])
   await Promise.all([seats(host, 6), seats(guest, 6)])
-  await button(host, restricted ? 'editplan' : 'review').waitFor()
+  await button(host, restricted ? 'backup' : 'review').waitFor()
   check(!(await button(guest, 'review').count()), 'Guest has booking review')
   for (const call of [owner, sam]) {
     const v = await call('read', { mid })
@@ -232,6 +232,21 @@ async function scenario(hostContext, guestContext, owner, diners, { restricted, 
       'Wrong match after the reply')
   }
   console.log(`Only Sam received the sample 7:45 request. The “${answer}” reply survived reload. No booking.`)
+  if (restricted && !live) {
+    step = 'offering a nearby backup without changing the group'
+    await tap(host,'backup')
+    const dialog = host.getByRole('dialog',{name:'Add to shortlist'})
+    await dialog.waitFor()
+    check((await owner('read',{mid})).places.length === 2,'Suggested place added before approval')
+    await dialog.getByRole('button',{name:'Cancel'}).click()
+    await tap(host,'backup')
+    await dialog.getByRole('button',{name:'Add to shortlist'}).click()
+    await host.locator('#app .choice').nth(2).waitFor()
+    const after = await owner('read',{mid})
+    check(after.guests.length===6 && after.places.length===3 && !after.waiting && !after.booked,
+      'Backup changed the group, asked again or booked')
+    console.log('Nearby backup dismissed, then approved. Six diners and prior refusal preserved.')
+  }
   if (!restricted) await estimate(host, guest, h)
   await Promise.all([host.close(), guest.close()])
   check(!h.errors && !g.errors, 'Unexpected payload, booking action or browser error')

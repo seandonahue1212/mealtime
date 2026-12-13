@@ -29,7 +29,7 @@ function dinner(answer = true) {
 
 test('only the host can record an existing booking after a manual check expires', () => {
   const { m, host, guest, place, seat, act, record } = dinner()
-  assert.equal(reservation(getView(m, host).places[0]), 'https://www.opentable.com/r/gran-morsi-new-york')
+  assert.equal(reservation(getView(m, host).places[0]), 'https://www.granmorsi.com/')
   assert.deepEqual(getView(m, host).recoverable, [])
   assert.throws(() => act(host, 'confirm', record()), /changed/)
   const approved = structuredClone(m.accept)

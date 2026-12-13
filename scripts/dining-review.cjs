@@ -39,7 +39,7 @@ async function provider(url, request) {
   const data = value => reply({ structuredContent: { success: true, data: value } })
   switch (params.name) {
     case 'get_bilt_card_transactions':
-      return data({ transactions: [{ merchant_name: 'Gran Morsi', amount_cents: 555555,
+      return data({ transactions: [{ merchant_name: 'Gran Morsi', merchant_address:'22 Warren St, New York', status:'posted', amount_cents: 555555,
         transaction_category: 'Dining', transaction_date: day(-1) }] })
     case 'get_offers':
       if (calls.length === 1) return data({ offers: [] })
@@ -102,18 +102,20 @@ async function review(browser, url) {
     await p.locator('#app .venue-row').first().waitFor()
     const rows = await p.locator('#app .venue-row img').evaluateAll(nodes =>
       nodes.slice(0, 6).map(img => img.getAttribute('src')))
-    const photos = expected.map(id => 'venue-' + id.replace(/^featured-/, '').replace(/^nyc-/, 'ny') + '.webp')
-    assert.deepEqual(rows, photos)
+    const photos = expected?.map(id => 'venue-' + id.replace(/^featured-/, '').replace(/^nyc-/, 'ny') + '.webp')
+    if (expected) assert.deepEqual(rows, photos)
+    else assert.equal(rows.length, 6)
     assert.doesNotMatch(await p.locator('#app').innerText(), hidden)
   }
   const session = async p => {
     const res = await p.request.post(url+'/api', { data: { action:'session', feed:true } })
     const data = await res.json()
     assert.doesNotMatch(JSON.stringify(data), /amount_cents|merchant_name|visited|branches|benefits|synthetic dining/i)
-    return data.feed.order.Tribeca
+    return data.feed?.order.Tribeca
   }
   await page.addInitScript(() => localStorage.setItem('dining:host', 'old preferences'))
   const before = await session(page)
+  assert.equal(before, undefined)
   await page.goto(url)
   await checkFeed(page, before)
   // Allow the background menu previews to settle before tearing down the page in WebKit.
@@ -184,9 +186,35 @@ async function review(browser, url) {
     data: { ...meal, action: 'biltPreview', pid: 'gran', rev: view.bookingRev, time: 1185 },
   })
   assert.match((await preview.json()).error, /Host only/)
+  const phone = await browser.newPage({viewport:{width:375,height:740}, isMobile:true, hasTouch:true})
+  await phone.route('**/*', r => new URL(r.request().url()).origin === url ? r.continue() : r.abort())
+  const signedIn = await phone.request.post(url+'/api', {data:{action:'signin',username:'host',password:'disposable-test'}})
+  assert.ok(signedIn.ok())
+  await phone.goto(url + '/#meal/' + meal.mid)
+  await phone.getByText(/Bilt connected on another device/).first().waitFor({timeout:7000})
+  assert.equal(await phone.locator('[data-a=previewBooking],[data-a=reserveNow],[data-a=liveTable]').count(),0)
   await page.goto(url + '/#connect-bilt')
+  const preferences = () => page.getByText('Private dining preferences', {exact:true}).click()
+  await preferences()
+  await tap('privateDining:on')
+  await page.locator('[data-a="privateDining:off"]').waitFor({state:'attached'})
+  assert.equal(calls.filter(c => c.name === 'get_bilt_card_transactions').length,1)
+  assert.equal(calls.filter(c => c.name === 'get_offers').length,1)
+  const ranked = await session(page)
+  assert.equal(ranked.length, 6)
+  assert.notEqual(ranked[0],'gran') // Discovery gives an unvisited branch the first slot.
+  assert.equal(await session(guest),undefined)
+  assert.equal(await session(phone),undefined)
+  await preferences()
+  await tap('privateDining:off')
+  await page.locator('[data-a="privateDining:off"]').waitFor({state:'detached'})
+  assert.equal(await session(page),undefined)
   await tap('disconnectBilt')
   await page.locator('[data-a=disconnectBilt]').waitFor({ state: 'detached' })
+  await phone.reload()
+  await phone.locator('#app .mealart .seat').first().waitFor({timeout:7000})
+  assert.doesNotMatch(await phone.locator('#app').innerText(), /Bilt connected on another device/)
+  await phone.close()
   await page.reload()
   await tap('home')
   await page.getByText('Places to try', { exact: true }).waitFor()

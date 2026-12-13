@@ -1,9 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { argsFor, decodeToolResult, toolRequest } from '../netlify/server/member.mjs'
+import { sampleMember, sampleProfile } from './fixtures/dining.mjs'
 import {
-  sampleMember,
-  sampleProfile,
   exploreOrder,
   orderTiedSeats,
 } from '../netlify/server/dining-order.mjs'
@@ -56,12 +55,12 @@ test('a simulated member uses the real request builder and both MCP result forma
 })
 
 test('Explore uses stable per-diner ordering and only returns bookable neighborhood IDs', () => {
-  const feed = exploreOrder(venues, hash('a'), '', now)
-  assert.deepEqual(feed, exploreOrder(venues, hash('a'), '', now + 60000))
+  const feed = exploreOrder(venues, sampleProfile(venues, hash('a'), now), '', now)
+  assert.deepEqual(feed, exploreOrder(venues, sampleProfile(venues, hash('a'), now), '', now + 60000))
   assert.deepEqual(Object.keys(feed).sort(), ['date', 'order', 'slot'])
   assert.doesNotMatch(JSON.stringify(feed), privateFields)
   assert.deepEqual(feed.order.Tribeca.slice(0, 3), ['gran', 'nyc-50119865', 'white'])
-  const other = exploreOrder(venues, hash('b'), '', now)
+  const other = exploreOrder(venues, sampleProfile(venues, hash('b'), now), '', now)
   assert.equal(other.order.Tribeca[0], 'pep')
   for (const area of areas) {
     const ids = feed.order[area.label]
@@ -181,7 +180,7 @@ test('a shared restaurant with perks cannot displace a better vote or time', () 
   assert.deepEqual(seats, before)
 })
 
-test('meal views agree on the selected branch without sharing any supporting data', () => {
+test('real meal ties preserve order without consent and do not expose private data', () => {
   const date = nyClock(Date.now() + 2 * 86400000).date
   const input = { start: 1080, end: 1210, time: 1170, date, area: 'Tribeca', invite: true }
   const meal = create({ ...input, name: 'A', places: [gran, pep, white] }, 'a')
@@ -198,13 +197,13 @@ test('meal views agree on the selected branch without sharing any supporting dat
     }
   }
   join('b')
-  check(['a', 'b'], 'white')
+  check(['a', 'b'], 'gran')
   join('h')
-  check(['a', 'b', 'h'], 'white')
+  check(['a', 'b', 'h'], 'gran')
   act('h', 'vote', { pid: 'pep', vote: 1 })
   assert.equal(match(meal).open[0].pid, 'pep')
   act('a', 'slots', { pid: 'pep', date, times: [], count: 3 })
-  assert.equal(match(meal).open[0].pid, 'white')
+  assert.equal(match(meal).open[0].pid, 'gran')
   act('a', 'slots', { pid: 'white', date, times: [], count: 3 })
   assert.deepEqual(
     match(meal).open.map((o) => o.pid),

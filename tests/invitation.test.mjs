@@ -88,3 +88,79 @@ test('declining releases a pending request, hides a later booking and never allo
   assert.equal(getView(meal, guest).booked, undefined)
   assert.throws(() => act(guest, 'reply', yes), /closed/)
 })
+
+test('invites and agendas follow the time question, approvals, new party and final booking', async () => {
+  const { host, guest, meal, act, code, yes, agenda } = invitation(true)
+  const second = id(), newcomer = id()
+  const invite = () => getView(meal, newcomer, code)
+  const table = () => getView(meal, host)
+  const slots = count => act(host, 'slots', { pid:'gran', count, date:meal.date, times:[1185] })
+  assert.equal(invite().timing.state, 'planning')
+  for (const key of [guest, second]) act(key, 'join', { code, ...yes, diet:'Private', budget:75 })
+  slots(3)
+  const checkedAt = meal.places[0].checked
+  const timing = { original:1170, current:1185, state:'waiting', checkedAt, expiresAt:checkedAt + 900000 }
+  for (const key of [guest, second]) {
+    assert.deepEqual(invite().timing, timing)
+    assert.deepEqual(table().timing, timing)
+    assert.equal(invite().ask, undefined)
+    assert.equal(invite().open, undefined)
+    assert(!JSON.stringify(invite()).includes('Private'))
+    assert.equal((await agenda(host)).time, 1185)
+    const { ask } = getView(meal, key)
+    act(key, 'respond', { keyReply:ask.key, yes:true })
+  }
+  assert.deepEqual(invite().timing, { ...timing, state:'proposed' })
+  assert.equal((await agenda(guest)).done, false)
+  assert.throws(() => act(newcomer, 'join', { code, ...yes, replyTime:1170 }), /proposed time changed/)
+  act(newcomer, 'join', { code, name:'Jo', start:1140, end:1215, replyTime:1185 })
+  assert.equal(table().timing.state, 'planning')
+  assert.equal(table().timing.checkedAt, null)
+  assert.equal(table().proposal, undefined)
+  slots(4)
+  assert.equal(table().timing.state, 'proposed')
+  assert.deepEqual(getView(meal, guest).acceptedTimes, [1185])
+  act(host, 'confirm', { pid:'gran', time:1185, count:4, rev:meal.rev, confirmed:true })
+  assert.equal(table().timing.state, 'booked')
+  assert.equal(table().timing.expiresAt, null)
+  assert.equal(table().proposal, undefined)
+  assert.equal((await agenda(guest)).time, 1185)
+  assert.equal((await agenda(guest)).done, true)
+  assert.throws(() => getView(meal, id(), code), /closed/)
+})
+
+test('an expired check withdraws the question even without a revision, and a refreshed check needs a new key', () => {
+  const { host, guest, meal, act, code, yes } = invitation(true)
+  act(guest, 'join', { code, ...yes })
+  act(host, 'slots', { pid:'gran', count:2, date:meal.date, times:[1185] })
+  const p = meal.places[0]
+  p.source = 'Bilt'
+  p.checked -= 1000
+  const question = getView(meal, guest)
+  assert.equal(question.timing.expiresAt, p.checked + 300000)
+  p.checked -= 300000
+  assert.equal(getView(meal, id(), code).timing.state, 'planning')
+  assert.equal(getView(meal, guest).ask, null)
+  act(host, 'slots', { pid:'gran', count:2, date:meal.date, times:[1185] })
+  assert.throws(() => act(guest, 'respond', { keyReply:question.ask.key, yes:true }), /proposal has changed/)
+})
+
+test('changing a decline restores only that diner’s previous private hours and preferences', () => {
+  const { host, guest, meal, act, code, yes } = invitation(true)
+  act(guest, 'join', { code, ...yes, diet:'Personal', budget:75, cuisine:'Thai' })
+  act(guest, 'reply', { declined:true, start:1200, end:1200, budget:0 })
+  const { me } = getView(meal, guest)
+  assert.equal(me.start, yes.start)
+  assert.equal(me.end, yes.end)
+  assert.equal(me.budget, 75)
+  assert.equal(me.diet, 'Personal')
+  assert.equal(me.cuisine, 'Thai')
+  assert(!JSON.stringify(getView(meal, host)).includes('Personal'))
+  act(guest, 'reply', { start:yes.start, end:yes.end })
+  act(guest, 'reply', { budget:90 })
+  const saved = getView(meal, guest).me
+  assert.equal(saved.budget, 90)
+  assert.equal(saved.start, yes.start)
+  assert.equal(saved.diet, 'Personal')
+  assert.equal(saved.cuisine, 'Thai')
+})

@@ -94,15 +94,14 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm) {
     return 'scaleX(' + Math.min(1, width / columnWidth) + ')'
   }
   function underline() {
-    measure.textContent = input.value
+    measure.textContent = input.value || input.placeholder
     line.style.transform = scale(measure.getBoundingClientRect().width)
   }
   function align() {
-    track.style.setProperty('--gutter', wheel.offsetLeft + 'px')
+    form.style.setProperty('--gutter', wheel.offsetLeft + 'px')
     columnWidth = wheel.getBoundingClientRect().width
   }
   function fit() {
-    if (form.classList.contains("typing")) return
     phrase.style.removeProperty('font-size')
     const size = parseFloat(getComputedStyle(phrase).fontSize)
     const labels = items.slice(0, n)
@@ -257,7 +256,7 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm) {
   const search = page.querySelector('.city-search')
   let matches = [], active = -1, generation = 0, warmTimer
   void loadCities().then(indexData => {
-    if (!center.cityId || center.cityId === newYork || signal.aborted || index !== middle || motion || drag) return
+    if (!center.cityId || center.cityId === newYork || signal.aborted || index !== middle || motion || drag || form.classList.contains('typing')) return
     const nearby = indexData.nearby(center).filter(v=>v.cityId !== center.cityId)
     if (nearby.length < n-1) return
     const alternatives = nearby.slice(0,n-1)
@@ -280,15 +279,32 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm) {
     active = i
     const button = results.children[i]
     button.setAttribute('aria-selected','true')
-    button.scrollIntoView({block:'nearest'})
+    // Scroll only the matches, even when the software keyboard covers the page.
+    if (button.offsetTop < results.scrollTop) results.scrollTop = button.offsetTop
+    else if (button.offsetTop + button.offsetHeight > results.scrollTop + results.clientHeight)
+      results.scrollTop = button.offsetTop + button.offsetHeight - results.clientHeight
     input.setAttribute('aria-activedescendant',button.id)
     warmTimer = setTimeout(()=>warm(matches[i]),260)
   }
+  function positionResults() {
+    if (!form.classList.contains('typing') || !window.visualViewport) return
+    const { offsetTop, height } = window.visualViewport
+    const { top, bottom } = input.getBoundingClientRect()
+    const below = offsetTop + height - bottom
+    const above = top - offsetTop
+    const flip = below < 150 && above > below
+    form.classList.toggle('results-above', flip)
+    results.style.setProperty('--room', Math.max(0, (flip ? above : below) - 8) + 'px')
+  }
+  window.visualViewport?.addEventListener('resize', positionResults, {signal})
+  window.visualViewport?.addEventListener('scroll', positionResults, {signal})
   function startSearch() {
     form.classList.add('typing')
     wheel.classList.add('editing')
+    track.inert = true
     search.hidden = true
-    prefix.textContent = initialPrefix.replace(/ near$/, ' in')
+    underline()
+    positionResults()
   }
   search.onclick = () => {
     input.focus({preventScroll:true})

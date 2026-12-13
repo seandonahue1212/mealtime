@@ -11,8 +11,7 @@ export function termsAdvice(state) {
   }
 }
 
-// Show the same rule on the shortlist and the reservation page. Only the
-// restaurant's minimum is binding. Rounding the split up keeps it covered.
+// Round the per-diner estimate up to cover the restaurant's group minimum.
 export function partyPricing(place, count, quote) {
   if (!count) return {}
   if (place.termsUnclear || place.policyReview) return {summary:'Confirm current terms with the restaurant'}

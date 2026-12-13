@@ -439,8 +439,6 @@ async function refresh() {
     if (!sameReview || disputeChanged) pages.clear()
     m = v
     saveMeal()
-    // The table behind restaurant details remains mounted for swipe-back.
-    for (const p of changed) updatePartyRule(p)
     // Evidence alone should not close a menu or interrupt an active form.
     if (sameReview && !autoChanged && v.checking===last.checking && v.rev === last.rev && !disputeChanged && screen !== 'reserve') {
       const panel = $('.reservation-terms')
@@ -876,10 +874,7 @@ function loadPolicy(pid) {
         // Matching runs on the server. Reconcile after the public check,
         // without keeping a diner waiting to reply or see the shortlist.
         const place = m?.places?.find(p => p.id === pid)
-        if (place?.rule) {
-          updatePartyRule(place)
-          void refresh()
-        }
+        if (place?.rule) void refresh()
       })
       .finally(() => policyReads.delete(pid)))
   }
@@ -1842,10 +1837,6 @@ function partyTerms(p) {
   if (!summary) return p.terms || termsAdvice(p.termsState)
   return (policyResult(p)?.status === 'verified' ? '' : 'Saved terms · ') + summary
 }
-function updatePartyRule(p) {
-  for (const rule of document.querySelectorAll('.party-rule[data-a="detail:' + CSS.escape(p.id) + '"] span'))
-    rule.textContent = partyTerms(p)
-}
 function mealChecks(p) {
   const note = needsTermsCheck(p) ? 'Confirm costs directly before deciding. ' :
     m.me.budget && p.id === 'gran' && m.me.budget < p.price ? 'Family style is above your limit. ' :
@@ -1918,7 +1909,7 @@ function table() {
   pickedTime = null
   const canShare = m.host || m.invite
   draw(`${bar('home', '', canShare ? 'share' : 'options', canShare ? 'Share' : 'Ellipsis')}<div class="pad">
- <div class=mid><h1>${e(m.title)}</h1><div class="sm table-when">${when(m.date)} · <strong>${timeLabel()}</strong></div></div>
+ <div class=mid><h1>${e(m.title)}</h1><div class="sm table-when">${when(m.date)} · <span>${timeLabel()}</span></div></div>
  ${m.zone || !sorted.length ? b('map', ic('MapPin', 16) + e(areaLabel(m)), 'link mid-link') : ''}
  ${tableArt()}
  <div class=tools>${tool('in', 'PencilLine', 'My reply')}${tool('chat', 'MessageCircle', 'Chat')}${tool('map', 'Map', 'Map')}${sorted.length ? tool('vote', 'Heart', 'Vote') : ''}${tool('options', 'Ellipsis', 'More')}</div>
@@ -1946,7 +1937,7 @@ function table() {
        p,
        i,
      ) => `${i === 0 && m.open.length ? '' : i > 0 && fit(sorted[i - 1]) && !fit(p) ? '<h2>Other options</h2>' : ''}
- <div class="between choice">${place(p, 'detail:' + p.id, status(p))}${m.host && fit(p) ? b('select:' + p.id, ic(selected === p.id ? 'CircleCheck' : 'Circle', 24, selected === p.id ? red : '#948d8e'), 'ball', `aria-pressed="${selected === p.id}" aria-label="Choose ${e(p.name)}"`) : ''}</div>${partyTerms(p) ? b('detail:' + p.id, '<span>' + e(partyTerms(p)) + '</span>' + ic('ChevronRight',15), 'party-rule') : ''}`,
+ <div class="between choice">${place(p, 'detail:' + p.id, status(p))}${m.host && fit(p) ? b('select:' + p.id, ic(selected === p.id ? 'CircleCheck' : 'Circle', 24, selected === p.id ? red : '#948d8e'), 'ball', `aria-pressed="${selected === p.id}" aria-label="Choose ${e(p.name)}"`) : ''}</div>`,
    )
    .join('')}
  </div>

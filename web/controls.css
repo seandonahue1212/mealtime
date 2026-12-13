@@ -243,7 +243,7 @@ button[aria-busy='true']:not(.btn) {
   gap: 2px;
 }
 
-:is(.branch, .party-rule, .area-results button, .agenda-action)[data-contact] {
+:is(.branch, .area-results button, .agenda-action)[data-contact] {
   background-color: #fdf3f4;
 }
 .pref-trigger[data-contact], .pref-list button:active {

@@ -22,7 +22,7 @@ async function review(engine) {
       email:randomBytes(8).toString('hex')+'@example.com', password:randomBytes(20).toString('hex'),
     })
     const meal = await api('create', {
-      username:account.username, title:'Dinner', area:'Tribeca', time:1140, start:1080, end:1200,
+      username:account.username, title:'Dinner', area:'Tribeca', time:1170, start:1080, end:1200,
       date:new Date(Date.now()+7*86400000).toISOString().slice(0,10),
       places:Array.from({length:7}, (_,i) => ({name:'Restaurant ' + (i+1)})),
     })
@@ -51,6 +51,11 @@ async function review(engine) {
       }))
     }
     await page.goto(url + '/#meal/' + meal.id)
+    const time = page.locator('main .table-when span')
+    assert.equal(await time.innerText(), 'Preferred 7:30 PM')
+    assert.ok(await time.evaluate(el => getComputedStyle(el).fontWeight === getComputedStyle(el.parentElement).fontWeight))
+    assert.equal(await page.locator('main .party-rule').count(), 0)
+    await shot('table')
     await tap('add')
     await page.locator('main #restaurant-query').fill('Keens Steakhouse')
     await page.locator('main .branch').filter({hasText:'Keens Steakhouse'}).first().tap()
@@ -71,6 +76,7 @@ async function review(engine) {
     await tap('custom')
     await checkAddition('Another restaurant', false)
     assert.equal(await rows.count(), 10)
+    assert.equal(await page.locator('main .party-rule').count(), 0)
     await page.emulateMedia({reducedMotion:'no-preference'})
     await page.goto(url + '/#meals')
     await tap('new')

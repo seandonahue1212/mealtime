@@ -1390,25 +1390,10 @@ details[open] > summary svg:last-child {
 }
 .agenda-action small { color: var(--m); font-size: 14px; margin-top: 2px }
 .invite-context { color: var(--r); margin: 12px auto; font-weight: 600 }
-.choice:has(+ .party-rule) { border: none }
 .choice:has([aria-pressed=true]) .place .sm {
   color: var(--r);
   font-weight: 600;
 }
-.party-rule {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  gap: 8px;
-  min-height: 44px;
-  font: 550 14px/1.35 var(--n);
-  text-align: left;
-  color: var(--b);
-  padding: 4px 8px 10px 0;
-  border-bottom: 1px solid var(--l);
-}
-.party-rule svg { flex: none; color: var(--r) }
 
 .pref-trigger {
   display: flex;
@@ -1563,7 +1548,7 @@ body:has(.pref-menu[open]) { overflow: hidden; }
 }
 
 .table-when { font-size: 15px; text-wrap: balance; }
-.table-when strong { color: var(--b); }
+.table-when span { color: var(--b); }
 .party-share {
   font-size: 15px;
   font-weight: 650;

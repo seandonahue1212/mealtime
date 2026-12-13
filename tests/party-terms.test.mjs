@@ -15,7 +15,7 @@ test('the sixth place setting activates a group minimum and a per-diner estimate
   assert.match(partyPricing(white, 7).detail, /\$357\.15 each/)
 })
 
-test('the shortlist and terms apply the same recommendation and requirement', () => {
+test('the pricing summary and details apply the same recommendation and requirement', () => {
   for (const [count, rule] of [[5, 'Optional'], [6, 'Recommended'], [11, 'Recommended'], [12, 'Required']]) {
     const { summary, detail } = partyPricing(gran, count)
     assert.ok(summary.includes('$95 each') && summary.includes(rule))

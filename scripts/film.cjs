@@ -226,7 +226,7 @@ body{margin:0;background:#f7f4ef;font:34px DM,Arial;color:#221f21}aside{position
     await tap('explore')
     await show(host)
     await cue(6)
-    await f.getByText(/2,500 group minimum.*416\.67/).first().evaluate(el=>el.scrollIntoView({block:'center'}))
+    await el('detail:white').getByText('Over the group budget').evaluate(el=>el.scrollIntoView({block:'center'}))
     await wait(4200)
     await tap('detail:gran')
     await cue(7)

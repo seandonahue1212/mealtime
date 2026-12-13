@@ -340,8 +340,6 @@ export function animatePrimaryAction(page, start, origin, button, addedPlace) {
       { opacity:1, offset:.62 },
       { opacity:1, transform:'none' },
     ], { delay:85, duration:365, easing:'cubic-bezier(.2,.75,.25,1.06)', fill:'backwards' }))
-    const terms = addedPlace.nextElementSibling
-    if (terms?.matches('.party-rule')) enter(terms, -6, 150)
     return animations
   }
   const carryTitle = title && heading && title.value.trim() === heading.textContent &&

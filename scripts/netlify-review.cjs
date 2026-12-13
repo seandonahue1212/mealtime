@@ -210,8 +210,15 @@ async function scenario(hostContext, guestContext, owner, diners, { restricted, 
   check(six.statuses.white === 'review' && !six.places.some(p => p.policyReview), 'Expected a price conflict at six')
   for (const page of [host, guest]) {
     const text = await page.locator('#app').innerText()
-    check(text.includes('$2,500') && text.includes('$416.67') && !text.includes('$100'), 'Wrong public price or private cap exposed')
-    check(text.includes('$95') && /recommended/i.test(text), 'Missing Gran Morsi recommendation')
+    check(!/\$(2,500|416\.67|95|100)/.test(text) && text.includes('Over the group budget'), 'Unexpected shortlist pricing or missing budget status')
+    await tap(page, 'detail:white')
+    const terms = await page.locator('#app .reservation-terms').innerText()
+    check(terms.includes('$2,500') && terms.includes('$416.67') && !terms.includes('$100'), 'Wrong public price or private cap exposed')
+    await tap(page, 'table')
+    await tap(page, 'detail:gran')
+    const menu = await page.locator('#app .reservation-terms').innerText()
+    check(menu.includes('$95') && /recommended/i.test(menu), 'Missing Gran Morsi recommendation')
+    await tap(page, 'table')
   }
   console.log(`${restricted ? 'Restricted' : 'Open'} QR join reached six in ${elapsed} ms. Old times expired. $2,500 at six, $416.67 each.`)
   step = 'checking who receives the sample 7:45 request'

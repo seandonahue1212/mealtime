@@ -77,18 +77,21 @@ async function run() {
     await shot('feed')
     const firstPhoto = rows.first().locator('img')
     const startY = (await firstPhoto.boundingBox()).y
+    const checkGingham = async (expectedOpacity) => {
+      const opacity = await page.locator('main .explore-dock').evaluate(dock => {
+        const gingham = getComputedStyle(dock, '::before')
+        if (gingham.height !== '166px') throw new Error('Unexpected gingham height ' + gingham.height)
+        return gingham.opacity
+      })
+      assert.equal(Number(opacity), expectedOpacity)
+    }
     const checkOpening = async (fraction, gingham, moved = 0) => {
       const photo = await firstPhoto.boundingBox()
       assert.ok(Math.abs(photo.width - 393 * fraction) < 1)
       assert.ok(Math.abs(photo.x * 2 + photo.width - 393) < 1)
       assert.ok(Math.abs(photo.y - (startY - moved)) < 1, 'Unexpected photo position ' + photo.y)
       assert.ok(Math.abs((await page.locator('main .explore-head').boundingBox()).y + moved) < 1)
-      const opacity = await page.locator('main .explore-dock').evaluate(dock => {
-        const gingham = getComputedStyle(dock, '::before')
-        if (gingham.height !== '166px') throw new Error('Unexpected gingham height ' + gingham.height)
-        return gingham.opacity
-      })
-      assert.equal(Number(opacity), gingham)
+      await checkGingham(gingham)
     }
     const scroll = async (y) => page.evaluate(async y => {
       scrollTo(0, y)
@@ -503,6 +506,8 @@ async function run() {
     await pan.evaluate(el=>el.getAnimations()[0]?.finished)
     assert.equal(await pan.evaluate(el=>getComputedStyle(el).opacity),'1')
     assert.equal(await pan.evaluate(el=>el.querySelector('.saute-skillet').getAnimations().length),0)
+    assert.equal(await rows.count(), 0)
+    await checkGingham(1)
     await page.emulateMedia({reducedMotion:'no-preference'})
     await page.waitForFunction(()=>document.querySelector('main .saute-skillet').getAnimations().length>0)
     await pan.evaluate(el=>{
@@ -511,6 +516,7 @@ async function run() {
         anim.currentTime = 920
       }
     })
+    await checkGingham(1)
     await shot('saute')
     await tap('browse')
     await page.locator('main #restaurant-results .saute-pan').waitFor()
@@ -583,6 +589,7 @@ async function run() {
     assert.equal(await pan.evaluate(el => el.querySelector('.saute-skillet').getAnimations().length), 1)
     const loader = await pan.boundingBox()
     assert.ok(loader.y + loader.height <= (await page.locator('main .explore-dock').boundingBox()).y)
+    await checkGingham(0)
     await shot('nearby-pan')
     nextCity.resolve()
     await rows.nth(9).waitFor({state:'attached'})

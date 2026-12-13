@@ -64,7 +64,6 @@ let account,
   returnTo,
   loading = false,
   retry,
-  snack,
   day = '',
   viewVote = 0,
   pickedTime,
@@ -186,11 +185,6 @@ function decision(message, label) {
     dialog.showModal()
   })
 }
-function toast(s) {
-  document.getElementById('toast').textContent = s
-  clearTimeout(snack)
-  snack = setTimeout(() => (document.getElementById('toast').textContent = ''), 3800)
-}
 const modalPages = [
   'areaPicker',
   'cityMap',
@@ -209,7 +203,7 @@ const modalPages = [
   'create',
 ]
 
-const explore=createExplorer({b,ic,e,draw,accountButton,app,go,toast,watchVenues,warmMenu,currentPosition,
+const explore=createExplorer({b,ic,e,draw,accountButton,app,go,watchVenues,warmMenu,currentPosition,
   preferences: () => ({ cuisine: account?.cuisine, favorites: account?.favorites, feed: connected() && biltState.dining ? feed : null }),
 })
 const onAgenda = () => !!account && !mid && ['explore','home'].includes(screen)
@@ -217,8 +211,7 @@ const watchAgenda = agendaWatch(onAgenda, async () => {
   const before = meals, owner = account
   const { date, time } = nyClock()
   const stale = feed?.date !== date || feed.slot !== period(time / 60)[0]
-  const data = await api('session', stale ? { feed: true } : {}).catch(error => { syncStatus(true); throw error })
-  syncStatus(false)
+  const data = await api('session', stale ? { feed: true } : {})
   if (!onAgenda() || owner !== account || meals !== before) return
   if (data.account?.username !== account.username) return location.reload()
   if ('feed' in data) feed = data.feed
@@ -405,12 +398,7 @@ function connect() {
     retry = setTimeout(connect, 4000)
   }
 }
-let missedUpdate = false, readingMeal = false, syncFailed = false
-function syncStatus(failed) {
-  if (syncFailed === failed) return
-  syncFailed = failed
-  toast(failed ? 'Connection lost. Showing the last update. Retrying…' : 'Back online. Plan refreshed.')
-}
+let missedUpdate = false, readingMeal = false
 async function refresh(updatedMeal) {
   if (!mid || !m || loading || document.hidden) return
   if (readingMeal) { missedUpdate = true; return }
@@ -420,7 +408,6 @@ async function refresh(updatedMeal) {
   try {
     const v = updatedMeal ?? await api('read')
     if (last !== m || token !== account || !v.rev || v.rev < m.rev) return
-    syncStatus(false)
     const previousPlace = p => last.places?.find(place => place.id === p.id)
     const expired = v.places?.some(p => {
       const previous = previousPlace(p)?.times
@@ -431,7 +418,6 @@ async function refresh(updatedMeal) {
     const menuChanged = v.menuQuote?.version !== last.menuQuote?.version
     const autoChanged = v.autoUntil !== last.autoUntil || v.autoPaused !== last.autoPaused
     if (v.rev === m.rev && !menuChanged && !timingChanged && !expired && !changed.length && !autoChanged && v.checking===last.checking) return
-    if (expired && !v.booked && !v.checking && last.guests?.length===v.guests?.length) toast('Availability changed. Recheck before booking.')
     const sameReview = !menuChanged && !timingChanged && !expired && v.bookingRev != null && v.bookingRev === last.bookingRev
     const disputeChanged = changed.some(p => !!p.policyReview !== !!previousPlace(p)?.policyReview ||
       p.termsState !== previousPlace(p)?.termsState ||
@@ -460,15 +446,13 @@ async function refresh(updatedMeal) {
     if (last.proposal?.pid !== v.proposal?.pid || last.proposal?.time !== v.proposal?.time) selected = pickedTime = null
     if (v.pending && !last.pending) return go('pending')
     if (screen === 'rsvp' && v.agreement?.id !== last.agreement?.id && !v.booked) {
-      toast('The plan changed. Review it again.')
       return go(v.invited ? 'invitation' : 'table')
     }
     if (v.dateVersion !== last.dateVersion && ['rsvp','receipt','checkout','edit'].includes(screen)) {
-      toast('The date changed. Review the new date before continuing.')
       return go(v.invited ? 'invitation' : 'table')
     }
     if (screen === 'rsvp' && timingChanged && !v.booked && !v.reserving && !v.closedForMe) {
-      updateReplyTime(last)
+      updateReplyTime()
     }
     if (v.invited || v.pending) {
       if (screen === 'rsvp' && v.timing?.state === 'reserving') return go('invitation')
@@ -479,7 +463,6 @@ async function refresh(updatedMeal) {
       history.replaceState(null, '', '#meal/' + mid)
       return go(v.ask ? 'ask' : 'table')
     }
-    if (v.me && v.version !== last.version && !v.booked && !last.pending) toast('The plan changed. Check the latest details.')
     if (v.me?.declined && !last.me?.declined) return go('table')
     if (last.booked && !v.booked && v.me) return go('table')
     if (v.booked && !last.booked && v.me) return go('table')
@@ -489,11 +472,9 @@ async function refresh(updatedMeal) {
       (screen === 'pick' && (previewBack === 'add' || (previewBack === 'cityMap' && cityBack === 'add'))))) return go('table')
     if (['review','reserve','manageBooking'].includes(screen)) {
       if (screen === 'review' && resumeConfirmation(lastReview)) return
-      toast('The meal changed. Review the table again.')
       return go('table')
     }
     if (screen === 'slots' && (v.guests.length !== last.guests.length || v.date !== last.date)) {
-      toast('The meal changed. Recheck the table.')
       return go('table')
     }
     if ((screen === 'detail' || screen === 'drop') && !v.places?.some((p) => p.id === focused)) return go('table')
@@ -510,19 +491,18 @@ async function refresh(updatedMeal) {
       pages.clear()
       return go('closed')
     }
-    if (m === last) syncStatus(true)
   } finally {
     readingMeal = false
     if (!loading && missedUpdate) { missedUpdate = false; void refresh() }
   }
 }
 setInterval(refresh, 5500)
-window.addEventListener('offline', () => { disconnect(); syncStatus(true) })
+window.addEventListener('offline', disconnect)
 window.addEventListener('online', () => {
   if (!sessionReady) return run(boot)
   connect()
   if (mid) void refresh()
-  else { syncStatus(false); watchAgenda() }
+  else watchAgenda()
 })
 window.addEventListener('pageshow', () => { if (mid) void refresh() })
 document.addEventListener('visibilitychange', () => {
@@ -600,7 +580,6 @@ async function openMeal(i, c = '', navigate = go) {
     navigate('checkout')
     return checkCart(false)
   }
-  if(c==='question' && !m.ask) toast('That time question has closed. Here’s the latest plan.')
   navigate(
     m.closed
       ? 'closed'
@@ -926,7 +905,7 @@ async function syncConnection() {
       render()
       scrollTo(0, top)
     }
-  } catch { /* The meal connection has its own retry and offline indicator. */ }
+  } catch { /* Meal updates retry separately. */ }
   finally { pollingConnection = false }
 }
 setInterval(syncConnection, 20000)
@@ -1686,7 +1665,7 @@ function profilePage() {
 }
 
 const replyHeading = () => when(m.date) + ' · ' + timeLabel() + ' · ' + areaLabel(m)
-function updateReplyTime(last) {
+function updateReplyTime() {
   const form = $('#reply')
   if (!form) return
   $('#reply-time').textContent = replyHeading()
@@ -1697,7 +1676,6 @@ function updateReplyTime(last) {
     start.value = start.defaultValue = hm(Math.max(0, time - 45))
     end.value = end.defaultValue = hm(Math.min(1439, time + 30))
   }
-  if (time !== (last.timing?.current ?? last.time)) toast('Time changed to ' + fmt(time) + '. Review your hours.')
 }
 function rsvp() {
   const u = m.me?.id ? m.me : (account||{}),
@@ -2436,7 +2414,7 @@ function render() {
 }
 function form(sel) {
   const f = $(sel)
-  if (!f.reportValidity()) throw Error('Fill in the required fields.')
+  if (!f.reportValidity()) throw new DOMException('Invalid form', 'AbortError')
   return Object.fromEntries(new FormData(f))
 }
 function keep() {
@@ -2455,7 +2433,6 @@ async function shareText(text, url) {
     return window.webkit.messageHandlers.share.postMessage(text + (url ? '\n' + url : ''))
   if (navigator.share) return navigator.share({ text, ...(url ? { url } : {}) })
   await navigator.clipboard.writeText(text + (url ? '\n' + url : ''))
-  toast('Copied')
 }
 function calendar() {
   const dt = new Date(seatingInstant(m.date, m.booked.time, m.timeZone)),
@@ -2513,7 +2490,7 @@ async function authenticate() {
   loadAccount(await api(signup ? 'signup' : 'signin', details))
   if(transfer){
     try{await setAlerts(api,true);set('alerts',account.username)}
-    catch{storage.removeItem('alerts');toast('Enable alerts again in Meal details.')}
+    catch{storage.removeItem('alerts')}
   }
   return signedIn(signup)
 }
@@ -2614,7 +2591,7 @@ async function action(cmd, source) {
       meals = meals.filter(v => v.id !== i)
       render()
       if (keyboard) ($('.meal-row') || $('[data-a=new]')).focus({ preventScroll: true })
-      return toast(meal.done ? 'Removed from your list. Your reservation is unchanged.' : 'Removed from your list.')
+      return
     }
     case 'open':
       return openMeal(i, '', push)
@@ -2639,7 +2616,7 @@ async function action(cmd, source) {
         go('login')
         $('#credentials [name=email]').value = data.email
       }
-      return toast('Email linked. Use your current password to sign in.')
+      return
     }
     case 'profile':
       return push('profile')
@@ -2651,12 +2628,10 @@ async function action(cmd, source) {
       account = saved.account
       feed = saved.feed
       pages.clear()
-      toast('Profile saved.')
       return pageBack === 'explore' ? go('explore') : home()
     }
     case 'returnLink':
-      await navigator.clipboard.writeText(location.origin + '/#meal/' + mid)
-      return toast('Copied. Open in this browser or sign in to return to your seat.')
+      return navigator.clipboard.writeText(location.origin + '/#meal/' + mid)
     case 'nudgeGroup':
       return shareText('Please check our latest dinner plan in Mealtime.', location.origin + '/#meal/' + mid)
     case 'toggleAlerts': {
@@ -2664,8 +2639,7 @@ async function action(cmd, source) {
       await setAlerts(api,enable)
       set('alerts',enable?account.username:null)
       pages.clear()
-      render()
-      return toast(enable?'Dinner alerts on':'Dinner alerts off')
+      return render()
     }
     case 'inviteLogin':
       return requireAccount('in','invitation','login')
@@ -2705,8 +2679,7 @@ async function action(cmd, source) {
       const ok=!account.favorites?.some(p=>p.id===i)
       account=(await api('favorite',{pid:i,ok})).account
       pages.clear()
-      render()
-      return toast(ok?'Saved to favorites':'Removed from favorites')
+      return render()
     }
     case 'repeat': {
       if(!m.host) return
@@ -2782,10 +2755,7 @@ async function action(cmd, source) {
         .filter(p => p.id && !m.places.some(v => sameVenue(p, v))).slice(0,20).map(p => p.id)
       const pick = ids.length && await api('backup', {rev, ids})
       if (meal !== mid || rev !== m?.bookingRev) return
-      if (!pick?.id) {
-        toast('No nearby match found. Try another restaurant.')
-        return action('add')
-      }
+      if (!pick?.id) return action('add')
       const details = pick.checked ? 'Bilt found ' + fmt(pick.time) + '. No seat held. We’ll recheck.' :
         'Availability still needs checking.'
       const note = pick.known ? 'Checked against known group rules.' : termsAdvice(pick.termsState) || 'Group terms are unverified.'
@@ -2811,7 +2781,7 @@ async function action(cmd, source) {
       if (source.dataset.auto !== 'true') {
         delete draft.choice
         render()
-        return toast('Time updated. Complete this reservation directly with the provider.')
+        return
       }
       draft.choice = { mode:'reserve', index, name:p.name,
         count:Number(draft.diners), date:draft.date, time:draft.time }
@@ -2910,8 +2880,7 @@ async function action(cmd, source) {
       await invite()
       return screen === 'create' ? go('share') : push('share')
     case 'copy':
-      await navigator.clipboard.writeText(link)
-      return toast('Invitation copied')
+      return navigator.clipboard.writeText(link)
     case 'send':
       return shareText(m.title + ' · ' + when(m.date) + ' · ' + timeLabel() + '\n' + inviteStatus(), link)
     case 'reopen':
@@ -2998,7 +2967,7 @@ async function action(cmd, source) {
       if(!lastReview || lastReview.rev!==m.bookingRev) return go('table')
       const p=find(lastReview.pid)
       const text=[p.name,p.address||m.area,m.date,fmt(lastReview.time)+' local time',lastReview.count+' guests'].join(' · ')
-      try {await navigator.clipboard.writeText(text);return toast('Copied booking details')}
+      try {await navigator.clipboard.writeText(text);return}
       catch{return shareText(text)}
     }
     case 'proceed': {
@@ -3015,7 +2984,6 @@ async function action(cmd, source) {
       await change('confirmTerms', {...reviewed, checked:find(reviewed.pid).checked, date:m.date, cents,
         confirmed:form.elements.accepted.checked})
       if (!m.open.some(s => s.pid === reviewed.pid && s.time === reviewed.time)) {
-        toast('This table doesn’t fit the group. Review another option.')
         return go('table')
       }
       selected = reviewed.pid
@@ -3113,7 +3081,7 @@ async function action(cmd, source) {
     case 'planTime':
       if (!lastAvailability || Date.now()-lastAvailability.checked>=300000) {
         availabilityPage()
-        return toast('Please check Bilt again for fresh availability.')
+        return
       }
       previewPlace = catalog.find(p=>p.id===tableQuery.pid)
       previewBack = 'availability'
@@ -3156,7 +3124,7 @@ async function action(cmd, source) {
       await change('autoCheck',{enabled:i==='enable'})
       pages.clear()
       render()
-      return toast(m.autoCheck?'Automatic checks on':'Automatic checks off')
+      return
     case 'resolveBooking':
       await change('resolveBooking', {rev:m.rev, exists:i==='yes'})
       return go('table')
@@ -3217,9 +3185,7 @@ async function action(cmd, source) {
         saveMeal()
       }
       if (!enabled) storage.setItem('diningOff',String(Date.now()))
-      render()
-      return toast(!enabled ? 'Private preferences cleared.' : biltState.dining ?
-        'Private preferences on for this session.' : 'No verified dining matches. Your usual order is unchanged.')
+      return render()
     }
     case 'disconnectBilt':
       feed = null
@@ -3242,8 +3208,29 @@ async function action(cmd, source) {
   }
 }
 
+// Keep blocking errors with the form or transaction that failed.
+function clearActionError() {
+  $('.action-error')?.remove()
+}
+function showActionError(button, message) {
+  if (/availability changed/i.test(message)) return
+  const form = button.form || $('form')
+  if (!form && !['add','reserve','checkout','review'].includes(screen)) return
+  const error = document.createElement('p')
+  error.className = 'action-error'
+  error.setAttribute('role', 'alert')
+  error.textContent = message
+  const row = button.closest('.restaurant-result')
+  if (row) row.after(error)
+  else if (button.closest('.foot') || button.form) button.before(error)
+  else (form || button.parentElement).append(error)
+  error.scrollIntoView({block:'nearest'})
+}
+app.addEventListener('input', clearActionError)
+
 async function run(f, button) {
   if (loading) return
+  if (button) clearActionError()
   loading = true
   let restore
   const transition = pages.buttonTransition(button)
@@ -3261,9 +3248,12 @@ async function run(f, button) {
       lastAvailability = null
       if (['bilt','connection','availability'].includes(screen)) m ? go('table') : home()
     }
-    if (err.name === 'TimeoutError' || err.name === 'TypeError')
-      toast('Connection interrupted. Check the latest plan before trying again.')
-    else if (err.name !== 'AbortError') toast(screen === 'checkout' ? err.message : planningMessage(err.message))
+    if (button && err.name !== 'AbortError' && button.isConnected) {
+      const message = err.name === 'TimeoutError' || err.name === 'TypeError'
+        ? 'Connection interrupted. Check the latest plan before trying again.'
+        : screen === 'checkout' ? err.message : planningMessage(err.message)
+      showActionError(button, message)
+    }
     if (!sessionReady) {
       draw('<div class=pad><h1>Couldn’t load meals</h1><p class=copy>Check your connection and try again.</p>' + b('reload','Try again') + '</div>')
     } else if (!app.textContent.trim()) home()
@@ -3306,7 +3296,6 @@ app.addEventListener('change', (event) => {
     if ($('#setupTables')) $('#setupTables').textContent = 'Choose a date and time.'
     return
   }
-  if (document.getElementById('toast').textContent === futureMessage) toast('')
   const title = $('#plan [name=title]')
   const automatic = title.value === title.placeholder
   draft[input.name] = input.name === 'date' ? input.value : mins(input.value)
@@ -3468,9 +3457,8 @@ async function checkTables(pid, remaining) {
     if (mid !== meal) return
     if (loading) missedUpdate = true
     else await refresh(result)
-  } catch (error) {
+  } catch {
     if (mid !== meal) return
-    toast(error.name === 'Error' ? planningMessage(error.message) : 'Couldn’t check tables. Try again.')
     if (loading) missedUpdate = true
     else await refresh()
   }
@@ -3502,7 +3490,6 @@ async function recoverBooking(err) {
   bookingPreview=null
   await openMeal(mid,code)
   if(!m.reserving && !m.booked && connected() && /no longer available|method changed|terms changed|declined this reservation/i.test(err.message)){
-    toast('That seating changed. Checking alternatives…')
     return checkBiltTables()
   }
   throw err

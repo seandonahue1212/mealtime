@@ -36,24 +36,10 @@
     conic-gradient(from 135deg at 50% 0, #000 90deg, transparent 0) top / 14px 9px repeat-x,
     conic-gradient(from -45deg at 50% 100%, #000 90deg, transparent 0) bottom / 14px 9px repeat-x;
 }
-#toast {
-  position: fixed;
-  left: 50%;
-  top: calc(12px + var(--screen-top));
-  transform: translateX(-50%);
-  z-index: 20;
-  border-radius: 20px;
-  background: #222;
-  color: white;
-  font-size: 14px;
-  text-align: center;
-  width: max-content;
-  max-width: 90%;
-  padding: 10px 17px;
-  pointer-events: none;
-}
-#toast:empty {
-  display: none;
+.action-error {
+  color: var(--r);
+  font-size: 15px;
+  margin-block: 6px 12px;
 }
 .pop {
   padding: 15px;

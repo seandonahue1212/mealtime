@@ -223,9 +223,6 @@ button[aria-busy='true']:not(.btn) {
   .toggle[data-contact] input:checked:before {
     transform: translateX(19px) scale(1.09, 0.94);
   }
-  #toast:not(:empty) {
-    animation: appear 150ms ease-out;
-  }
   @keyframes appear {
     from {
       opacity: 0.3;

@@ -24,8 +24,12 @@ async function review(engine) {
         name:'Blue Cafe',address:'11 Main St',kind:'Cafe',lat:42.36,lon:-71.06,photos:[],reviewed:true}}] : []
       return route.fulfill({body:[...batch,{done:true}].map(row=>JSON.stringify(row)+'\n').join('')})
     })
-    await page.route('**/api', route => route.request().postDataJSON()?.action === 'planPolicy' ?
-      route.fulfill({json:{walk:true}}) : route.continue())
+    await page.route('**/api', route => {
+      const action = route.request().postDataJSON()?.action
+      if (action === 'planPolicy') return route.fulfill({json:{walk:true}})
+      if (action === 'create') return route.fulfill({status:400,json:{error:'Choose a different location.'}})
+      return route.continue()
+    })
     const {account} = await api('signup', {
       email:randomBytes(8).toString('hex')+'@example.com', password:randomBytes(20).toString('hex'),
     })
@@ -101,7 +105,15 @@ async function review(engine) {
     await page.emulateMedia({reducedMotion:'no-preference'})
     await page.goto(url + '/#meals')
     await tap('new')
+    assert.equal(await page.locator('#toast').count(), 0)
+    await page.fill('main #where', 'Test area')
+    await page.locator('main [data-a=saveplan]').press('Enter')
+    const error = page.locator('main .action-error')
+    await error.waitFor()
+    assert.equal(await error.innerText(),'Choose a different location.')
+    assert.equal(await error.evaluate(el => getComputedStyle(el).position), 'static')
     await page.fill('main #where', 'Tribeca')
+    assert.equal(await error.count(), 0)
     await tap('newplace')
     await page.locator('main #restaurant-query').fill('One White Street')
     await page.locator('main .branch').filter({hasText:'One White Street'}).first().tap()

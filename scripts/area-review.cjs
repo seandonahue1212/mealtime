@@ -282,8 +282,8 @@ async function review() {
     await shot(guest, 'guest-failure')
     console.log(
       errors,
-      await host.locator('#toast').allTextContents(),
-      await guest.locator('#toast').allTextContents(),
+      await host.locator('.action-error').allTextContents(),
+      await guest.locator('.action-error').allTextContents(),
     )
     throw e
   } finally {

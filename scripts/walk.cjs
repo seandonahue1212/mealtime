@@ -37,7 +37,7 @@ const browserPath = process.env.BROWSER
         await p.evaluate(() => [
           document.body.scrollWidth,
           document.body.scrollHeight,
-          document.querySelector('#toast').textContent,
+          document.querySelector('.action-error')?.textContent,
         ]),
       )
     }

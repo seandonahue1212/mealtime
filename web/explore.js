@@ -85,7 +85,7 @@ export function feedOrder(list, center, district, hour, feed, day, cuisine, favo
     return order(places, center, hour, priority, day, cuisine, places.length)
   })
 }
-export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, watchVenues, warmMenu, preferences, currentPosition }) {
+export function createExplorer({ b, ic, e, draw, accountButton, app, go, watchVenues, warmMenu, preferences, currentPosition }) {
   let state, watch, previews, cleanup, saved, selected
   let locationRequest = 0, locating = false, localPlaces
   // The heading can wrap, and a signed-in diner may also have a meal alert.
@@ -205,7 +205,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
   function choose(p, save) {
     if (!state) return
     warm(p)
-    if (!geoOK(p)) return toast('Choose a different area.')
+    if (!geoOK(p)) return
     if (p !== state.center || locating) {
       locationRequest++
       locating = false
@@ -262,8 +262,6 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
         rememberLocation(place)
         if (btn && app.contains(btn)) return choose(selected, false)
         if (!state) warm(selected, true)
-      } else if (btn && app.contains(btn)) {
-        toast('Location Unavailable, please choose')
       }
       locating = false
       // A permission prompt can resolve underneath the picker or another page.

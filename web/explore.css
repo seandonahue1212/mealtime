@@ -196,6 +196,13 @@ body {
   color: var(--r);
   animation: pan-appear 120ms 420ms both;
 }
+.saute-pan > ellipse {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: translate(-2px, -1px) scaleX(.9);
+  opacity: .18;
+  filter: blur(1px);
+}
 @keyframes pan-appear {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -216,6 +223,17 @@ body {
   }
   .saute-leaf { --turn: -250deg; }
   .saute-slice { --turn: 190deg; }
+  .saute-pan > ellipse {
+    animation: pan-shadow 1.25s 420ms infinite backwards;
+  }
+  /* Track the bowl horizontally on a fixed ground plane. */
+  @keyframes pan-shadow {
+    0%, 74%, 100% { transform: translate(-2px, -1px) scaleX(.9); opacity: .18; filter: blur(1px); }
+    13% { transform: translate(-9px, -1px) scaleX(.84); opacity: .23; filter: blur(.65px); }
+    26% { transform: translate(1px, -1px) scale(1.04, 1.3); opacity: .09; filter: blur(2px); }
+    45% { transform: translate(1px, -1px) scaleX(.9); opacity: .17; filter: blur(1px); }
+    61% { transform: translate(-1px, -1px) scaleX(.84); opacity: .23; filter: blur(.65px); }
+  }
   @keyframes pan-flick {
     0%, 74%, 100% { transform: none; }
     13% { transform: translate(-8px, 2px) rotate(-4deg); }
@@ -224,11 +242,11 @@ body {
     61% { transform: translate(0, 3px) rotate(-3deg); }
   }
   @keyframes pan-toss {
-    0%, 74%, 100% { transform: translateY(25px) scaleY(.55); }
-    13% { transform: translate(-9px, 27px) scaleY(.55); }
-    21% { transform: translate(-8px, 15px) scaleY(.7); animation-timing-function: ease-out; }
+    0%, 74%, 100% { transform: translateY(25px) scale(.9, .55); }
+    13% { transform: translate(-8px, 27px) scale(.9, .55); }
+    21% { transform: translate(4px, 13px) scale(.9, .7); animation-timing-function: ease-out; }
     40% { transform: translate(0, -4px); animation-timing-function: ease-in; }
-    60% { transform: translate(4px, 28px) scaleY(.55); }
+    60% { transform: translateY(28px) scale(.9, .55); }
   }
   @keyframes pan-turn {
     0%, 18% { transform: rotate(0); }

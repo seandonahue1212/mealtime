@@ -982,7 +982,7 @@ function availabilityPage(result = lastAvailability) {
 }
 let tableQuery, lastAvailability
 function connectionPage() {
-  draw(`${bar(pages.previous() === 'profile' ? 'profile' : m ? 'table' : pageBack,'<strong>Bilt connection</strong>',null)}<div class=pad>
+  draw(`${bar(m ? 'table' : pageBack,'<strong>Bilt connection</strong>',null)}<div class=pad>
     ${memberControls()}
     ${connected() && biltState.tables ? b('availability','Find a table with Bilt','btn pill') : ''}
   </div>`)
@@ -1598,7 +1598,6 @@ function profilePage() {
         <p class=sm>Defaults for future meals. Edit My reply for existing plans.</p>
         <button type=submit data-a=profileSave class="btn pill"><span class=btn-label>Save profile</span></button>
       </form>
-      ${biltState.member ? b('connection', ic('CalendarDays', 18) + (connected() ? 'Bilt connection' : 'Connect Bilt'), 'link mid-link') : ''}
     </div>`)
 }
 

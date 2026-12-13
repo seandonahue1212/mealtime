@@ -383,7 +383,7 @@ body {
 }
 .wheel-line {
   position: absolute;
-  top: calc(60% - 12px);
+  top: calc(60% - 16px);
   left: 0;
   width: 100%;
   transform-origin: left;

@@ -1455,7 +1455,10 @@ function diningFields(u) {
     preference('cuisine', 'Favorite cuisine', u.cuisine, 'Any cuisine') +
     preference('diet', 'Dietary needs', u.diet, 'Optional')
 }
-const firstName = (name) => input('display', 'First name', name, 'text', 'required maxlength=22 autocomplete=given-name')
+const firstName = (name, optional = false) => input('display', 'First name', name, 'text',
+  (optional ? '' : 'required ') + 'maxlength=22 autocomplete=given-name placeholder="First name..."')
+const temporaryName = () => (account.username.startsWith('email:') && /^Diner [0-9A-F]{4}$/.test(account.name)) ||
+  (guestUser() && account.name === 'Guest')
 const emailInput = (autocomplete) => input('email', 'Email', '', 'email',
   'required maxlength=254 inputmode=email autocapitalize=none autocorrect=off spellcheck=false autocomplete=' + autocomplete)
 
@@ -1496,7 +1499,7 @@ function profilePage() {
       ${canUpgrade()?b('upgrade','Create an account to keep my meals','link'):''}
       ${account.needsEmail ? b('linkEmail','Link an email for future sign-ins','link') : ''}
       <form id=profileForm>
-        ${firstName(account.name)}
+        ${temporaryName() ? firstName('', true) : firstName(account.name)}
         <p class=sm>Friends see this name on invitations and replies.</p>
         <h2>When I host</h2>
         ${input('defaultArea', 'Usual area', account.defaultArea, 'text', 'maxlength=60 placeholder="City or area"')}
@@ -2444,7 +2447,7 @@ async function action(cmd, source) {
     case 'profileSave': {
       const { display, budget, cuisine, diet, defaultArea } = form('#profileForm')
       const saved = await api('profile', {
-        name: display, budget: +budget, cuisine, diet, defaultArea,
+        name: display.trim() || (temporaryName() ? account.name : ''), budget: +budget, cuisine, diet, defaultArea,
       })
       account = saved.account
       feed = saved.feed

@@ -32,7 +32,7 @@ function branchCity(address, text) {
   if (address?.addressLocality && address.addressRegion)
     return cityForArea(address.addressLocality + ', ' + address.addressRegion)
   const line = typeof address === 'string' && address.trim() ? address : text
-  for (const match of line?.matchAll(/([\p{L}.'’-]+(?: +[\p{L}.'’-]+){0,5}),? +([A-Z]{2}) +\d{5}\b/gu) || []) {
+  for (const match of line?.matchAll(/([\p{L}.'’-]+(?: +[\p{L}.'’-]+){0,5}),? +([A-Z]{2}),? +\d{5}\b/gu) || []) {
     const parts = match[1].split(/ +/)
     while (parts.length) {
       const city = cityForArea(parts.join(' ') + ', ' + match[2])

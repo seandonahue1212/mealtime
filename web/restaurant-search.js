@@ -1,4 +1,5 @@
 import { loadPhoto, readListings, townListings } from './city-feed.js'
+import { hasPhoto } from './explore.js'
 import { sameVenue } from './nyc.js'
 
 // A city in either field scopes this search only. A neighborhood stays a
@@ -20,7 +21,7 @@ export function searchScope(index, text, district) {
 }
 
 // Keep the current lookup across filter edits and incremental local updates.
-// Publish each branch as its own photo decodes, independently of slower hits.
+// Show verified addresses immediately. Photos can upgrade a row in place.
 export function restaurantLookup(update, warmMenu) {
   let current, timer
   function cancel() {
@@ -35,23 +36,30 @@ export function restaurantLookup(update, warmMenu) {
     if (!city && name.length < 2) return
     if (name && (!/[\p{L}\d]/u.test(name) || /[@:/\p{C}]/u.test(name))) return
     const state = current = { key, places: [], loading:true, controller:new AbortController() }
-    const pending = []
     const pictures = new Set()
-    async function verify(place) {
+    async function attachPhoto(place, row) {
       const candidate = await loadPhoto(place, null, 'high', state.controller.signal)
       if (state !== current || !candidate || pictures.has(candidate.picture)) return
       pictures.add(candidate.picture)
-      state.places.push(candidate)
+      Object.assign(row, candidate)
       update()
     }
     function receive(batch) {
       if (state !== current) return
+      let changed = false
       for (const {place, menu, menuFor} of batch) {
-        if (!place?.reviewed || !place.photos?.length) continue
+        if (!place?.reviewed) continue
         if (menu?.sections?.length) warmMenu(place, menu)
-        if (!menuFor) pending.push(verify(place))
-        else if (state.places.some(p => p.id === menuFor)) update()
+        if (!menuFor) {
+          // Town listings are shared with Explore. Keep pending or failed
+          // image tokens out of this row without mutating the shared record.
+          const row = { ...place, photos: [], picture: undefined }
+          state.places.push(row)
+          if (place.photos?.length) void attachPhoto(place, row)
+        }
+        changed = true
       }
+      if (changed) update()
     }
     timer = setTimeout(async () => {
       try {
@@ -60,7 +68,6 @@ export function restaurantLookup(update, warmMenu) {
       } catch (error) {
         state.error = error.cause === 429 ? 'Try again in a minute.' : 'Search unavailable. Try again.'
       } finally {
-        await Promise.allSettled(pending)
         state.loading = false
         if (state === current) update()
       }
@@ -74,8 +81,9 @@ export function combineBranches(local, remote) {
   if (!remote?.length) return local
   const places = [...local]
   for (const p of remote) {
-    if (!places.some(v => (v.area === p.area || (v.lat != null && p.lat != null)) && sameVenue(v, p)))
-      places.push(p)
+    const index = places.findIndex(v => (v.area === p.area || (v.lat != null && p.lat != null)) && sameVenue(v, p))
+    if (index < 0) places.push(p)
+    else if (!hasPhoto(places[index]) && hasPhoto(p)) places[index] = p
   }
   return places
 }

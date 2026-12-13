@@ -142,7 +142,6 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
       const row = img.closest('.venue-row, [data-a^="peek:"]')
       if (img.closest('.branch')) {
         unavailable.add(key)
-        if (img.closest('[data-screen=browse]')) return
         img.outerHTML = '<span class=branch-pin>' + ic('MapPin',19) + '</span>'
         return
       }

@@ -104,7 +104,7 @@ test('changing a name cancels stale lookups and sends no implicit city or coordi
   assert.equal(search.lookup({name:'Second'}), active)
 })
 
-test('Search publishes branches as photos decode, skips failures and tries secondary images', async t => {
+test('Search keeps verified rows without waiting for photos, including broken, small and repeated images', async t => {
   const original = globalThis.Image
   t.after(() => { globalThis.Image = original })
   const slow = Promise.withResolvers()
@@ -117,25 +117,44 @@ test('Search publishes branches as photos decode, skips failures and tries secon
       if (this.src.includes('/102-1?')) this.naturalWidth = 10
     }
   }
-  const entries = [['100-1'], [], ['101-1'], ['102-1'], ['101-1','103-1']].map((photos, i) => ({
+  const entries = [['100-1'], [], ['101-1'], ['102-1'], ['101-1','103-1'], ['100-1']].map((photos, i) => ({
     place:{id:'us-'+i, name:'Cafe '+i, reviewed:true, photos},
   }))
+  const menu = {sections:[{title:'Lunch'}]}
+  const extra = [{place:{name:'Unverified', photos:[]}}, {place:entries[1].place, menuFor:'us-1', menu}]
   t.mock.method(globalThis, 'fetch', async () =>
-    new Response([...entries, {done:true}].map(x => JSON.stringify(x)).join('\n') + '\n'))
-  const first = Promise.withResolvers()
+    new Response([...entries, ...extra, {done:true}].map(x => JSON.stringify(x)).join('\n') + '\n'))
+  const warmed = []
+  const fallback = Promise.withResolvers()
   const done = Promise.withResolvers()
+  const photo = Promise.withResolvers()
   const lookup = restaurantLookup(() => {
-    if (state.places.length) first.resolve()
+    if (state.places.some(p => p.picture === '103-1')) fallback.resolve()
+    if (state.places.some(p => p.picture === '100-1')) photo.resolve()
     if (!state.loading) done.resolve()
-  }, () => {})
+  }, (p, menu) => warmed.push([p.id, menu]))
   const state = lookup.lookup({name:'Cafe'})
-  await first.promise
-  assert.equal(state.loading, true)
-  assert.deepEqual(state.places.map(p => p.picture), ['103-1'])
+  await Promise.all([done.promise, fallback.promise])
+  const ids = entries.map(e => e.place.id)
+  assert.deepEqual(state.places.map(p => p.id), ids)
+  assert.deepEqual(warmed, [['us-1', menu]])
+  assert.deepEqual(state.places.filter(hasPhoto).map(p => p.picture), ['103-1'])
   slow.resolve()
-  await done.promise
-  assert.deepEqual(state.places.map(p => p.picture), ['103-1','100-1'])
-  assert.ok(state.places.every(hasPhoto))
+  await photo.promise
+  assert.deepEqual(state.places.map(p => p.id), ids)
+  assert.deepEqual(state.places.filter(hasPhoto).map(p => p.picture), ['100-1','103-1'])
+  const local = {...state.places[0], id:'nyc-1', photos:[], picture:undefined}
+  assert.deepEqual(combineBranches([local], state.places), state.places)
+})
+
+test('national name search recognizes a raw bar with a multiline address and no gallery', async () => {
+  const data = {'@type':'LocalBusiness', name:'Blue Cafe', address:'11 Main St\nBoston, MA, 02113\nUnited States'}
+  const directory = cityDirectory(cache(), async () => [], async () => html(data) + '<p>Raw Bar until 10 PM</p>',
+    {officialSearch:async () => [{url:site}]})
+  const results = []
+  await directory.stream(null, row => results.push(row.place), null, null, 'Blue Cafe')
+  assert.deepEqual(results.map(p => p.address), ['11 Main St, Boston, MA'])
+  assert.equal(hasPhoto(results[0]), false)
 })
 
 test('a verified homepage can supply a missing photo after a menu page for the same branch', async () => {

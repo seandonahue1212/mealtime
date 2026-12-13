@@ -1479,10 +1479,6 @@ function restaurantSearch(plan, city) {
     filters[0].setAttribute('list', suggestions.id)
     filters[0].autocomplete = 'off'
     filters[0].maxLength = 100
-    // A cached or local image can still fail when the row is rendered.
-    target.addEventListener('error', event => {
-      if (event.target.matches('.branch img') && !target.inert) search()
-    }, true)
   }
   // Search the verified cards as they arrive. A slow final image shouldn't
   // hold back every match, or replace results for a newer query.
@@ -1519,10 +1515,10 @@ function restaurantSearch(plan, city) {
         try { listings = await directory(catalog) }
         catch (error) { if (!remote) throw error }
       }
-      const all = bookable(lookup ? listings.filter(hasPhoto) : listings)
+      const all = bookable(listings)
       if (!input.isConnected || generation !== id) return
       const places = origin?.radius ? nearby(all, origin) : all
-      const found = remote?.places.filter(hasPhoto) || []
+      const found = remote?.places || []
       if (cuisine) cuisine.populate([...places, ...found])
       const candidates = combineBranches(name ? searchCity(places, name, origin) : places, found)
       const matches = !filters.length ? candidates : candidates.filter(p => {
@@ -1555,7 +1551,8 @@ function restaurantSearch(plan, city) {
         count.textContent = total + (destination ? ' · ' + destination.label : '') +
           (remote?.loading ? ' · Searching…' : remote?.error && results.length ? ' · ' + remote.error : '')
       }
-      if (!results.length && filters.length) target.textContent = remote?.error || 'No matches with photos. Try another name or city.'
+      if (!results.length && filters.length) target.textContent = remote?.error ||
+        (cuisine.selected.size || area || max ? 'No matches. Try removing a filter.' : 'No matches. Try a shorter name or another city.')
       if (!results.length && matches.length) target.textContent = 'Already on the shortlist.'
     } catch {
       if (input.isConnected && generation === id) {

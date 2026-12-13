@@ -244,7 +244,7 @@ export function officialBranch(html, city, url, resolveCity) {
     !siteMatches(name, site, city) ||
     /\bbakery\b/i.test(name) ||
     (!/Restaurant|FoodEstablishment|CafeOrCoffeeShop|BarOrPub/.test(node['@type']) &&
-      !/\b(restaurant|reserve a table|dinner|lunch|brunch|appetizers|chef|dining)\b/i.test(text + ' ' + titles.join(' ')))
+      !/\b(restaurant|reserve a table|dinner|lunch|brunch|appetizers|chef|dining|raw ?bar|entrées|entrees)\b/i.test(text + ' ' + titles.join(' ')))
   )
     return
   const lat = node.geo?.latitude == null ? null : Number(node.geo.latitude)

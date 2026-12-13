@@ -20,12 +20,12 @@ async function review(engine, executablePath) {
       assert.doesNotMatch(await p.locator('#app').innerText(), /All reservable|OpenTable|Resy/i)
     }
     const screen = name => process.env.OUT && p.screenshot({path:process.env.OUT+'/'+engine.name()+name+'.png'})
-    const { exploreCatalog, hasPhoto } = await import('../web/explore.js')
+    const { exploreCatalog } = await import('../web/explore.js')
     const { venues } = await import('../netlify/server/meal.mjs')
     const { bookable } = await import('../web/reservations.js')
     const { cityPlaces } = await import('../web/nyc.js')
     const directory = cityPlaces(require('../web/nyc.json'),venues)
-    const total = bookable(directory).filter(hasPhoto).length.toLocaleString('en-US') + ' restaurants'
+    const total = bookable(directory).length.toLocaleString('en-US') + ' restaurants'
     await p.goto(url)
     await p.locator('#app .venue-row').first().waitFor()
     await noProviderChoice()
@@ -64,6 +64,13 @@ async function review(engine, executablePath) {
     await picker.locator('summary').click()
     await p.locator('#app #restaurant-results:not([inert]) .branch').first().waitFor()
     assert.match(await p.locator('#app .branch').first().innerText(),/Italian/i)
+    await p.route('**/city-restaurants*', route => route.fulfill({body:'{"done":true}\n'}))
+    await p.fill('#app #restaurant-query', 'Isle of Capri')
+    const capri = p.locator('#app .branch', {hasText:'Isle Of Capri'})
+    await capri.locator('.branch-pin').waitFor()
+    await capri.click()
+    await p.getByRole('link',{name:'Directions'}).waitFor()
+    await tap('browse')
     await tap('explore')
     await tap('new')
     await p.fill('#plan [name=area]', 'Tribeca')

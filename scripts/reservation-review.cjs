@@ -20,12 +20,12 @@ async function review(engine, executablePath) {
       assert.doesNotMatch(await p.locator('#app').innerText(), /All reservable|OpenTable|Resy/i)
     }
     const screen = name => process.env.OUT && p.screenshot({path:process.env.OUT+'/'+engine.name()+name+'.png'})
-    const { exploreCatalog } = await import('../web/explore.js')
+    const { exploreCatalog, hasPhoto } = await import('../web/explore.js')
     const { venues } = await import('../netlify/server/meal.mjs')
     const { bookable } = await import('../web/reservations.js')
     const { cityPlaces } = await import('../web/nyc.js')
     const directory = cityPlaces(require('../web/nyc.json'),venues)
-    const total = bookable(directory).length.toLocaleString('en-US') + ' restaurants'
+    const total = bookable(directory).filter(hasPhoto).length.toLocaleString('en-US') + ' restaurants'
     await p.goto(url)
     await p.locator('#app .venue-row').first().waitFor()
     await noProviderChoice()
@@ -55,6 +55,8 @@ async function review(engine, executablePath) {
     }
     await tap('browse')
     await p.getByText(total,{exact:true}).waitFor()
+    assert.equal(await p.locator('#app .branch-pin').count(), 0)
+    assert.equal(await p.locator('#app .branch img').count(), 25)
     await noProviderChoice()
     const picker = p.locator('#app .cuisine-row')
     await picker.locator('summary').click()

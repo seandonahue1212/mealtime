@@ -1,8 +1,11 @@
+import { listingPhoto } from './listing-photo.js'
 import { distance } from './area.js'
 import { cuisineMatches } from './dining.js'
 import { loadCities } from './cities.js'
 import { sameVenue } from './nyc.js'
 import { isDiningVenue } from './venue-filter.js'
+
+export { listingPhoto }
 
 // A typed match, a selection and a fast trip to Search share one stream.
 // The server receives a public city ID only, never keystrokes or GPS.
@@ -17,10 +20,6 @@ export function cityPriority(center, { favorites = [], cuisine } = {}) {
     Number(saved.has(b.id)) - Number(saved.has(a.id)) ||
     Number(cuisineMatches(b.kind, cuisine)) - Number(cuisineMatches(a.kind, cuisine))
 }
-export function listingPhoto(token) {
-  if (/^\d+-\d+$/.test(token))
-    return 'https://resizer.otstatic.com/v4/photos/' + token + '?width=960&height=720'
-}
 function requestPhoto(token, priority) {
   const url = listingPhoto(token)
   if (!url) return
@@ -30,9 +29,10 @@ function requestPhoto(token, priority) {
   img.src = url
   return img
 }
-async function loadPhoto(place, previews, priority) {
+export async function loadPhoto(place, previews, priority, signal) {
   for (const token of place.photos) {
-    const img = previews.get(token) || requestPhoto(token, priority)
+    if (signal?.aborted) return
+    const img = previews?.get(token) || requestPhoto(token, priority)
     if (!img) continue
     let timer
     try {

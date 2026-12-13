@@ -136,12 +136,13 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     (event) => {
       const img = event.target
       if (img.tagName !== 'IMG') return
-      const key = img.src.startsWith('https://resizer.otstatic.com/v4/photos/') ? img.src :
+      const key = img.src.startsWith('https://') && new URL(img.src).origin !== location.origin ? img.src :
         img.getAttribute('src')?.match(/^venue-([a-z0-9]+)\.webp$/)?.[1]
       if (!key) return
       const row = img.closest('.venue-row, [data-a^="peek:"]')
       if (img.closest('.branch')) {
         unavailable.add(key)
+        if (img.closest('[data-screen=browse]')) return
         img.outerHTML = '<span class=branch-pin>' + ic('MapPin',19) + '</span>'
         return
       }
@@ -442,8 +443,8 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     if (waiting || s.remaining.length || s.ready.length) return
     if (s.rows.length) return
     if (s.city?.listings.length) {
-      s.status.innerHTML = '<p>More restaurants are available without photos.</p>' +
-        b('browse', 'See restaurants', 'link') + manual
+      s.status.innerHTML = '<p>No restaurants with photos nearby.</p>' +
+        b('browse', 'Search US restaurants', 'link') + manual
       return
     }
     if (s.city?.error) {

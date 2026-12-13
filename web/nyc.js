@@ -76,9 +76,12 @@ export function directory(catalog) {
     }))
 }
 
+const ordinals = ['first','second','third','fourth','fifth','sixth','seventh','eighth','ninth','tenth']
 export const addressText = (text) =>
   normalize(text)
     .replace(/(\d+)(?:st|nd|rd|th)\b/g, '$1')
+    .replace(/\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)(?= (?:ave|avenue|st|street)\b)/g,
+      word => String(ordinals.indexOf(word) + 1))
     .replace(
       /\b(west|east|north|south|avenue|street|road|boulevard)\b/g,
       (word) =>

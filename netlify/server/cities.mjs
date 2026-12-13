@@ -30,7 +30,7 @@ export function cityForArea(area) {
 function branchCity(address, text) {
   if (address?.addressLocality && address.addressRegion)
     return cityForArea(address.addressLocality + ', ' + address.addressRegion)
-  const line = typeof address === 'string' ? address : text
+  const line = typeof address === 'string' && address.trim() ? address : text
   for (const match of line?.matchAll(/([\p{L}.'’-]+(?: +[\p{L}.'’-]+){0,5}),? +([A-Z]{2}) +\d{5}\b/gu) || []) {
     const parts = match[1].split(/ +/)
     while (parts.length) {
@@ -218,13 +218,14 @@ export function cityDirectory(
             if (official) matches.push(entry)
             else {
               // Unrelated restaurant sites should never hold up a photo result.
-              if (entry.place.book && checkedSites) {
+              if (checkedSites) {
                 await candidatesBySite
-                if (
-                  domains.has(host(entry.place.book)) &&
-                  (await checkedSites).some((e) => conflictingBranch(entry.place, e.place, context(entry.place)))
-                )
-                  continue
+                if (!entry.place.photos.length || (entry.place.book && domains.has(host(entry.place.book)))) {
+                  const sites = await checkedSites
+                  if (sites.some(e => conflictingBranch(entry.place, e.place, context(entry.place)))) continue
+                  const branch = sites.find(e => e.place.photos.length && same(e.place, entry.place))
+                  if (branch) entry.place.photos = [...new Set([...entry.place.photos, ...branch.place.photos])].slice(0, 3)
+                }
               }
               await save(entry)
             }
@@ -271,6 +272,8 @@ export function cityDirectory(
       entry.menu = menu
       send({ ...updated, menuFor: entry.place.id })
     }
+    // A menu page can finish before the same branch's gallery.
+    official.sort((a, b) => b.place.photos.length - a.place.photos.length)
     for (const entry of official) {
       const match = entries.find((e) => same(e.place, entry.place))
       if (!match) await safely(save(entry))
@@ -307,7 +310,7 @@ export function cityDirectory(
     const name = normalize(query)
     if (!row && (id || !name)) throw Error('Unknown city')
     const key = name
-      ? 'restaurant-' + (id || 'us') + '-' + createHash('sha256').update(name).digest('hex')
+      ? 'restaurant-photos-' + (id || 'us') + '-' + createHash('sha256').update(name).digest('hex')
       : 'city-' + id
     let lookup = pending.get(key)
     if (!lookup) {

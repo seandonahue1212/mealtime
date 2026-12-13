@@ -1365,6 +1365,10 @@ function restaurantSearch(plan, city) {
     filters[0].setAttribute('list', suggestions.id)
     filters[0].autocomplete = 'off'
     filters[0].maxLength = 100
+    // A cached or local image can still fail when the row is rendered.
+    target.addEventListener('error', event => {
+      if (event.target.matches('.branch img') && !target.inert) search()
+    }, true)
   }
   // Search the verified cards as they arrive. A slow final image shouldn't
   // hold back every match, or replace results for a newer query.
@@ -1393,7 +1397,7 @@ function restaurantSearch(plan, city) {
       if (suggestions && filters[0] === document.activeElement) {
         suggestions.innerHTML = (index?.search(district) || []).map(v => '<option value="' + e(v.label) + '"></option>').join('')
       }
-      const remote = lookup && lookup.lookup(scope)
+      const remote = lookup ? lookup.lookup(scope) : undefined
       const local = !destination || destination.cityId === (city?.cityId || newYork)
       const origin = destination || (remote ? undefined : plan.zone)
       let listings = local && source ? source.listings : []
@@ -1401,11 +1405,12 @@ function restaurantSearch(plan, city) {
         try { listings = await directory(catalog) }
         catch (error) { if (!remote) throw error }
       }
-      const all = bookable(listings)
+      const all = bookable(lookup ? listings.filter(hasPhoto) : listings)
       if (!input.isConnected || generation !== id) return
       const places = origin?.radius ? nearby(all, origin) : all
-      if (cuisine) cuisine.populate([...places, ...(remote?.places || [])])
-      const candidates = combineBranches(name ? searchCity(places, name, origin) : places, remote?.places)
+      const found = remote?.places.filter(hasPhoto) || []
+      if (cuisine) cuisine.populate([...places, ...found])
+      const candidates = combineBranches(name ? searchCity(places, name, origin) : places, found)
       const matches = !filters.length ? candidates : candidates.filter(p => {
         if (cuisine.selected.size && !cuisine.selected.has(p.kind)) return false
         if (area && ![p.area,p.address].join(' ').toLowerCase().includes(area)) {
@@ -1436,7 +1441,7 @@ function restaurantSearch(plan, city) {
         count.textContent = total + (destination ? ' · ' + destination.label : '') +
           (remote?.loading ? ' · Searching…' : remote?.error && results.length ? ' · ' + remote.error : '')
       }
-      if (!results.length && filters.length) target.textContent = remote?.error || 'No matching listings. Try fewer filters.'
+      if (!results.length && filters.length) target.textContent = remote?.error || 'No matches with photos. Try another name or city.'
       if (!results.length && matches.length) target.textContent = 'Already on the shortlist.'
     } catch {
       if (input.isConnected && generation === id) {

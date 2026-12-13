@@ -1,4 +1,4 @@
-import { readListings, townListings } from './city-feed.js'
+import { loadPhoto, readListings, townListings } from './city-feed.js'
 import { sameVenue } from './nyc.js'
 
 // A city in either field scopes this search only. A neighborhood stays a
@@ -20,7 +20,7 @@ export function searchScope(index, text, district) {
 }
 
 // Keep the current lookup across filter edits and incremental local updates.
-// Never wait for a photo download before publishing an address.
+// Publish each branch as its own photo decodes, independently of slower hits.
 export function restaurantLookup(update, warmMenu) {
   let current, timer
   function cancel() {
@@ -35,14 +35,23 @@ export function restaurantLookup(update, warmMenu) {
     if (!city && name.length < 2) return
     if (name && (!/[\p{L}\d]/u.test(name) || /[@:/\p{C}]/u.test(name))) return
     const state = current = { key, places: [], loading:true, controller:new AbortController() }
+    const pending = []
+    const pictures = new Set()
+    async function verify(place) {
+      const candidate = await loadPhoto(place, null, 'high', state.controller.signal)
+      if (state !== current || !candidate || pictures.has(candidate.picture)) return
+      pictures.add(candidate.picture)
+      state.places.push(candidate)
+      update()
+    }
     function receive(batch) {
       if (state !== current) return
       for (const {place, menu, menuFor} of batch) {
-        if (!place?.reviewed) continue
+        if (!place?.reviewed || !place.photos?.length) continue
         if (menu?.sections?.length) warmMenu(place, menu)
-        if (!menuFor) state.places.push(place)
+        if (!menuFor) pending.push(verify(place))
+        else if (state.places.some(p => p.id === menuFor)) update()
       }
-      update()
     }
     timer = setTimeout(async () => {
       try {
@@ -51,6 +60,7 @@ export function restaurantLookup(update, warmMenu) {
       } catch (error) {
         state.error = error.cause === 429 ? 'Try again in a minute.' : 'Search unavailable. Try again.'
       } finally {
+        await Promise.allSettled(pending)
         state.loading = false
         if (state === current) update()
       }

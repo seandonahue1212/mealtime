@@ -4,6 +4,7 @@ import rows from '../web/us-cities.json' with {type:'json'}
 import { cityIndex } from '../web/cities.js'
 import { combineBranches, restaurantLookup, searchScope } from '../web/restaurant-search.js'
 import { cityDirectory, cityForArea } from '../netlify/server/cities.mjs'
+import { listingPhoto } from '../web/listing-photo.js'
 import { hasPhoto } from '../web/explore.js'
 
 const boston = cityForArea('Boston, MA')
@@ -77,13 +78,16 @@ test('national lookup uses each restaurant’s own US address and rejects unrela
 })
 
 test('changing a name cancels stale lookups and sends no implicit city or coordinates', async t => {
+  const original = globalThis.Image
+  t.after(() => { globalThis.Image = original })
+  globalThis.Image = class { naturalWidth = 600; naturalHeight = 400; async decode() {} }
   const requests = []
   const pending = Promise.withResolvers()
   const finished = Promise.withResolvers()
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     requests.push({url, options})
     if (options.body === 'First') return pending.promise
-    return new Response('{"place":{"name":"Second","reviewed":true,"photos":[]}}\n{"done":true}\n')
+    return new Response('{"place":{"name":"Second","reviewed":true,"photos":["123-1"]}}\n{"done":true}\n')
   })
   const search = restaurantLookup(() => { if (!active.loading) finished.resolve() }, () => {})
   const first = search.lookup({name:'First'})
@@ -98,4 +102,60 @@ test('changing a name cancels stale lookups and sends no implicit city or coordi
   assert.equal(requests[1].options.credentials, 'omit')
   assert.equal(requests[1].options.method, 'POST')
   assert.equal(search.lookup({name:'Second'}), active)
+})
+
+test('Search publishes branches as photos decode, skips failures and tries secondary images', async t => {
+  const original = globalThis.Image
+  t.after(() => { globalThis.Image = original })
+  const slow = Promise.withResolvers()
+  globalThis.Image = class {
+    naturalWidth = 600
+    naturalHeight = 400
+    async decode() {
+      if (this.src.includes('/100-1?')) await slow.promise
+      if (this.src.includes('/101-1?')) throw Error('broken')
+      if (this.src.includes('/102-1?')) this.naturalWidth = 10
+    }
+  }
+  const entries = [['100-1'], [], ['101-1'], ['102-1'], ['101-1','103-1']].map((photos, i) => ({
+    place:{id:'us-'+i, name:'Cafe '+i, reviewed:true, photos},
+  }))
+  t.mock.method(globalThis, 'fetch', async () =>
+    new Response([...entries, {done:true}].map(x => JSON.stringify(x)).join('\n') + '\n'))
+  const first = Promise.withResolvers()
+  const done = Promise.withResolvers()
+  const lookup = restaurantLookup(() => {
+    if (state.places.length) first.resolve()
+    if (!state.loading) done.resolve()
+  }, () => {})
+  const state = lookup.lookup({name:'Cafe'})
+  await first.promise
+  assert.equal(state.loading, true)
+  assert.deepEqual(state.places.map(p => p.picture), ['103-1'])
+  slow.resolve()
+  await done.promise
+  assert.deepEqual(state.places.map(p => p.picture), ['103-1','100-1'])
+  assert.ok(state.places.every(hasPhoto))
+})
+
+test('a verified homepage can supply a missing photo after a menu page for the same branch', async () => {
+  const image = 'https://images.squarespace-cdn.com/content/v1/venue/dining-room.jpeg'
+  const url = 'https://www.opentable.com/r/blue-cafe-boston'
+  const listing = html({...schema('Blue Cafe', boston), url:site, acceptsReservations:url,
+    geo:{latitude:boston.lat, longitude:boston.lon}})
+  const pages = new Map([
+    [url, listing], [site+'menu', html(schema('Blue Cafe', boston))],
+    [site, html(schema('Blue Cafe', boston)) +
+      '<img alt="Blue Cafe" src="https://images.squarespace-cdn.com/logo.jpg">' +
+      '<img alt="Blue Cafe tables" src="' + image + '?format=200w">'],
+  ])
+  const directory = cityDirectory(cache(), async () => [{url}], async u => pages.get(u),
+    {officialSearch:async () => [{url:site+'menu'}, {url:site}]})
+  const results = []
+  await directory.stream(null, row => results.push(row.place), null, null, 'Blue Cafe')
+  assert.equal(results.length, 1)
+  assert.deepEqual(results[0].photos, [image])
+  assert.equal(listingPhoto(image), image + '?format=1000w')
+  assert.equal(listingPhoto('https://images.squarespace-cdn.com.example/room.jpg'), undefined)
+  assert.equal(listingPhoto('https://images.squarespace-cdn.com/room.jpg" onerror="x.jpg'), undefined)
 })

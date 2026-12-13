@@ -2,6 +2,7 @@
 // one branch. Never use a city center or a search snippet as its location.
 import { load } from 'cheerio/slim'
 import { createHash } from 'node:crypto'
+import { listingPhoto } from '../../web/listing-photo.js'
 import { distance } from '../../web/area.js'
 import { normalize, addressText, sameVenue } from '../../web/nyc.js'
 import { venuePage } from '../../web/menu-link.js'
@@ -123,6 +124,27 @@ function siteMenu(schemas, $, lines) {
   if (spaced.length >= 4) dishes.push(...spaced.map((line) => line.replace(/\s{2,}(\d+)$/, ' $$$1')))
   return dishes.length >= 3 ? restaurantMenu(dishes.join('\n')).slice(0, 12) : []
 }
+// Only consider photos published on the verified single-branch page.
+// Prefer labeled images of this restaurant over generic website graphics.
+function officialPhotos($, node, name) {
+  const photos = new Set()
+  function add(value) {
+    const url = typeof value === 'string' ? value : value?.contentUrl || value?.url
+    if (typeof url !== 'string' || !url.startsWith('https://')) return
+    const token = url.split(/[?#]/)[0]
+    if (listingPhoto(token)) photos.add(token)
+  }
+  list(node.image).forEach(add)
+  const images = $('img[alt]').toArray().slice(0, 80).map(img => ({
+    label: $(img).attr('alt'),
+    url: $(img).attr('data-src') || $(img).attr('src'),
+  }))
+  for (const img of images) if (compact(img.label).includes(compact(name))) add(img.url)
+  add($('meta[property="og:image"]').attr('content'))
+  for (const img of images)
+    if (/\b(?:dining|restaurant|interior|patio|tables?|dinner|food|lunch|brunch|pasta|pizza|steak)\b/i.test(img.label)) add(img.url)
+  return [...photos].slice(0, 3)
+}
 export function officialBranch(html, city, url, resolveCity) {
   const site = candidateSite(url)
   if (!site) return
@@ -180,7 +202,7 @@ export function officialBranch(html, city, url, resolveCity) {
       return
     add(address.streetAddress)
   }
-  if (typeof address === 'string') {
+  if (typeof address === 'string' && address.trim()) {
     const evidence = localStreets(address, city)
     if (!evidence.length) return
     evidence.forEach(add)
@@ -222,7 +244,7 @@ export function officialBranch(html, city, url, resolveCity) {
     !siteMatches(name, site, city) ||
     /\bbakery\b/i.test(name) ||
     (!/Restaurant|FoodEstablishment|CafeOrCoffeeShop|BarOrPub/.test(node['@type']) &&
-      !/\b(restaurant|dinner|lunch|brunch|appetizers|chef|dining)\b/i.test(text + ' ' + titles.join(' ')))
+      !/\b(restaurant|reserve a table|dinner|lunch|brunch|appetizers|chef|dining)\b/i.test(text + ' ' + titles.join(' ')))
   )
     return
   const lat = node.geo?.latitude == null ? null : Number(node.geo.latitude)
@@ -257,7 +279,7 @@ export function officialBranch(html, city, url, resolveCity) {
     lon,
     cityId: city.cityId,
     book: site,
-    photos: [],
+    photos: officialPhotos($, node, name),
     reviewed: true,
   }
   const sections = siteMenu(schemas, $, lines)

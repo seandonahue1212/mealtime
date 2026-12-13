@@ -1248,6 +1248,7 @@ function cityMapPage() {
 }
 const districts = new WeakMap()
 function browsePage() {
+  const districtHint = "Hell's Kitchen, Tampa, Raleigh..."
   draw(`<h1 class=visually-hidden>Restaurant search</h1>
     <div class="top search-top">${ball('explore','ChevronLeft',null,true)}
       <div class="row restaurant-search">${ic('Search',19)}<input id=restaurant-query type=search
@@ -1255,12 +1256,15 @@ function browsePage() {
         <span class=search-hint aria-hidden=true><span>Search</span><span> by name or address</span></span></div>
     </div><div class=pad>
     <div class="stack filters">
-      <div class=cuisine-row>Cuisine<details>
+      <div class=cuisine-row><span>Cuisine</span><details>
         <summary><span>Any cuisine</span>${ic('ChevronDown',16)}</summary>
         <div class=pref-list role=group aria-label="Cuisines"></div>
       </details></div>
-      ${input('district','City/Neighborhood','','text',`placeholder="Hell's Kitchen, Tampa, Raleigh..."`)}
-      ${input('limit','Price per item','','number','min=1 max=100000 placeholder="Max ($)"')}
+      <label><span>City/Neighborhood</span><span class=filter-field>
+        <span aria-hidden=true class=filter-size>${districtHint}</span>
+        <input name=district placeholder="${districtHint}"></span></label>
+      <label><span>Price per item</span><span class=filter-field>
+        <input name=limit type=number min=1 max=100000 placeholder="Max ($)"></span></label>
     </div>
     <p class="sm price-hint" hidden>Only restaurants with a listed menu item at or below this price.</p>
     <div class="between results-head"><p class=sm role=status></p>

@@ -383,21 +383,38 @@
   padding: 10px var(--pad);
 }
 [data-screen=browse] .restaurant-search {
+  --ring-radius: 17px;
   position: relative;
   margin: 0;
   min-width: 0;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
 }
+.filter-field, .cuisine-row summary {
+  position: relative;
+  border-radius: 10px;
+}
+.filters input:focus, .cuisine-row summary:focus {
+  outline: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+.filter-field:focus-within, .cuisine-row details[open] summary, .cuisine-row summary:focus-visible {
+  box-shadow: 0 0 0 2px var(--r);
+}
 /* Reveal the bottom edge, round both ends, then close the gap at the top. */
 @media (prefers-reduced-motion: no-preference) {
-  .search-top .restaurant-search:focus-within { box-shadow: none }
-  .search-top .restaurant-search:focus-within::after {
+  :is(.search-top .restaurant-search:focus-within, .filter-field:focus-within,
+      .cuisine-row details[open] summary, .cuisine-row summary:focus-visible) {
+    box-shadow: none;
+  }
+  :is(.search-top .restaurant-search:focus-within, .filter-field:focus-within,
+      .cuisine-row details[open] summary, .cuisine-row summary:focus-visible)::after {
     content: '';
     position: absolute;
     inset: -2px;
     border: 2px solid var(--r);
-    border-radius: 17px;
+    border-radius: var(--ring-radius, 12px);
     pointer-events: none;
     animation: trace-search 280ms linear;
   }
@@ -432,7 +449,8 @@
 .search-hint > span:first-child { display: inline-block }
 input:not(:placeholder-shown) + .search-hint { display: none }
 .filters {
-  grid-template-columns: max-content minmax(0, 1fr);
+  --hint-size: 16px;
+  grid-template-columns: 1fr max-content;
   gap: 0 8px;
   border-bottom: 1px solid var(--l);
 }
@@ -445,6 +463,17 @@ input:not(:placeholder-shown) + .search-hint { display: none }
   font-size: 15px;
   white-space: nowrap;
 }
+/* Size the shared column from the actual placeholder in the current font. */
+.filter-size {
+  display: block;
+  visibility: hidden;
+  padding-inline: 9px;
+  font-size: var(--hint-size);
+  font-weight: 430;
+}
+.filter-field { height: 44px }
+.filter-field input { position: absolute; inset: 0 }
+.filters input::placeholder { font-size: var(--hint-size) }
 .filters label { border-top: 1px solid var(--l) }
 .filters input, .cuisine-row summary {
   height: 44px;
@@ -457,13 +486,13 @@ input:not(:placeholder-shown) + .search-hint { display: none }
 }
 .filters input::-webkit-inner-spin-button { display: none }
 .cuisine-row { position: relative; font-weight: 620 }
-.cuisine-row details { min-width: 0 }
+.cuisine-row details { contain: inline-size; min-width: 0 }
 .cuisine-row summary {
   display: flex;
   align-items: center;
   justify-content: end;
   gap: 5px;
-  font-size: 16px;
+  font-size: var(--hint-size);
   font-weight: 430;
   color: #736f71;
 }
@@ -473,7 +502,7 @@ input:not(:placeholder-shown) + .search-hint { display: none }
 .cuisine-row .pref-list {
   position: absolute;
   z-index: 1;
-  inset: 100% 0 auto auto;
+  inset: calc(100% + 4px) 0 auto auto;
   width: min(280px, 100%);
   max-height: min(40dvh, 300px);
   background: var(--paper);
@@ -488,11 +517,12 @@ input:not(:placeholder-shown) + .search-hint { display: none }
 }
 @media (max-width: 440px), (min-width: 900px) and (min-height: 600px) {
   .filters > * { font-size: 14px }
-  .filters input::placeholder, .cuisine-row summary { font-size: 13px }
+  .filters { --hint-size: 13px }
 }
 @media (max-width: 374px) {
-  .filters { grid-template-columns: minmax(0, 1fr) }
-  .filters > * { grid-template-columns: 1fr; gap: 0; padding-top: 8px }
+  .filters > * { row-gap: 0; padding-top: 8px }
+  .filters > * > :first-child { grid-column: 1 / -1 }
+  .filters > * > :last-child { grid-column: 2 }
   .search-hint { font-size: 14px }
 }
 .price-hint { margin-top: 10px }

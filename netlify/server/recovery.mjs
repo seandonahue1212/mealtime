@@ -15,7 +15,7 @@ const current = (m, job) => m.rechecking?.id === job.id && m.rechecking.owner ==
 export function beginCheck(m, rev, pid, auto = false, { remaining = false, resume, owner = id() } = {}) {
   check(
     bookingRevision(m) === rev &&
-      !awaitingReplies(m) &&
+      !awaitingReplies(m) && !m.agreement &&
       !m.booked &&
       !m.reserving &&
       m.places.some((p) => !pid || p.id === pid),

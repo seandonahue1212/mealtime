@@ -12,7 +12,7 @@ import {
   providerLink,
   localWindow,
 } from './tables.mjs'
-import { check, id, quoteKey, menuParty, menuAgreement, reservationNote, match, people, bookingRevision, awaitingReplies, seatTerms, termsFor } from './meal.mjs'
+import { check, id, allConfirmed, quoteKey, menuParty, menuAgreement, reservationNote, match, people, bookingRevision, awaitingReplies, seatTerms, termsFor } from './meal.mjs'
 import { recommendations } from '../../scripts/personalize.mjs'
 
 const sessions = new Map(),
@@ -300,6 +300,12 @@ async function recheck(member, m, x, verify) {
   }
   // Policy recovery can restore a budget limit. Inventory can also expire during either read.
   allowed(m, x)
+  return { ...slotDetails(member, plan, place, found, slot, reservationNote(m)),
+    rev: bookingRevision(m), mid: m.id }
+}
+function slotDetails(member, plan, place, found, slot, note) {
+  const route = bookingRoute(slot)
+  check(route.method === 'api' && !slot.ambiguous, 'This seating requires a direct check.')
   const seats = slot.row.reservation_attributes || []
   const attribute = member.booking?.inputSchema?.properties?.reservation_attribute
   check(
@@ -308,7 +314,6 @@ async function recheck(member, m, x, verify) {
         v.length < 60 && (!attribute.enum || attribute.enum.includes(v))),
     'Choose your seating directly with the restaurant.',
   )
-  const note = reservationNote(m)
   const field = noteRequest(member.booking, note)?.name
   check(!note || field, 'Bilt cannot send all requests for this table. Choose another time or book directly with the restaurant.')
   const args = argumentsFor(member.booking, plan, place, found.match, slot, note)
@@ -343,11 +348,74 @@ async function recheck(member, m, x, verify) {
     seats,
     count: plan.count,
     date: plan.date,
-    pid: x.pid,
-    time: x.time,
-    rev: bookingRevision(m),
-    mid: m.id,
+    pid: place.id,
+    time: plan.time,
   }
+}
+// Only the server can issue an offer, using live inventory for the whole
+// planned party. The browser never supplies a route, slot token or venue ID.
+function automaticTerms(place, plan) {
+  const info = termsFor(place,plan.date,plan.time,plan.count)
+  check(!info.problem && !info.uncertain && !info.contact && !info.deposit && !info.penalty &&
+    !info.conditionalDeposit && !info.groupDeposit && !cachedPolicy(place.id).policyReview &&
+    !(place.id === 'gran' && plan.count >= place.threshold),
+    'These restaurant terms require manual review.')
+  return info.detail
+}
+export async function planOffer(member, token, plan, place, verify = checkPolicy) {
+  check(member.booking && plan.count >= 2 && futureSeating(plan.date,plan.time,Date.now(),plan.timeZone),
+    'Choose a future table for at least two diners.')
+  if (place.rule) check((await verify(place)).status === 'verified','Check the restaurant terms directly.')
+  const policy = automaticTerms(place, plan)
+  const found = await findTables(member,plan,place)
+  const slot = found?.slots.get(plan.time)
+  check(slot, 'This time is no longer available. Refresh the table search.')
+  const {args, ...details} = slotDetails(member,plan,place,found,slot,'')
+  const ticket = id()
+  const until = Math.min(member.until, Date.now()+90000)
+  previews.set(token, { ticket, until, offer:{ details, policy, restaurant:found.match.id,
+    name:place.name, address:place.address, connection:member.connection, timeZone:plan.timeZone } })
+  return { ticket, until, deadline:member.until, name:place.name, address:place.address, policy, terms:details.terms, seats:details.seats, platform:details.platform }
+}
+export function takeOffer(member,token,m,place,request) {
+  const saved = get(previews,token)
+  const offer = saved?.offer, d = offer?.details
+  check(d && request.ticket === saved.ticket && member.connection === offer.connection &&
+    m.date === d.date && m.time === d.time && m.timeZone === offer.timeZone &&
+    place?.name === offer.name && place.address === offer.address &&
+    (place.id === d.pid || [place.id,d.pid].every(pid => /^[a-f0-9]{14}$/.test(pid))) &&
+    request.count === d.count &&
+    (d.seats.length ? d.seats.includes(request.seat) : !request.seat),
+    'Review the live table again before sending invitations.')
+  previews.delete(token)
+  // A custom branch receives a new internal ID at creation. Its exact
+  // name, street address and Bilt catalog match remain bound to the offer.
+  return { ...offer, details:{...d,pid:place.id}, seat:request.seat }
+}
+export async function reserveAgreed(member,m,offer,persist,verify = checkPolicy) {
+  const a = m.agreement
+  check(allConfirmed(m) && a.mode === 'reserve' && a.until > Date.now(), 'Review the plan again.')
+  const place = m.places.find(p => p.id === a.pid)
+  const plan = planFor(m)
+  check(plan.timeZone === offer.timeZone && automaticTerms(place,plan) === offer.policy,
+    'The restaurant terms changed.')
+  const found = await findTables(member,plan,place,offer.restaurant)
+  const slot = found?.slots.get(a.time)
+  check(slot, 'The seating is no longer available.')
+  const route = bookingRoute(slot)
+  applyLookup(m,{ ...plan, pid:a.pid, plan:m.plan, restaurant:found.match.id, checked:found.at,
+    times:[a.time], routes:{[a.time]:route} })
+  if (place.rule) check((await verify(place)).status === 'verified','Check the restaurant terms directly.')
+  allowed(m,{ pid:a.pid, time:a.time, rev:bookingRevision(m) })
+  const {args, note, field, ...details} = slotDetails(member,plan,place,found,slot,reservationNote(m))
+  check(JSON.stringify(details) === JSON.stringify(offer.details) &&
+    automaticTerms(place,plan) === offer.policy && a.until > Date.now(), 'Review the seating and terms again.')
+  if (details.seats.length) {
+    check(details.seats.includes(offer.seat))
+    args.reservation_attribute = offer.seat
+  }
+  delete m.agreement
+  return submitReservation(member,m,details,args,persist)
 }
 export async function previewBooking(member, token, m, x, verify = checkPolicy) {
   const { args, seating, ...details } = await recheck(member, m, x, verify)
@@ -363,7 +431,7 @@ export async function previewBooking(member, token, m, x, verify = checkPolicy) 
 export async function reserve(member, token, m, x, persist, verify = checkPolicy) {
   const saved = get(previews, token)
   check(
-    saved && saved.ticket === x.ticket && x.confirmed === true && saved.details.mid === m.id,
+    saved?.details && saved.ticket === x.ticket && x.confirmed === true && saved.details.mid === m.id,
     'Review the reservation again.',
   )
   previews.delete(token)
@@ -377,6 +445,9 @@ export async function reserve(member, token, m, x, persist, verify = checkPolicy
     check(details.seats.includes(x.seat), 'Choose one of the available seating types.')
     args.reservation_attribute = x.seat
   }
+  return submitReservation(member,m,details,args,persist)
+}
+async function submitReservation(member,m,details,args,persist) {
   const { pid, time, count } = details
   m.reserving = { pid, time, count, at: Date.now() }
   await persist()
@@ -396,6 +467,7 @@ export async function reserve(member, token, m, x, persist, verify = checkPolicy
   else {
     const p = m.places.find((p) => p.id === pid)
     delete p.checked
+    m.planIssue = 'Bilt declined the reservation. Check available times again.'
   }
   await persist()
   check(outcome === 'confirmed', 'Bilt declined this reservation. Check available times again.')

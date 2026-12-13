@@ -1,3 +1,4 @@
+import { automaticBooking } from '../server/automatic-booking.mjs'
 // Scheduled functions do not depend on a running Netlify Server or any
 // browser session. Table grants and failed pushes expire independently.
 import { getStore } from '@netlify/blobs'
@@ -25,7 +26,7 @@ export default async function recoverDinner() {
     remove: key => store.delete(key),
   }
   const push = alerts(io)
-  const worker = availabilityWorker({
+  const jobs = {
     ...io,
     enabled: () => process.env.BILT_MCP_ENABLED === 'true' &&
       Date.now() < Date.parse(process.env.BILT_MCP_UNTIL || '2026-12-14T00:00:00-05:00'),
@@ -38,6 +39,6 @@ export default async function recoverDinner() {
       if (!announce) return
       await Promise.allSettled([...notices(m)].map(([key,event]) => push.deliver(key,m.id,event)))
     },
-  })
-  await Promise.all([worker.tick(),push.retry().catch(()=>console.warn('Dinner notification queue unavailable.'))])
+  }
+  await Promise.all([automaticBooking(jobs).tick(),availabilityWorker(jobs).tick(),push.retry().catch(()=>console.warn('Dinner notification queue unavailable.'))])
 }

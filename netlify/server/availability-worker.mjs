@@ -8,32 +8,37 @@ export const grantPrefix = 'availability-v1-'
 const validRef = ref => typeof ref === 'string' && /^[a-f0-9]{40}$/.test(ref)
 const allowed = new Set(['get_restaurant_by_name', 'search_restaurants',
   'get_reservation_availability', 'get_restaurant_availability'])
-const tableTools = tools => tools.filter(t => allowed.has(t.name) && purpose(t.name) === t.purpose)
+export const tableTools = tools => tools.filter(t => allowed.has(t.name) && purpose(t.name) === t.purpose)
 const issuedBy = (account, token) => account?.sessions.find(s => hash(s.token) === token)
 const active = (meal, ref) => meal?.autoCheck && meal.autoGrant === ref && !meal.demo
 const pending = m => !m.booked && !m.reserving && !awaitingReplies(m) && m.places.length &&
   (m.rechecking ? m.rechecking.auto && m.rechecking.until <= Date.now() : m.recoverNeeded)
 
-// Bilt issues a general bearer token. Keep it in a separate, short-lived box,
-// never in a meal or job payload. A new opt-in always gets a new random key.
-// No cookie secret, vault key, history, booking tool, preview or refresh token.
-export function availabilityWorker({ read, save, remove, queued, notify, list, key = process.env.MEAL_RECOVERY_KEY,
-  enabled = () => true, policy, find }) {
+export function grantBox(key, prefix) {
   const secret = /^[a-f0-9]{64}$/i.test(key || '') ? Buffer.from(key, 'hex') : null
   const seal = (ref, grant) => {
     const iv = randomBytes(12)
     const cipher = createCipheriv('aes-256-gcm', secret, iv)
-    cipher.setAAD(Buffer.from(grantPrefix + ref))
+    cipher.setAAD(Buffer.from(prefix + ref))
     const bytes = Buffer.concat([cipher.update(JSON.stringify(grant)), cipher.final()])
     return Buffer.concat([iv, cipher.getAuthTag(), bytes]).toString('base64')
   }
   function open(ref, box) {
     const bytes = Buffer.from(box, 'base64')
     const cipher = createDecipheriv('aes-256-gcm', secret, bytes.subarray(0,12))
-    cipher.setAAD(Buffer.from(grantPrefix + ref))
+    cipher.setAAD(Buffer.from(prefix + ref))
     cipher.setAuthTag(bytes.subarray(12,28))
     return JSON.parse(Buffer.concat([cipher.update(bytes.subarray(28)), cipher.final()]))
   }
+  return { secret, seal, open }
+}
+
+// Bilt issues a general bearer token. Keep it in a separate, short-lived box,
+// never in a meal or job payload. A new opt-in always gets a new random key.
+// No cookie secret, vault key, history, booking tool, preview or refresh token.
+export function availabilityWorker({ read, save, remove, queued, notify, list, key = process.env.MEAL_RECOVERY_KEY,
+  enabled = () => true, policy, find }) {
+  const {secret, seal, open} = grantBox(key,grantPrefix)
   const revoke = async ref => { if (validRef(ref)) await remove(grantPrefix + ref) }
   function authorized(m, account, grant) {
     const s = issuedBy(account, grant.token)

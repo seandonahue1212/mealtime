@@ -1,28 +1,30 @@
+import { automaticBooking } from './automatic-booking.mjs'
+import { futureSeating } from '../../web/meal-time.js'
 import { availabilityWorker } from './availability-worker.mjs'
 import { checkoutRecovery, signedCheckout } from './checkout-recovery.mjs'
 import { checkBackup, findBackup } from './backup.mjs'
 import { exploreOrder, memberDining, checkMemberDining, groupContribution, loadContributions } from './dining-order.mjs'
 import { directoryVenue } from './nyc.mjs'
 import { sealBilt, mergeBiltCalls, restoreBilt, diningSignals, biltConfig, authorize, memberState, liveMember, finishLogin, disconnectBilt,
-  availability, lookup, applyLookup, previewBooking, reserve, cartFor } from './bilt.mjs'
+  availability, planOffer, lookup, applyLookup, previewBooking, reserve, cartFor } from './bilt.mjs'
 import { alerts, notices } from './alerts.mjs'
 import { currentTerms } from './terms.mjs'
 import { recordTermsCheck, termsRefreshDue, recoveryPolicy, beginCheck, gather, finishCheck, checkpoint, retryWrite, settleLostCheck } from './recovery.mjs'
 import { id, match, partyKey, hash, advanceRevision, bookingRevision, awaitingReplies, pauseChecks } from './meal.mjs'
 import {discovery, mapVenue} from './discover.mjs'
 import { createServer } from 'node:http'
-import { readFile, writeFile, mkdir, rename } from 'node:fs/promises'
+import { readFile, writeFile, mkdir, rename, unlink } from 'node:fs/promises'
 import { getStore } from '@netlify/blobs'
 import { WebSocketServer } from 'ws'
 import QR from 'qrcode'
-import { create, check, getView, mutate, venues, member, policyStatus } from './meal.mjs'
+import { agreeOnTable, allConfirmed, finishWalkIn, termsFor, venue, create, check, getView, mutate, venues, member, policyStatus } from './meal.mjs'
 import {
   session, accountStore, authenticated, signIn, setSession, updateProfile, oldAccountStore, verifyOldAccount,
   guestSession, upgradeAccount, publicProfile, dinerKey, dashboard,
 } from './accounts.mjs'
 import { cachedPolicy, checkPolicy, menuService, seedRefresh, syncPolicies } from './string.mjs'
 import { savedMenu, sources } from './menus.mjs'
-import { cityDirectory } from './cities.mjs'
+import { cityDirectory, zoneForArea } from './cities.mjs'
 import { menuStore } from './menu-cache.mjs'
 const cloud = !!process.env.PORT && !process.env.MEAL_LOCAL
 const menuFor = menuService(undefined, Date.now, menuStore(cloud))
@@ -88,6 +90,11 @@ const backgroundTables = cloud && availabilityWorker({
   read: readStored, save, queued, notify,
   enabled: () => biltConfig.member,
   remove: key => getStore({ name:'meals', consistency:'strong' }).delete(key),
+})
+const autoBookings = automaticBooking({
+  read, save, notify, enabled: () => biltConfig.member,
+  remove: key => cloud ? getStore({name:'meals',consistency:'strong'}).delete(key) :
+    unlink('.data/' + key).catch(() => {}),
 })
 const push=alerts({read,save,queued,durable:cloud})
 const watchers=new Map()
@@ -536,13 +543,26 @@ async function api(x, req, res, ip) {
       if (previousMeal) await contribution(previousMeal).catch(() => {})
       return memberState(auth.token, account)
     }
-    if (x.action === 'biltAvailability') {
+    if (['biltAvailability','biltPlan','planPolicy'].includes(x.action)) {
       // Read-only check before creating a meal. Never accept provider IDs from the browser.
-      const place = venues.find(p => p.id === x.pid) || directoryVenue(x.pid)
+      const place = x.pid ? venues.find(p => p.id === x.pid) || directoryVenue(x.pid) || (await cities.read(x.pid))?.place :
+        x.candidate?.address && venue({name:x.candidate.name,address:x.candidate.address})
       check(place && Number.isInteger(x.count) && x.count > 0 && x.count <= 32 &&
         typeof x.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date) &&
         Number.isInteger(x.time) && x.time >= 0 && x.time < 1440, 'Check the date, time and party size.')
-      const {times,checked,routes} = await availability(liveMember(auth.token),{date:x.date,time:x.time,count:x.count},place)
+      const timeZone = zoneForArea(typeof x.area === 'string' ? x.area.trim() : place.area)
+      const plan = {date:x.date,time:x.time,count:x.count,timeZone}
+      check(futureSeating(x.date,x.time,Date.now(),timeZone),'Choose a future table time.')
+      if (x.action !== 'biltAvailability') {
+        const branch = {...place, termsData:await recoveryPolicy(place)}
+        if (x.action === 'planPolicy') {
+          const info = termsFor(branch,x.date,x.time,x.count)
+          return {walk:!!(info.walk && !info.closed && !info.uncertain), closed:!!info.closed}
+        }
+        check(biltConfig.member, 'Bilt is unavailable.')
+        return planOffer(liveMember(auth.token),auth.token,plan,branch).finally(() => saveBilt())
+      }
+      const {times,checked,routes} = await availability(liveMember(auth.token),plan,place)
         .finally(() => saveBilt())
       return {times,checked,routes}
     }
@@ -568,6 +588,20 @@ async function api(x, req, res, ip) {
         check(prior && !prior.demo && prior.host===hash(dinerKey(account,prior)),'Only the previous host can reuse a group.')
         m.reinvited=Object.fromEntries(Object.entries(prior.members)
           .filter(([key,u])=>key!==prior.host&&!u.declined&&!u.needsReply).map(([key])=>[key,true]))
+      }
+      if (x.agreement) {
+        const request = x.agreement
+        const place = m.places[request.index]
+        check(Number.isInteger(request.index) && place && request.name === place.name &&
+          (!m.reinvited || Object.keys(m.reinvited).length + 1 === request.count),
+          'Review the venue and number of diners.')
+        if (request.mode === 'walk') agreeOnTable(m,request,place)
+        else {
+          await restoreBilt(auth,account)
+          await autoBookings.issue(m,auth,liveMember(auth.token),place,request)
+          // Consume this offer and remember the meal in one conditional account write.
+          sealBilt(auth,account)
+        }
       }
       await remember(m.id)
       if (process.env.STRING_API_KEY?.trim()) for (const p of m.places) p.termsPending = true
@@ -654,6 +688,7 @@ async function api(x, req, res, ip) {
         return view
       }
       if (x.action.startsWith('bilt')) {
+        check(!m.agreement,'Stop automatic confirmation before changing tables.')
         check(m.host === hash(key), 'Host only.')
         let tag = mealSnap.etag
         const persist = async () => {
@@ -718,10 +753,12 @@ async function api(x, req, res, ip) {
         account.profile.name==='Guest' && !x.declined && typeof x.name==='string' && x.name.trim()
       if(rename) updateProfile(account,{...account.profile,name:x.name})
       const previous=partyKey(m)
+      const oldAgreement = m.agreement
       const oldGrant = m.autoGrant
       const extra = mutate(m, key, { ...x, name: account.profile.name }, verified)
       if (x.action === 'add' && process.env.STRING_API_KEY?.trim()) m.places.at(-1).termsPending = true
       if (x.action==='autoCheck' && m.autoCheck) await enableChecks(m,auth,account,snap)
+      finishWalkIn(m)
       const view = getView(m, key, x.code)
       if (rename && account.meals.includes(m.id)) await save(store,account,snap.etag)
       if (x.action === 'join') await remember(m.id)
@@ -730,6 +767,17 @@ async function api(x, req, res, ip) {
       const action = x.action === 'join' && view.me?.declined ? 'decline' : x.action
       await save(m.id, m, mealSnap.etag, action)
       if(guest) setSession(res,cloud,account,visitor.token)
+      if (oldAgreement?.mode === 'reserve') {
+        if (!m.agreement) await autoBookings.revoke(m.id).catch(()=>{})
+        else if (allConfirmed(m) || m.agreement.until <= Date.now()) {
+          try {
+            if (cloud) await syncPolicies(getStore({name:'venue-policies-v1',consistency:'strong'}),true)
+            await autoBookings.run(m.id)
+          } catch { console.warn('Automatic reservation check interrupted.') }
+          const latest = (await read(m.id)).data
+          return { ...getView(latest,key,x.code), ...((guest||rename) && {guestAccount:publicProfile(account)}), ...extra }
+        }
+      }
       if(x.action==='autoCheck'){
         if (oldGrant && backgroundTables) await backgroundTables.revoke(oldGrant).catch(()=>{})
         if(m.autoCheck) { watch(m.id,auth); recover(m) }
@@ -943,7 +991,7 @@ const server = createServer(async (req, res) => {
       // queues. Only a policy or booking check ever waits on a live page.
       const publicSession = x.action === 'session' && !session(req.headers.cookie)
       if (cloud && !publicSession && !['locations','venueMenu'].includes(x.action)) {
-        const booking = ['menu','confirm','biltPreview','biltReserve','biltPrepare','biltCheckout'].includes(x.action)
+        const booking = ['menu','confirm','biltPlan','biltPreview','biltReserve','biltPrepare','biltCheckout'].includes(x.action)
         const shared = syncPolicies(getStore({name:'venue-policies-v1', consistency:'strong'}), booking)
         if (booking || ['checkPolicy','read','session','respond'].includes(x.action)) await shared
       }

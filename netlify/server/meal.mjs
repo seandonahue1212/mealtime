@@ -445,7 +445,7 @@ export function getView(m, key, code) {
   const { id: mid, title, area, date, time, invite, suggest, style, rev, booked } = m
   if (u?.declined || m.invites[declinedLink(m, me)] || (m.reinvited?.[me] && m.declines?.[me])) {
     return {
-      id: mid, title, area, date, time, invite, rev, dateVersion: m.dateVersion || 0,
+      id: mid, title, area, date, time, invite, rev, agreement:m.agreement, dateVersion: m.dateVersion || 0,
       ...(!booked && !m.reserving && { timing: mealTiming(m, match(m)) }),
       me: { ...(!booked && u), declined: true, excluded: !!u?.excluded }, guests: [],
       needsAdmission: !u && !invite && !m.reinvited?.[me], closedForMe: !!booked,
@@ -471,6 +471,8 @@ export function getView(m, key, code) {
     booked,
     guests,
     organizer: m.members[m.host].name,
+    agreement: m.agreement,
+    planIssue: m.planIssue,
   }
   if (!u) {
     if (m.rejected?.[me] || (booked && m.pending[me]) || m.pending[me]?.declined || (m.declines?.[me] && !ticket))
@@ -560,6 +562,41 @@ export function getView(m, key, code) {
     menuPending: menuRequired && menu.pending,
   }
 }
+// An invitation link can be reused, so it cannot tell us the party size.
+// A positive RSVP must name the exact invitation the diner reviewed.
+export function agreeOnTable(m, request, place, until) {
+  const { count, mode } = request
+  check(place && Number.isInteger(count) && count >= 2 && count <= 32 &&
+    ['walk','reserve'].includes(mode) && request.confirmed === true &&
+    request.time === m.time && request.date === m.date, 'Review the restaurant, time and party size.')
+  check(mode !== 'reserve' || until > Date.now(), 'Review live availability again.')
+  const agreement = { id:id(), pid:place.id, name:place.name, address:place.address, mode, count,
+    date:m.date, time:m.time, until }
+  m.agreement = agreement
+  m.members[m.host].agreementId = agreement.id
+}
+export function allConfirmed(m) {
+  const a = m.agreement, group = people(m)
+  return !!a && !m.booked && !m.reserving && !awaitingReplies(m) && !approvalRequests(m).length &&
+    group.length === a.count && group.every(u => u.agreementId === a.id && u.start <= a.time && a.time <= u.end) &&
+    m.time === a.time && m.date === a.date && m.places.some(p => p.id === a.pid) &&
+    !Object.keys(m.reinvited || {}).some(k => !m.members[k] && !m.declines?.[k])
+}
+export function finishWalkIn(m) {
+  if (m.agreement?.mode !== 'walk' || !allConfirmed(m)) return
+  const { pid, time, count } = m.agreement
+  const place = m.places.find(p => p.id === pid)
+  const info = termsFor(place,m.date,time,count)
+  if (!futureSeating(m.date,time,Date.now(),m.timeZone) || info.closed || info.privateFrom ||
+      incompatible(info,people(m)) || people(m).some(u => u.budget &&
+        Math.max(info.each || 0,(info.minimum || 0)/count) > u.budget) ||
+      (pid === 'gran' && menuAgreement(m,{pid,time}).pending)) {
+    m.planIssue = 'The walk-in plan needs review. Check the time and group requirements.'
+  } else {
+    m.booked = { pid, time, count, at:Date.now(), source:'Walk-in' }
+  }
+  delete m.agreement
+}
 export function mutate(m, key, x, verified) {
   if (pendingCheck(m)) m.recoverNeeded = true
   const before=partyKey(m), priorSize=people(m).length
@@ -577,7 +614,28 @@ export function mutate(m, key, x, verified) {
     delete m.reserving
     return
   }
+  if (host && ['edit','slots','reopen'].includes(a)) delete m.planIssue
+  if (a === 'stopAgreement') {
+    check(host && m.agreement && x.agreementId === m.agreement.id, 'Review the current plan.')
+    delete m.agreement
+    return
+  }
+  if (m.agreement) {
+    const plan = m.agreement
+    if (a === 'edit' || (a === 'remove' && x.pid === plan.pid)) {
+      check(host, 'Host only.')
+      delete m.agreement
+      m.planIssue = 'The plan changed. Automatic confirmation is off.'
+    } else check(!['autoCheck','slots','propose','confirm','proceed'].includes(a),
+      'Stop automatic confirmation before changing tables.')
+  }
   function checkReplyTime() {
+    const plan = m.agreement
+    if (plan && !x.declined) {
+      check(x.agreementId === plan.id && x.start <= plan.time && x.end >= plan.time,
+        'Confirm the proposed venue and time or ask the host to change the plan.')
+      check((u && !u.declined) || people(m).length < plan.count,'This table is full.')
+    } else if (!x.declined) check(!x.agreementId, 'The plan changed. Review your reply again.')
     check((x.dateVersion ?? 0) === (m.dateVersion || 0), 'The date changed. Review the new date and reply again.')
     if (x.replyTime !== undefined && !m.booked)
       check(x.replyTime === mealTiming(m, match(m)).current, 'The proposed time changed. Review your hours and reply again.')
@@ -596,6 +654,7 @@ export function mutate(m, key, x, verified) {
     }
     check(Object.keys(m.members).length + approvalRequests(m).length < 32, 'This group is full.')
     const guest = { ...reply(x), id: id() }
+    if (m.agreement) guest.agreementId = m.agreement.id
     delete m.declines?.[me]
     delete m.pending[me]
     if (!m.invite && !named) m.pending[me] = guest
@@ -605,7 +664,7 @@ export function mutate(m, key, x, verified) {
     if (a === 'reopen') {
       check(host && m.booked && m.rev === x.rev && x.cancelled === true,
         'Confirm cancellation with the restaurant before reopening the plan.')
-      m.reopened = { at:Date.now(), name:m.places.find(p => p.id === m.booked.pid).name, source:'Host' }
+      m.reopened = { at:Date.now(), name:m.places.find(p => p.id === m.booked.pid).name, source:m.booked.source === 'Walk-in' ? 'Walk-in' : 'Host' }
       m.lastCancelled = { ...m.booked, date:m.date, reportedAt:m.reopened.at, confirmation:m.confirmation }
       m.cancelledFor = people(m).map(diner => diner.id)
       delete m.confirmation
@@ -645,6 +704,8 @@ export function mutate(m, key, x, verified) {
       case 'permit': {
         const entry = approvalRequests(m).find(([, v]) => v.id === x.uid)
         check(entry)
+        if (x.ok && m.agreement) check(people(m).length < m.agreement.count &&
+          entry[1].agreementId === m.agreement.id, 'This table is full or has changed.')
         if (x.ok) m.members[entry[0]] = entry[1]
         else (m.rejected ??= {})[entry[0]] = true
         delete m.pending[entry[0]]
@@ -715,6 +776,8 @@ export function mutate(m, key, x, verified) {
         }
         if (next.declined) delete u.menu
         Object.assign(u, next)
+        if (m.agreement && !next.declined) u.agreementId = m.agreement.id
+        else delete u.agreementId
         delete u.excluded
         delete u.needsReply
         break

@@ -1623,3 +1623,37 @@ body:has(.pref-menu[open]) { overflow: hidden; }
 .reactions + .sm {
   margin-block: 34px 12px;
 }
+
+.diners-line label { margin-right: auto; }
+#plan #diners {
+  width: 74px;
+  text-align: center;
+  font-weight: 650;
+  margin: 0;
+  padding: 9px;
+}
+#setupTables:not(:empty) { padding: 8px 0 14px; }
+#setupTables .setup-place { padding: 12px 0; border-top: 1px dashed var(--l); }
+#setupTables p { margin: 5px 0; }
+#setupTables .link { min-height: 36px; text-align: left; }
+.setup-times {
+  display: flex;
+  overflow-x: auto;
+  gap: 6px;
+  padding: 4px 0;
+}
+.setup-times .tag {
+  flex-shrink: 0;
+  min-height: 42px;
+  font-variant-numeric: tabular-nums;
+  background: var(--p);
+  color: var(--r);
+}
+.pref-menu.booking-consent form {
+  flex-direction: column;
+  align-items: stretch;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.booking-consent form > * { flex-shrink: 0; margin-block: 0; }

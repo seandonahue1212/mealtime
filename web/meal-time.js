@@ -54,6 +54,7 @@ export function mealSummary(view) {
     timing, menuPending, menuRequired,
     menuReply: !!menuPending && !view.me?.menu && !view.me?.needsReply,
     done: !!view.booked,
+    ...(view.booked?.source === 'Walk-in' && {walkIn:true}),
     waiting: timing?.state === 'waiting',
     ask: view.booked ? undefined : view.ask?.time,
   }

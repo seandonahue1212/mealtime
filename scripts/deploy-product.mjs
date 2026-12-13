@@ -1,4 +1,4 @@
-// npm run deploy:product, from a linked checkout with .env and Netlify CLI 27.29+.
+// npm run deploy:product -- --confirm-production, from a linked checkout with .env and Netlify CLI 27.29+.
 // Only the deployed server receives the credentials. Keep .env, local data,
 // screenshots and uncommitted presentation edits out of the build directory.
 import { execFileSync } from 'node:child_process'
@@ -7,10 +7,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 
+if (process.argv.length !== 3 || process.argv[2] !== '--confirm-production') {
+  console.error('Production deployment blocked. Keep changes local with npm start. Only pass --confirm-production for an explicitly requested production release.')
+  process.exit(1)
+}
+
 const site = '7220e2c6-9848-454d-af03-89dde3558a31'
 if (JSON.parse(readFileSync('.netlify/state.json', 'utf8')).siteId !== site)
   throw Error('Link this checkout to mealtime-supper first.')
-const cli = realpathSync(execFileSync('which', ['netlify'], {encoding:'utf8'}).trim())
+// Resolve the pinned CLI only after the release is explicitly confirmed.
+const cli = realpathSync(execFileSync('npm',
+  ['exec', '--yes', '--package=netlify-cli@27.29.0', '--', 'which', 'netlify'],
+  {encoding:'utf8'}).trim())
 const vars = parseEnv(readFileSync('.env', 'utf8'))
 const keys = ['BILT_CLIENT_ID', 'BILT_CLIENT_SECRET', 'STRING_API_KEY', 'MEAL_RECOVERY_KEY']
 if (!/^[a-f0-9]{64}$/i.test(vars.MEAL_RECOVERY_KEY || ''))

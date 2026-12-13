@@ -7,7 +7,7 @@
     "prestart": "node scripts/cache-photos.mjs",
     "start": "MEAL_LOCAL=1 node --env-file-if-exists=.env netlify/server/index.mjs",
     "test": "node --test tests/*.test.mjs",
-    "deploy:product": "npm exec --yes --package=netlify-cli@27.29.0 -- node scripts/deploy-product.mjs",
+    "deploy:product": "node scripts/deploy-product.mjs",
     "host": "node --env-file-if-exists=.env scripts/companion.mjs"
   },
   "dependencies": {

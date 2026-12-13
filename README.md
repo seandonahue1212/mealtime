@@ -35,7 +35,9 @@ See [ten screens from the live app](output/Mealtime-mobile.png) and the [design 
 
 ## Run locally
 
-Use Node 24. Run `npm ci`, `npm test` and `npm start`. Open [localhost:4130](http://localhost:4130). Local accounts and meals use the ignored .data directory. The public deployment uses the Netlify Server entry point and netlify.toml. For a production release, review and commit the product and presentation together. Run `npm ci`, `npm test`, then `npm run deploy:product` from the linked checkout with the required local environment. The deployment script takes the app and video from Git HEAD and passes provider credentials as server-only deployment secrets. Check the revision at /health and compare the hosted video to the committed file. Do not deploy an unconfigured build over the linked site.
+Use Node 24. Run `npm ci`, `npm test` and `npm start`. Open [localhost:4130](http://localhost:4130). If that port is busy, use `PORT=4131 npm start` and open [localhost:4131](http://localhost:4131). Local accounts and meals use the ignored .data directory.
+
+Keep development local and batch changes for a single release. Each production publish costs 15 Netlify credits. Only after an explicit production release request, review and commit the intended changes, run `npm ci` and `npm test`, then run `npm run deploy:product -- --confirm-production` once from the linked checkout. The script takes the app and video from Git HEAD and passes provider credentials as server-only deployment secrets. Check the revision at /health and compare the hosted video to the committed file.
 
 For iPhone, open [the Xcode project](ios/Mealtime.xcodeproj), select your development team and run on a trusted device. The Swift client opens the production site in WKWebView with native sharing and calendar export. Change the production URL and bundle ID for another deployment.
 

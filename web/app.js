@@ -1768,11 +1768,13 @@ function rsvp() {
 
 const find = (pid) => m.places.find((v) => v.id === pid)
 const fit = (p) => m.open.find((v) => v.pid === p.id)
+const availabilityUnconfirmed = (p) =>
+  p.checkFailed && !fit(p) && !m.agreement && !m.awaiting && m.statuses[p.id] !== 'contact'
 const status = (p) => {
   if (m.agreement) return p.id === m.agreement.pid ? fmt(m.agreement.time) + (m.agreement.mode === 'walk' ? ' · Walk-in' : ' · Awaiting confirmations') : 'Backup option'
   if (m.awaiting) return 'Waiting for new replies'
   if (m.statuses[p.id] === 'contact') return 'Contact the restaurant for this group size'
-  if (p.checkFailed && !fit(p)) return 'Could not confirm table availability'
+  if (availabilityUnconfirmed(p)) return 'Could not confirm table availability'
   if (p.termsPending && fit(p)) return fmt(fit(p).time) + ' · Check terms'
   if (policyDisputed(p)) {
     const time = fit(p) ? fmt(fit(p).time) + ' fits' :
@@ -1869,6 +1871,13 @@ function recovery() {
   else if (progress) message = 'No shared table yet.'
   return message ? '<p class=sm>' + progress + message + '</p>' : ''
 }
+function checkTablesButton(place, style = 'btn pill') {
+  const restaurant = place ?? (m.places.length === 1 ? m.places[0] : null)
+  const unconfirmed = restaurant && availabilityUnconfirmed(restaurant)
+  const site = unconfirmed && reservation(restaurant)
+  if (site) return linkout(site, 'Check availability', true)
+  return b(place ? 'checkTables:' + place.id : 'checkTables', unconfirmed ? 'Check availability' : 'Check tables', style)
+}
 function tableAction() {
   if (m.agreement) return ''
   if (!m.host || m.awaiting || m.checking || !m.places.length) return ''
@@ -1884,7 +1893,7 @@ function tableAction() {
   if (direct && !statuses.includes('unknown'))
     return foot(b('detail:' + direct.id, 'Contact ' + e(direct.name)) + recheck)
   if (statuses.includes('unknown') || progress?.failed)
-    return foot(b('checkTables', 'Check tables'))
+    return foot(checkTablesButton(null, 'btn'))
   const canWiden = m.places.some(p => m.statuses[p.id] === 'conflict' && p.times?.some(t => t < m.me.start || t > m.me.end))
   const action = canWiden ? b('in', 'Review my available hours') :
     m.places.length < 20 ? b('backup','Find a nearby backup') : b('editplan','Change the plan')
@@ -2018,7 +2027,7 @@ function detail() {
  ${termsPanel}
  ${p.id === 'gran' && !needsTermsCheck(p) ? b('menu', m.menuQuote?.required ? menuAction() : 'Family-style estimate · $' + p.price + ' each', 'link') : ''}
  ${p.times?.length ? `<h2>Table times</h2><div class=row style="flex-wrap:wrap">${p.times.map((t) => (m.open.some((s) => s.time === t && s.pid === p.id) ? (m.host?b('time:' + t, fmt(t), 'tag'):'<span class=tag>'+fmt(t)+'</span>') : `<span class=sm>${fmt(t)} · Conflict</span>`)).join('')}</div>` : ''}
- ${m.host && !m.agreement && !m.awaiting && !m.checking ? b('checkTables:' + p.id, 'Check tables', 'btn pill') : ''}
+ ${m.host && !m.agreement && !m.awaiting && !m.checking ? checkTablesButton(p) : ''}
  ${menuPanel}
  ${linkout('https://maps.apple.com/?q=' + encodeURIComponent(p.name + ' ' + (p.address || m.area)), 'Directions')}
  ${favoriteControl(p)}
@@ -2449,7 +2458,7 @@ function render() {
       return vote()
     case 'check':
       return draw(
-        `${bar('table', '<b>Check tables</b>', null)}<div class=pad><h1>Table for ${m.guests.length}</h1><p class=copy>${when(m.date)} · ${e(m.area)}</p>${sp}${!m.checking && !m.awaiting && m.places.length ? b('checkTables', 'Check tables', 'btn pill') : ''}${automaticChecks()}${m.places.map((p) => place(p, 'detail:' + p.id, status(p))).join('')}${b('bilt', 'Bilt dining options', 'link')}${b('editplan', 'Change time or area', 'link')}</div>`,
+        `${bar('table', '<b>Check tables</b>', null)}<div class=pad><h1>Table for ${m.guests.length}</h1><p class=copy>${when(m.date)} · ${e(m.area)}</p>${sp}${!m.checking && !m.awaiting && m.places.length ? checkTablesButton() : ''}${automaticChecks()}${m.places.map((p) => place(p, 'detail:' + p.id, status(p))).join('')}${b('bilt', 'Bilt dining options', 'link')}${b('editplan', 'Change time or area', 'link')}</div>`,
       )
     case 'manageBooking':
       return manageBooking()

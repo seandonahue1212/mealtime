@@ -1360,6 +1360,7 @@ details[open] > summary svg:last-child {
   }
 }
 
+.reservation-terms:empty { display: none }
 .reservation-terms .copy { margin-bottom: 6px }
 
 /* A private reply sits above the feed, on the same baseline as the meal list. */
@@ -1546,7 +1547,6 @@ body:has(.pref-menu[open]) { overflow: hidden; }
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
-.saved-terms { margin-bottom: 4px; }
 
 /* A folded strip behind the invitation illustration. */
 .toast-art {

@@ -222,10 +222,7 @@ async function scenario(hostContext, guestContext, owner, diners, { restricted, 
   }
   console.log(`${restricted ? 'Restricted' : 'Open'} QR join reached six in ${elapsed} ms. Old times expired. $2,500 at six, $416.67 each.`)
   step = 'checking who receives the sample 7:45 request'
-  await tap(host, 'detail:gran')
-  await tap(host, 'slots')
-  await host.locator('#slots [name=time]').first().fill('19:45')
-  const proposed = await submit(host, 'times', 'slots')
+  const proposed = await owner('slots', { mid, pid:'gran', count:6, date, times:[1185] })
   await tap(guest,'ask')
   await button(guest, 'yes').waitFor()
   check(g.frames.includes(proposed.rev), 'Proposal did not reach the guest socket')

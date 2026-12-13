@@ -842,23 +842,21 @@ function needsTermsCheck(p, time) {
 const termsPanel = '<div class=reservation-terms></div>'
 function reservationTerms(p, additional = []) {
   const time = ['review','reserve'].includes(screen) && lastReview?.pid === p.id ? lastReview.time : undefined
-  const disputed = needsTermsCheck(p, time)
+  const state = p.slotStates?.[time] ?? p.termsState
+  const clear = !needsTermsCheck(p, time)
+  const verified = clear && policyResult(p)?.status === 'verified'
   const count = m?.places?.some(place => place.id === p.id) && m.guests?.length
-  // A newer public check can arrive just before the updated meal. Never
-  // display a superseded price while waiting for that meal revision.
-  const scoped = policyDisputed(p) && !p.policyReview ? '' : p.slotTerms?.[time] ?? p.terms
+  // Saved rules can contribute to the server's summary before verification.
+  // A direct confirmation applies only to the seating the host checked.
+  const confirmed = clear && (state === 'reported' || (state === 'confirmed' && (!p.rule || verified)))
+  const scoped = confirmed ? (p.slotTerms?.[time] ?? p.terms)?.trim() : ''
   const hasMinimum = p.minimum && count >= p.threshold && scoped
-  const rule = disputed ? (scoped ? '' : 'Group terms are unverified.') :
-    hasMinimum ? '' : p.rule
-  const advice = disputed ? '' : termsAdvice(p.slotStates?.[time] ?? p.termsState)
-  const terms = [...new Set([rule, scoped, advice, ...additional].map(t => t?.trim()).filter(Boolean))]
+  const rule = verified && !hasMinimum ? p.rule?.trim() : ''
+  const terms = [...new Set([rule, scoped, ...additional.map(t => t?.trim())].filter(Boolean))]
   if (!terms.length) return ''
   // Checkout already shows the subtotal for diners who chose family style.
-  const cost = screen !== 'checkout' && !disputed && !hasMinimum && partyPricing(p, count, m?.menuQuote).detail
-  const result = policyResult(p)
-  const saved = p.rule && !disputed && result?.status !== 'verified'
+  const cost = screen !== 'checkout' && rule && partyPricing(p, count, m?.menuQuote).detail
   return `<h2>Reservation terms</h2>
-    ${saved ? '<p class="sm saved-terms">Saved terms</p>' : ''}
     ${terms.map(t => '<p class=copy>' + e(t) + '</p>').join('')}
     ${cost ? '<p class=party-share>' + e(cost) + '</p>' : ''}`
 }
@@ -2058,7 +2056,7 @@ function review() {
   let guidance = 'Mark it booked only after receiving confirmation.'
   if (waitingForMenu) guidance = menuNotice
   else if (directCheck) guidance = 'In-app booking requires a confirmed party size and minimum spend.'
-  else if (needsTermsCheck(p, t)) guidance = 'In-app booking is paused.'
+  else if (needsTermsCheck(p, t)) guidance = ''
   else if (live) guidance = 'Bilt found this table. Check the latest terms before confirming a real reservation.'
   else if (redirect) guidance = route.payment
     ? 'Bilt found a table that may require a card or deposit. Review the terms on ' + e(route.platform) + ' before paying. Return after confirmation.'
@@ -2066,8 +2064,7 @@ function review() {
   else if (route?.payment) guidance = 'This seating may require a card or deposit.'
   draw(`${bar('table', '<b>Review table</b>', null)}
  <div class=pad><img class=hero-photo src=${photo(p)} alt="">${details}
- ${sp}<div class=soft>${guidance}</div>${sp}
- <p class=sm>${timeLabel()} · No seat held.<br>Checked ${new Date(m.timing.checkedAt).toLocaleTimeString()} · ${countdown()}</p>
+ ${guidance ? sp + '<div class=soft>' + guidance + '</div>' : ''}${sp}
  ${directCheck ? `<form id=directTerms class=stack>
    <h2>Restaurant confirmation</h2>
    <label>Required spend per person ($)<input name=minimum type=number min=0 max=100000 step=0.01 inputmode=decimal required></label>
@@ -2081,6 +2078,12 @@ function review() {
  ${!waitingForMenu && p.id === 'gran' && !policyDisputed(p) ? b('receipt', ic('ReceiptText', 17) + 'Review group menu', 'link') : ''}
  ${connected() ? b('bilt', 'Dining options', 'link') : ''}</div>
  ${foot(action + b('confirm', waitingForMenu ? 'Record existing external booking' : 'I have a confirmed booking', 'link'))}`)
+  // Keep the expiry refresh independent of the visible review details.
+  const reviewed = lastReview
+  const delay = m.timing?.expiresAt - Date.now()
+  if (delay > 0) setTimeout(() => {
+    if (screen === 'review' && reviewed === lastReview) void refresh()
+  }, delay)
   fillMenu(p)
   fillTerms(p)
 }

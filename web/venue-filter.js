@@ -1,6 +1,6 @@
 import { bookingProvider } from './reservations.js'
 // Food inspection permits also cover private kitchens and concession stands.
-// Match the establishment name only, never its street or neighborhood.
+// Never match a street or neighborhood.
 const excluded = [
   // Schools and campus dining
   /\b(?:schools?|universit(?:y|ies)|univ|college(?! point)|academy|seminary|campus|dorm|student (?:center|union)|residence hall|art students league|butler library|fordham pod|upstein food court|faculty (?:club|house|kitchen|dining)|institute of technology|pratt institute|nyu|suny|cuny|fordham u|fordham pod express)\b/,
@@ -20,14 +20,19 @@ const publicDining =
 const nonDining =
   /\b(?:hotels?|hampton inn|residence inn|holiday inn|hilton garden inn|fairfield inn|comfort inn|la quinta|springhill suites|home2 suites|embassy suites|caterers?|catering|grocery)\b/
 
-export function isDiningVenue(name) {
+// Booking sites can label cannabis lounges as ordinary restaurants.
+const cannabisVenue = /\b(?:dispensar(?:y|ies)|cannabis|marijuana|weed (?:shop|store|lounge)|sessions by the bay)\b/i
+const cannabisDescription = /\b(?:cannabis|marijuana|weed)[ -]+(?:consumption[ -]+)?(?:lounge|dispensary|club|shop|store|cafe)\b/i
+
+export function isDiningVenue(name, cuisine = '', description = '') {
   const label = name
     .toLowerCase()
     .replace(/[’'.]/g, '')
     .replace(/&/g, ' and ')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
-  if (!label) return false
+  if (!label || cannabisVenue.test(label) || cannabisVenue.test(cuisine) || cannabisDescription.test(description))
+    return false
   // Some public businesses share a name with an institutional service.
   if (
     /^(?:bread ahead bakery and school|university delights|gym sportsbar|the commissary at metrograph|the yacht club|the museum bar)$/.test(

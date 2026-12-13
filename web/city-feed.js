@@ -1,6 +1,7 @@
 import { distance } from './area.js'
 import { loadCities } from './cities.js'
 import { sameVenue } from './nyc.js'
+import { isDiningVenue } from './venue-filter.js'
 
 // A typed match, a selection and a fast trip to Search share one stream.
 // The server receives a public city ID only, never keystrokes or GPS.
@@ -156,6 +157,8 @@ export function cityFeed(cityId, warmMenu) {
       previews.set(photo, requestPhoto(photo, 'high'))
       return
     }
+    // A browser may replay a city response cached before the filter changed.
+    if (!isDiningVenue(place.name, place.kind)) return
     photos.push(
       loadPhoto(place, previews, photos.length < 2 ? 'high' : 'auto').then((p) => {
         if (!p || feed.places.some((v) => v.picture === p.picture)) return

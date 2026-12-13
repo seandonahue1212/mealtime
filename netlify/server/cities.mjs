@@ -43,7 +43,7 @@ export function parseListing(html, city, slug) {
     const lat = data.geo?.latitude,
       lon = data.geo?.longitude
     if (
-      !isDiningVenue(name) ||
+      !isDiningVenue(name, data.servesCuisine, data.description) ||
       /permanently closed|\bbakery\b/i.test(name) ||
       addressCountry !== 'US' ||
       addressRegion !== city.state ||
@@ -102,8 +102,10 @@ export function cityDirectory(store, search = listingSearch, fetchPage = listing
   async function populate(city, send, preview) {
     const key = 'city-' + city.cityId
     const saved = await store.read(key).catch(() => null)
-    if (saved?.until > Date.now()) {
-      saved.entries.forEach(send)
+    // Older city snapshots can outlive a change to the venue filter.
+    const cached = saved?.entries.filter(({ place }) => isDiningVenue(place.name, place.kind)) || []
+    if (saved?.until > Date.now() && (cached.length || !saved.entries.length)) {
+      cached.forEach(send)
       return
     }
     const entries = [],
@@ -150,7 +152,7 @@ export function cityDirectory(store, search = listingSearch, fetchPage = listing
     } catch {
       failed = true
     }
-    if (!entries.length && saved?.entries.length) return saved.entries.forEach(send)
+    if (!entries.length && cached.length) return cached.forEach(send)
     if (!entries.length && (failed || signal.aborted)) throw Error('Search unavailable')
     const until = Date.now() + (entries.length && !failed ? 12 * 3600000 : 5 * 60000)
     await store.write(key, { until, entries }).catch(() => {})
@@ -176,7 +178,9 @@ export function cityDirectory(store, search = listingSearch, fetchPage = listing
     await lookup.done
   }
   async function read(id) {
-    if (typeof id === 'string' && /^us-[a-f0-9]{20}$/.test(id)) return store.read(id).catch(() => null)
+    if (typeof id !== 'string' || !/^us-[a-f0-9]{20}$/.test(id)) return
+    const entry = await store.read(id).catch(() => null)
+    if (entry && isDiningVenue(entry.place.name, entry.place.kind)) return entry
   }
   async function resolve(places) {
     const verified = new Map()

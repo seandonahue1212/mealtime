@@ -12,7 +12,7 @@ test('city pages keep the original results, expand once per request and stop at 
     lat: center.lat + n / 100, lon: center.lon, photos: [photo + '-1'],
   })
   const data = {
-    [center.cityId]: [listing(1), listing(2), listing(3)],
+    [center.cityId]: [listing(1), listing(2), listing(3), { ...listing(7), name: 'Sessions by the Bay' }],
     [cityForArea('Duncanville, TX').cityId]: [listing(2), listing(5), listing(99)],
     [cityForArea('Dallas, TX').cityId]: [listing(4), listing(6, 3), {...listing(1), id:'us-copy', photos:['7-1']}],
     [cityForArea('Grand Prairie, TX').cityId]: [listing(8)],

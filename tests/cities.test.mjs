@@ -75,6 +75,37 @@ test('city discovery requires branch-level reservation, location and photo evide
     assert.equal(parse(data), undefined)
 })
 
+test('dispensaries and cannabis lounges stay out even when listed as restaurants', () => {
+  const parse = (changes) => parseListing(page(changes), boston, 'sample-boston')
+  for (const listing of [
+    { name: 'Sessions by the Bay', servesCuisine: 'American' },
+    { name: 'SESSIONS BY THE BAY – Lounge' },
+    { name: 'Green Leaf Dispensary & Cafe' },
+    { name: 'Downtown Cannabis Bar' },
+    { servesCuisine: ['American', 'Cannabis Lounge'] },
+    { description: 'Our cannabis consumption lounge serves dinner nightly.' },
+  ]) assert.equal(parse(listing), undefined)
+  assert.ok(parse({ name: 'Sessions Kitchen', description: 'No cannabis allowed.' }))
+  assert.ok(parse({ name: 'Seaweed Cafe', address: { ...restaurant.address, streetAddress: '1 Dispensary Lane' } }))
+})
+
+test('current and fallback city caches exclude dispensaries, including direct meal lookups', async () => {
+  const cafe = parseListing(page(), boston, 'sample-boston')
+  const blocked = { place: { ...cafe.place, name: 'Sessions by the Bay', id: 'us-23a52313b81efe169344' } }
+  for (const until of [Date.now() + 60000, 0]) {
+    const directory = cityDirectory({
+      async read(key) {
+        if (key === blocked.place.id) return blocked
+        return { until, entries: [blocked, cafe] }
+      },
+    }, async () => { throw Error('offline') })
+    const results = []
+    await directory.stream(boston.cityId, entry => results.push(entry))
+    assert.deepEqual(results, [cafe])
+    assert.equal((await directory.resolve([blocked.place])).size, 0)
+  }
+})
+
 test('overlapping city requests share work, retry sparse results and resolve only server records for meals', async () => {
   const cache = new Map()
   const store = {

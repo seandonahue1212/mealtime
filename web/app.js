@@ -1772,7 +1772,7 @@ const status = (p) => {
   if (m.agreement) return p.id === m.agreement.pid ? fmt(m.agreement.time) + (m.agreement.mode === 'walk' ? ' · Walk-in' : ' · Awaiting confirmations') : 'Backup option'
   if (m.awaiting) return 'Waiting for new replies'
   if (m.statuses[p.id] === 'contact') return 'Contact the restaurant for this group size'
-  if (p.checkFailed && !fit(p)) return 'Couldn’t check seats · Check directly'
+  if (p.checkFailed && !fit(p)) return 'Could not confirm table availability'
   if (p.termsPending && fit(p)) return fmt(fit(p).time) + ' · Check terms'
   if (policyDisputed(p)) {
     const time = fit(p) ? fmt(fit(p).time) + ' fits' :
@@ -2021,7 +2021,7 @@ function detail() {
  ${p.id === 'gran' && !needsTermsCheck(p) ? b('menu', m.menuQuote?.required ? menuAction() : 'Family-style estimate · $' + p.price + ' each', 'link') : ''}
  ${p.times?.length ? `<h2>Table times</h2><div class=row style="flex-wrap:wrap">${p.times.map((t) => (m.open.some((s) => s.time === t && s.pid === p.id) ? (m.host?b('time:' + t, fmt(t), 'tag'):'<span class=tag>'+fmt(t)+'</span>') : `<span class=sm>${fmt(t)} · Conflict</span>`)).join('')}</div>` : ''}
  ${m.host && !m.agreement && !m.awaiting && !m.checking ? b('checkTables:' + p.id, 'Check tables', 'btn pill') : ''}
- ${m.host && !m.agreement && !m.awaiting ? b('slots', 'Enter checked times', 'link') : ''}${menuPanel}
+ ${menuPanel}
  ${linkout('https://maps.apple.com/?q=' + encodeURIComponent(p.name + ' ' + (p.address || m.area)), 'Directions')}
  ${favoriteControl(p)}
  ${m.host ? b('drop', 'Remove from shortlist', 'link') : ''}</div></div>${foot(m.host && v ? b('select:' + p.id, 'Choose ' + e(p.name)) : backButton('table', 'Back to the table', 'btn ghost'))}`)
@@ -3195,9 +3195,6 @@ async function action(cmd, source) {
       return toast(m.autoCheck?'Automatic checks on':'Automatic checks off')
     case 'resumeChecks':
       return location.assign((await api('biltStart',{resumeChecks:true})).url)
-    case 'enterChecked':
-      focused=i
-      return push('slots')
     case 'resolveBooking':
       await change('resolveBooking', {rev:m.rev, exists:i==='yes'})
       return go('table')
@@ -3563,13 +3560,9 @@ function automaticChecks(compact=false){
     m.recoverNeeded ? 'Resume automatic checks' : 'Recheck when attendance changes'
   const action=live ? b('automatic:enable',label,'link') : !biltState.member ? '' :
     isHostComputer() ? b('resumeChecks','Reconnect Bilt and resume','link') : b('handoff','Share my laptop link','link')
-  const enter=p=>b('enterChecked:'+p.id,e(p.name),'link')
-  const manual=paused && !m.awaiting && m.places.length ?
-    m.places.length===1 ? b('enterChecked:'+m.places[0].id,'Enter checked times','link') :
-    '<details><summary class=link>Enter checked times</summary>'+m.places.map(enter).join('')+'</details>' : ''
   return (paused ? '<p class=sm>Automatic checks paused.'+(m.recoverNeeded?' Your table check is pending.':'')+'</p>' : '')+
     (action ? '<p class=sm>For this meal, Mealtime saves your encrypted Bilt connection for up to 15 minutes to check up to five places in the background. Only you can book.</p>'+action : '')+
-    manual+(paused && !compact ? b('automatic:stop','Turn off automatic checks','link') : '')
+    (paused && !compact ? b('automatic:stop','Turn off automatic checks','link') : '')
 }
 function bilt() {
   if (!m.host || m.booked || m.reserving) return go('table')

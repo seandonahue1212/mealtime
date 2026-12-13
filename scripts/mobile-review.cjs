@@ -333,6 +333,8 @@ async function run([label, engine, width, height]) {
       await p.goto(url)
       await tap('home')
       await tap('profile')
+      await p.locator('#credentials').waitFor()
+      assert.equal(await p.locator('#credentials [data-a=linkEmail]').count(), 0)
       await p.fill('[name=email]', credentials.email)
       await p.fill('[name=password]', credentials.password)
       await tap('authenticate')

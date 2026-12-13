@@ -1484,7 +1484,6 @@ function loginPage() {
     ${signup && canUpgrade() ? '<p class=sm>Your meals and profile will move to your new account. Sign in again on your other devices.</p>' : signup && get('meals', []).length ? '<p class=sm>Meals saved on this device will move to your new account.</p>' : ''}
     <button type=submit data-a=authenticate class="btn pill"><span class=btn-label>${signup ? 'Create account' : 'Sign in'}</span></button>
     ${signup && !legacySession() ? b('login', 'Already have an account? Sign in', 'link') : ''}
-    ${signup ? '' : b('linkEmail', 'Used a username before? Link your email', 'link')}
     </form>`)
 }
 
@@ -3180,6 +3179,11 @@ async function boot() {
     // agenda watcher loads other meals on return to My meals or Explore.
     if (invite) void loadCatalog().catch(() => {})
   } else if (kind !== 'join' && kind !== 'meal') await loadCatalog()
+  if (kind === 'link-email') {
+    history.replaceState(null, '', '/')
+    if (!account) return requireAccount('profile', 'home', 'linkEmail')
+    return go(account.needsEmail ? 'linkEmail' : 'profile')
+  }
   if (['connect-bilt','bilt-connected','bilt-error','bilt-result'].includes(kind)) {
     history.replaceState(null, '', '/')
     if (!account) return requireAccount('connection', 'home', 'login')

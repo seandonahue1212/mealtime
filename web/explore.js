@@ -424,7 +424,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
       return
     }
     if (s.city) {
-      s.radius.textContent = 'Within ' + s.city.radius + ' mi'
+      s.radius.textContent = s.city.radius === 12 ? '' : 'Within ' + s.city.radius + ' mi'
       s.widen.hidden = !s.city.atBoundary || !s.city.nextRadius || s.city.rejected || s.city.loading
       if (!s.widen.hidden) s.widen.textContent = 'Widen to ' + s.city.nextRadius + ' mi'
     }

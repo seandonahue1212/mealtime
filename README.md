@@ -41,7 +41,7 @@ For iOS launch checks, keep the generated scene manifest enabled. `MealScene` cr
 
 ### Keeping your meals
 
-If you originally used a username, select **Link your email** from the sign-in page or your profile. Confirm your current password once to keep your existing meals and sessions.
+If you originally used a username, link your email in **My profile** or open [Link your email](https://mealtime-supper.netlify.app/#link-email) when signed out. Confirm your current password once to keep your existing meals and sessions.
 
 If you have an active session without a password, open **My profile → Create an account to keep my meals** before signing out or letting the session expire. Choose an email and password to keep your meals, profile and favorites. Sign in again on other devices.
 

@@ -430,7 +430,8 @@ body {
   min-height: 44px;
   gap: 16px;
 }
-.search-radius button[hidden], .manual-link[hidden] {
+.search-radius:has(span:empty + button[hidden]),
+.search-radius span:empty, .search-radius button[hidden], .manual-link[hidden] {
   display: none;
 }
 .explore-tools {

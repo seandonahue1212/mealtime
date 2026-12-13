@@ -229,8 +229,8 @@ export function animateMasthead(page, start, origin) {
   return motion
 }
 
-// Bring the content in from the tapped tool, keeping the back button stationary.
-export function animateTableTool(page, start) {
+// Bring in the meal or its tools while keeping the back button stationary.
+export function animateMealPage(page, start) {
   const motion = []
   const dx = Math.round((start.x + start.width / 2 - innerWidth / 2) * .06)
   function enter(selector, delay, dy, stagger = 0) {
@@ -270,6 +270,14 @@ export function animateTableTool(page, start) {
       enter('.pad > button.line', 94, 12, 10)
       enter('.pad > h2, .pad > div.line', 136, 12)
       break
+    default: {
+      // An existing meal can open a table, a confirmed booking or a pending reply.
+      enter(':scope > .pad', 65, 16)
+      const table = page.querySelector('.mealart')
+      if (table) motion.push(table.animate([
+        { transform:'scale(.94)' }, { transform:'none' },
+      ], { delay:80, duration:330, easing:'cubic-bezier(.22,.76,.24,1)', fill:'backwards' }))
+    }
   }
   enter('.foot > *', 115, 8)
   return motion

@@ -59,6 +59,28 @@ async function check(engine, reducedMotion) {
     const row = item.locator('.meal-row')
     const del = item.locator('.delete-meal')
     await row.waitFor()
+    for (const [i, screen] of ['done', 'table'].entries()) {
+      const meal = p.locator('main .meal-row').nth(i)
+      const position = await meal.evaluate(el => {
+        el.scrollIntoView({block:'center'})
+        return scrollY
+      })
+      await meal.tap()
+      const table = p.locator('main [data-screen=' + screen + '] .mealart')
+      await table.waitFor()
+      const moving = await table.evaluate(el => el.getAnimations().some(a =>
+        a.effect.getKeyframes().some(k => k.transform?.includes('scale'))))
+      assert.equal(moving, reducedMotion !== 'reduce')
+      if (process.env.OUT && moving) {
+        await p.waitForTimeout(145)
+        await p.screenshot({path:process.env.OUT + '/' + engine.name() + '-open-' + screen + '.png'})
+      }
+      await p.locator('main .top [data-nav=back]').tap()
+      await meal.waitFor()
+      assert.equal(await p.evaluate(() => scrollY), position)
+      assert.equal(await p.locator('.leaving-page, main.sliding').count(), 0)
+    }
+    await p.evaluate(() => scrollTo(0, 0))
     const rect = await row.boundingBox()
     const x = rect.x + 210,
       y = rect.y + rect.height / 2

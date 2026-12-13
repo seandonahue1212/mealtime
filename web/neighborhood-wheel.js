@@ -75,19 +75,16 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm, edi
     button.textContent = areaName(cycle[i % n])
     button.tabIndex = -1
     button.setAttribute('aria-hidden', 'true')
-    button.onclick = () => {
-      if (i !== index) apply(cycle[i % n])
-    }
+    button.onclick = () => apply(cycle[i % n])
     strip.append(button)
     return button
   })
   function apply(area) {
     choose(area === cycle[0] ? center : area, true)
   }
-  // The input represents the center row. Only its four visible neighbors
-  // should be additional stops for keyboard and screen-reader navigation.
+  // Only the five visible choices are keyboard and screen-reader stops.
   function expose(row, visible) {
-    for (const offset of [-2, -1, 1, 2]) {
+    for (const offset of [-2, -1, 0, 1, 2]) {
       const button = items[row + offset]
       button.tabIndex = visible ? 0 : -1
       if (visible) button.removeAttribute('aria-hidden')
@@ -107,6 +104,8 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm, edi
     columnWidth = wheel.getBoundingClientRect().width
   }
   function fit() {
+    // Measure complete names before constraining each row to the underline column.
+    strip.style.width = 'max-content'
     phrase.style.removeProperty('font-size')
     const size = parseFloat(getComputedStyle(phrase).fontSize)
     const labels = items.slice(0, n)
@@ -116,6 +115,7 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm, edi
     const scale = (fixed + wheel.clientWidth - 3) / (fixed + longest)
     phrase.style.fontSize = Math.max(18, size * Math.min(1, scale)) + 'px'
     widths = labels.map(item => item.getBoundingClientRect().width)
+    strip.style.removeProperty('width')
     align()
     const height = items[0].getBoundingClientRect().height
     if (height !== step) {

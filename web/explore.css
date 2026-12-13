@@ -297,7 +297,7 @@ body {
   width: max-content;
 }
 [data-screen='around'] #area-search {
-  --row-height: clamp(44px, min(8.5dvh, 15vw), 74px);
+  --row-height: clamp(44px, min(7.5dvh, 13.25vw), 65px);
   --step: var(--row-height);
   position: absolute;
   inset: 50% 0 auto;
@@ -341,7 +341,7 @@ body {
 /* Only the strip moves. The viewport and its fade stay fixed. */
 .wheel-track {
   position: absolute;
-  inset: 0 -12px 0 calc(-1 * var(--gutter, 0px));
+  inset: 0 0 0 calc(-1 * var(--gutter, 0px));
   padding-left: var(--gutter, 0px);
   overflow: clip;
   touch-action: none;
@@ -354,14 +354,12 @@ body {
   display: block;
   height: var(--step);
   width: max-content;
-  max-width: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
   min-width: 44px;
   touch-action: none;
 }
-.wheel-names button.current {
-  cursor: default;
-  width: 100%;
-}
+.wheel-names button.current { width: 100%; }
 [data-screen='around'] #area-search input {
   position: absolute;
   top: 40%;
@@ -372,6 +370,7 @@ body {
   pointer-events: none;
   -webkit-user-select: text;
   user-select: text;
+  text-overflow: ellipsis;
   caret-color: var(--r);
   border-radius: 0;
 }
@@ -383,7 +382,7 @@ body {
 }
 .wheel-line {
   position: absolute;
-  top: calc(60% - 16px);
+  top: calc(50% + .52em);
   left: 0;
   width: 100%;
   transform-origin: left;

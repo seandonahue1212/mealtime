@@ -137,8 +137,29 @@ async function review() {
     await field.press('Enter')
     await page.locator('main .feed-location', {hasText:'near me'}).waitFor()
     assert.equal(await page.evaluate(() => localStorage.exploreArea), undefined)
-    assert.deepEqual(errors, [])
     console.log('Location editing preserved current, remembered, and past meal areas in order.')
+
+    // In the desktop phone frame the full name is wider than the underline.
+    await page.setViewportSize({width: 500, height: 812})
+    await page.context().setGeolocation({latitude:40.722, longitude:-73.999})
+    await page.reload()
+    await page.locator('main .feed-location', {hasText:'SoHo'}).click()
+    await page.locator('main .wheel-strip .current').waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    for (let i = 0; i < 9 && await field.inputValue() !== 'Greenwich Village'; i++)
+      await page.keyboard.press('ArrowDown')
+    const current = page.locator('main .wheel-strip .current')
+    assert.equal(await current.textContent(), 'Greenwich Village')
+    await page.evaluate(() => Promise.allSettled(document.getAnimations().map(a => a.finished)))
+    assert.ok(await current.evaluate(button => {
+      const line = button.closest('.wheel-names').querySelector('.wheel-line').getBoundingClientRect()
+      return button.scrollWidth > button.clientWidth && getComputedStyle(button).textOverflow === 'ellipsis'
+        && Math.abs(button.getBoundingClientRect().right - line.right) < 1
+    }))
+    await current.tap()
+    await page.locator('main .feed-location', {hasText:'Late night in Greenwich Village'}).waitFor()
+    assert.deepEqual(errors, [])
+    console.log('The truncated center row selects the full neighborhood name.')
   } finally {
     await browser.close()
   }

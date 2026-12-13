@@ -738,10 +738,6 @@ details[open] > summary svg:last-child {
 .crowded .seat:not(.upper) span {
   top: calc(100% + 2px);
 }
-.crowded .plate {
-  transform-origin: 22px 22px;
-  transform: scale(.8);
-}
 .tools {
   display: grid;
   grid-auto-flow: column;

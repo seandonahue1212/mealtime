@@ -1802,9 +1802,14 @@ function tableArt() {
     return { guest, x: Math.sin(angle), y: -Math.cos(angle) }
   })
   const remaining = m.guests.length - seats.length
-  const settings = seats.map(({ x, y }) =>
-    `<g transform="translate(${170 + 89 * x - 22} ${128 + 60 * y - 22})">${plate}</g>`,
-  ).join('')
+  // Leave room for adjacent utensils as the diagonal seats fill in.
+  const scale = seats.length > 8 ? 0.65 : seats.length > 4 ? 0.85 : 1
+  const settings = seats.map(({ x, y }) => {
+    const dx = 89 * x, dy = 60 * y
+    // Rotate the whole setting about the plate, using the oval's actual offsets.
+    const inward = Math.atan2(-dx, dy) * 180 / Math.PI
+    return `<g transform="translate(${170 + dx} ${128 + dy}) rotate(${inward}) scale(${scale}) translate(-22 -22)">${plate}</g>`
+  }).join('')
   const center = m.booked
     ? `<div class=num><div class=red>${fmt(m.booked.time).split(' ')[0]}</div>${m.booked.source === 'Walk-in' ? 'walk-in' : 'reserved'}</div>`
     : m.host || m.invite ? b('share', `<span>${ic('Plus', 18)}</span>Invite`, 'invite-seat')

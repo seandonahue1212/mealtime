@@ -870,7 +870,7 @@ async function fillTerms(p) {
 function showPick(){
   const p=previewPlace
   const adding = previewBack === 'add' || (previewBack === 'cityMap' && cityBack === 'add')
-  const action = adding ? b('addBranch',returnTo === 'create' ? 'Add to meal' : 'Add to shortlist') : b('planPick','Plan a meal here')
+  const action = adding ? b('addBranch','Add to table') : b('planPick','Plan a meal here')
   draw(`${bar(previewBack,'',null)}<div class=pad>
   ${p.id?.startsWith('nyc-') && !hasPhoto(p) ? '' : exploreHero(p)}<h1>${e(p.name)}</h1>
   <div class=pick-details><p class=copy>${e(p.kind)} · ${e(p.address)}</p>
@@ -2759,7 +2759,7 @@ async function action(cmd, source) {
       const details = pick.checked ? 'Bilt found ' + fmt(pick.time) + '. No seat held. We’ll recheck.' :
         'Availability still needs checking.'
       const note = pick.known ? 'Checked against known group rules.' : termsAdvice(pick.termsState) || 'Group terms are unverified.'
-      if (!await decision(pick.name + ' · ' + pick.address + '. ' + note + ' ' + details, 'Add to shortlist')) return
+      if (!await decision(pick.name + ' · ' + pick.address + '. ' + note + ' ' + details, 'Add to table')) return
       if (meal !== mid || rev !== m?.bookingRev) return
       await change('add', { place:{id:pick.id}, backupRev:rev })
       if (!m.autoCheck && connected() && biltState.tables) return checkBiltTables(pick.id)

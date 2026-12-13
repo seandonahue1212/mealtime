@@ -257,12 +257,12 @@ async function scenario(hostContext, guestContext, owner, diners, { restricted, 
   if (restricted && !live) {
     step = 'offering a nearby backup without changing the group'
     await tap(host,'backup')
-    const dialog = host.getByRole('dialog',{name:'Add to shortlist'})
+    const dialog = host.getByRole('dialog',{name:'Add to table'})
     await dialog.waitFor()
     check((await owner('read',{mid})).places.length === 2,'Suggested place added before approval')
     await dialog.getByRole('button',{name:'Cancel'}).click()
     await tap(host,'backup')
-    await dialog.getByRole('button',{name:'Add to shortlist'}).click()
+    await dialog.getByRole('button',{name:'Add to table'}).click()
     await host.locator('#app .choice').nth(2).waitFor()
     const after = await owner('read',{mid})
     check(after.guests.length===6 && after.places.length===3 && !after.waiting && !after.booked,

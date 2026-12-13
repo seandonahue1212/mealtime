@@ -148,6 +148,32 @@ export async function settlePlate(button) {
   await new Promise(requestAnimationFrame)
 }
 
+export function animateAddSearch(page, button, start) {
+  const field = page.querySelector('.restaurant-search')
+  const end = field.getBoundingClientRect()
+  const dx = start.left - end.left
+  const dy = start.top - end.top + (start.height - end.height) / 2
+  const timing = { duration: 340, easing: 'cubic-bezier(.25,.68,.25,1)' }
+  const reveal = (target, delay) => target.animate({opacity:[0, 1]},
+    {delay, duration:145, easing:'ease-out', fill:'backwards'})
+
+  // Let the outline finish as the field settles. Focus and typing stay live.
+  const trace = field.getAnimations({subtree:true}).find(a => a.animationName === 'trace-search')
+  trace?.effect.updateTiming({delay:90, fill:'backwards'})
+  return [
+    // Move the outgoing label with the expanding field as its page fades.
+    button.animate({transform:['none', `translate(${-dx + 13}px,${-dy}px)`]}, timing),
+    field.animate([
+      {transform:`translate(${dx}px,${dy}px)`, width:start.width+'px', backgroundColor:'transparent'},
+      {transform:'none', width:end.width+'px', backgroundColor:'var(--field)'},
+    ], timing),
+    reveal(field.querySelector('svg'), 55),
+    reveal(field.querySelector('input'), 105),
+    reveal(field.querySelector('.search-hint'), 130),
+    reveal(page.querySelector('.search-top .ball'), 140),
+  ]
+}
+
 export function animateSearch(page, button) {
   const field = page.querySelector('.restaurant-search')
   const hint = field.querySelector('.search-hint')

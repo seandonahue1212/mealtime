@@ -1037,7 +1037,7 @@ function createPage(edit = false) {
   const suggestion = autoTitle(d)
   const title = d.title.trim() || suggestion
   const quick = nearby(bookable(catalog), d.zone).slice(0, 3)
-  draw(`${bar(edit ? 'settings' : pageBack, `<strong>${edit ? 'Edit meal' : 'New meal'}</strong>`, null, null, 'X')}
+  draw(`${bar(edit ? 'settings' : pageBack, edit ? '<strong>Edit meal</strong>' : '', null, null, 'X')}
   <form id=plan class=pad>
   <div class=plan-hero><img src=house.svg alt=""><div class=title-field>
     <input name=title aria-label="Meal title" maxlength=40 enterkeyhint=done autocomplete=off
@@ -2596,11 +2596,13 @@ function sizeMealTitle(field) {
   field.style.setProperty('--length', (field.value || field.placeholder).length)
 }
 function setMealTitle(field, value) {
+  // Keep the last accepted name separate from the day-and-meal suggestion.
+  if (value) field.defaultValue = value
   field.value = value
   sizeMealTitle(field)
 }
 function finishMealTitle(field) {
-  setMealTitle(field, field.value.trim() || field.placeholder)
+  setMealTitle(field, field.value.trim() || field.defaultValue || field.placeholder)
 }
 app.addEventListener('change', (event) => {
   const input = event.target

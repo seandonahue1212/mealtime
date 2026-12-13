@@ -1,10 +1,22 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { venues } from '../netlify/server/meal.mjs'
-import { partyPricing, policyChanged, policyExpiry } from '../web/party-terms.js'
+import { dinerLimit, partyPricing, policyChanged, policyExpiry } from '../web/party-terms.js'
+import { availabilityLimit } from '../netlify/server/tables.mjs'
 
 const gran = venues.find(p => p.id === 'gran')
 const white = venues.find(p => p.id === 'white')
+
+test('diner limits combine the provider and selected restaurants at the chosen time', () => {
+  const tool = maximum => ({purpose:'availability',inputSchema:{properties:{party_size:{maximum}}}})
+  assert.equal(dinerLimit([]), 20)
+  assert.equal(dinerLimit([{maxDiners:30}], 25), 20)
+  assert.equal(dinerLimit([gran], availabilityLimit({tools:[tool(8)]})), 8)
+  assert.equal(dinerLimit([{id:'odeon'}]), 6)
+  assert.equal(dinerLimit([{id:'odeon'}, {maxDiners:10}]), 10)
+  assert.equal(dinerLimit([{id:'bubby'}], undefined, 944), 12)
+  assert.equal(dinerLimit([{id:'bubby'}], undefined, 945), 20)
+})
 
 test('the sixth place setting activates a group minimum and a per-diner estimate', () => {
   assert.equal(partyPricing(white, 5).detail, undefined)

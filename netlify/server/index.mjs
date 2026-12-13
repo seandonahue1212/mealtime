@@ -1,16 +1,16 @@
-import { stringLookup } from './string-tables.mjs'
 import { automaticBooking } from './automatic-booking.mjs'
 import { futureSeating } from '../../web/meal-time.js'
+import { dinerLimit } from '../../web/party-terms.js'
 import { availabilityWorker } from './availability-worker.mjs'
 import { checkoutRecovery, signedCheckout } from './checkout-recovery.mjs'
 import { checkBackup, findBackup } from './backup.mjs'
 import { exploreOrder, memberDining, checkMemberDining, groupContribution, loadContributions } from './dining-order.mjs'
 import { directoryVenue } from './nyc.mjs'
-import { sealBilt, mergeBiltCalls, restoreBilt, diningSignals, biltConfig, authorize, memberState, liveMember, finishLogin, disconnectBilt,
-  availability, planOffer, lookup, applyLookup, previewBooking, reserve, cartFor } from './bilt.mjs'
+import { sealTables, stageTables, applyDraftTables, sealBilt, mergeBiltCalls, restoreBilt, diningSignals, biltConfig, authorize, memberState, liveMember, finishLogin, disconnectBilt,
+  finishProfileLogin, availability, canOfferTime, planOffer, lookup, applyLookup, previewBooking, reserve, cartFor } from './bilt.mjs'
 import { alerts, notices } from './alerts.mjs'
 import { currentTerms } from './terms.mjs'
-import { recordTermsCheck, termsRefreshDue, recoveryPolicy, beginCheck, gather, finishCheck, checkpoint, retryWrite, settleLostCheck } from './recovery.mjs'
+import { checkTables, recordTermsCheck, termsRefreshDue, recoveryPolicy, beginCheck, gather, finishCheck, checkpoint, retryWrite, settleLostCheck } from './recovery.mjs'
 import { id, match, partyKey, hash, advanceRevision, bookingRevision, awaitingReplies, pauseChecks } from './meal.mjs'
 import {discovery, mapVenue} from './discover.mjs'
 import { createServer } from 'node:http'
@@ -200,15 +200,45 @@ const updateCheck = (mid, fn) => queued(mid, () => retryWrite(async () => {
   check(snap?.data && !snap.data.demo)
   return fn(snap.data, snap.etag)
 }))
-async function batch(mid,auth,rev,pid,auto=false,options={}){
+async function draftQuery(x,maxDiners) {
+  // Read-only check before creating a meal. Never accept provider IDs from the browser.
+  const place = x.pid ? venues.find(p => p.id === x.pid) || directoryVenue(x.pid) || (await cities.read(x.pid))?.place :
+    x.candidate?.address && venue({name:x.candidate.name,address:x.candidate.address})
+  check(place && Number.isInteger(x.count) && x.count > 0 &&
+    x.count <= dinerLimit([place], maxDiners, x.time) &&
+    typeof x.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date) &&
+    Number.isInteger(x.time) && x.time >= 0 && x.time < 1440, 'Check the date, time and party size.')
+  const timeZone = zoneForArea(typeof x.area === 'string' ? x.area.trim() : place.area)
+  const plan = {date:x.date,time:x.time,count:x.count,timeZone}
+  check(futureSeating(x.date,x.time,Date.now(),timeZone),'Choose a future table time.')
+  return {place,plan}
+}
+async function batchSession(auth,options){
   const account=(await read(auth.store))?.data
   check(authenticated(account,auth) && (!options.publicTables || account.username === options.username),
     'Sign in again to check tables.')
+  if (!options.publicTables) return {account, customer:liveMember(auth.token)}
+  if (!biltConfig.member) return {account}
+  await restoreBilt(auth,account)
+  const state=memberState(auth.token)
+  return {account, customer:state.tables && !(state.retryAt>Date.now()) ? liveMember(auth.token) : null}
+}
+function tableReader(auth,customer,until = Infinity) {
+  return customer && {
+    tools:customer.tools, booking:!!customer.booking, get retryAt(){return customer.retryAt},
+    read(name,args,signal) {
+      check(liveMember(auth.token)===customer && Date.now()<until,'Table check ended.')
+      return customer.read(name,args,signal)
+    },
+  }
+}
+async function batch(mid,auth,rev,pid,auto=false,options={}){
+  const {account,customer}=options.publicTables
+    ? await queued(auth.store,()=>batchSession(auth,options)) : await batchSession(auth,options)
   const row=account.sessions.find(s=>s.token===auth.token)
   if(auto || options.resume) check(row.bilt && row.biltTablesUntil>Date.now() &&
     !(row.biltRetryAt>Date.now()),'Reconnect Bilt to resume.')
-  const customer=options.publicTables ? null : liveMember(auth.token)
-  check(!(customer?.retryAt>Date.now()),'Bilt paused checks. Try again later.')
+  if (!options.publicTables) check(!(customer.retryAt>Date.now()),'Bilt paused checks. Try again later.')
   const {job,snapshot,key}=await updateCheck(mid,async(m,etag)=>{
     const key=dinerKey(account,m)
     check(hash(key)===m.host && (!auto||(m.autoCheck && (m.recoverNeeded||options.resume))),'Host only.')
@@ -219,20 +249,14 @@ async function batch(mid,auth,rev,pid,auto=false,options={}){
     notify(m,false)
     return {job,snapshot:m,key}
   })
-  const reader=auto ? {
-    tools:customer.tools, get retryAt(){return customer.retryAt},
-    read(name,args) {
-      check(liveMember(auth.token)===customer && Date.now()<snapshot.autoUntil,'Automatic check ended.')
-      return customer.read(name,args)
-    },
-  } : customer
-  const results=await gather(job,snapshot,reader,options.publicTables ? stringLookup : lookup,recoveryPolicy,
+  const reader = auto || options.publicTables ? tableReader(auth,customer,auto ? snapshot.autoUntil : Infinity) : customer
+  const results=await gather(job,snapshot,reader,undefined,recoveryPolicy,
     part=>updateCheck(mid,async(m,etag)=>{
       if(checkpoint(m,job,part)) await save(mid,m,etag,'checkpoint')
     }))
-  if (customer) await persistBiltCalls(auth,customer)
+  if (customer) await queued(options.publicTables && auth.store,()=>persistBiltCalls(auth,customer))
   const view=await updateCheck(mid,async(m,etag)=>{
-    check(finishCheck(m,job,results,customer?.retryAt),'The group changed. Review the latest table.')
+    check(finishCheck(m,job,results,options.publicTables ? undefined : customer?.retryAt),'The group changed. Review the latest table.')
     await save(mid,m,etag)
     notify(m)
     return getView(m,key)
@@ -367,7 +391,27 @@ async function api(x, req, res, ip) {
     check(count < (guest?45:15), 'Please wait a minute.')
     rate.set(bucket, count + 1)
   }
-  // A public check takes only the meal lease. Keep the account queue free for
+  // Speculative reads must not hold up creating the invitation.
+  if (x.action === 'preloadTables' || x.action === 'planPolicy') {
+    check(auth,'Sign in again to check tables.')
+    const bucket = x.action + ':' + ip, n = rate.get(bucket) || 0
+    check(n < 32,'Please wait a minute.')
+    rate.set(bucket,n + 1)
+    const {customer} = await queued(auth.store,()=>batchSession(auth,{publicTables:true,username:x.username}))
+    const {place,plan} = await draftQuery(x,memberState(auth.token).maxDiners)
+    if (x.action === 'planPolicy') {
+      const branch = {...place, termsData:await recoveryPolicy(place)}
+      const info = termsFor(branch,x.date,x.time,x.count)
+      return {walk:!!(info.walk && !info.closed && !info.uncertain), closed:!!info.closed,
+        maxDiners:info.state === 'confirmed' ? info.max : undefined}
+    }
+    const data = await checkTables(tableReader(auth,customer),plan,place,Date.now()+21000)
+    if (customer) await queued(auth.store,()=>persistBiltCalls(auth,customer))
+    if (!data?.times.length && !data?.partySizeIssue) return {}
+    return {ticket:sealTables(auth,plan,place,data,customer?.connection),checked:data.checked,
+      canAutoBook:!!customer?.booking && plan.count > 1 && data.times.some(t=>canOfferTime(plan,t,data.routes?.[t]))}
+  }
+  // A manual check holds only the meal lease. Keep the account queue free for
   // navigation, chat and changes to the plan while the listings load.
   if (x.action === 'checkTables') {
     check(auth && typeof x.mid === 'string' && /^[a-f0-9]{40}$/.test(x.mid), 'Invalid meal code.')
@@ -445,7 +489,7 @@ async function api(x, req, res, ip) {
     const visitor=guest && guestSession(x.guestName,x.declined?'Guest':x.name)
     if(guest){x.action='join';x.username=x.guestName}
     const account = visitor?.account || (authenticated(snap?.data, auth) ? snap.data : null)
-    if (account && (x.action === 'session' || x.action === 'profile' || x.action.startsWith('bilt'))) await restoreBilt(auth, account)
+    if (account && (['session','profile','create'].includes(x.action) || x.action.startsWith('bilt'))) await restoreBilt(auth, account)
     // Prune expired, inaccessible boxes and one-way meal signals on the next
     // authenticated visit. Reads already ignore both at the expiry deadline.
     if (account && x.action === 'session') {
@@ -516,6 +560,15 @@ async function api(x, req, res, ip) {
     }
     if (x.action === 'biltState') return memberState(auth.token, account)
     if (x.action === 'biltStart') return saveBilt(authorize(auth.token, x.mid, null, x.resumeChecks))
+    if (x.action === 'biltFinish' || x.action === 'biltCancel') {
+      const cancel = x.action === 'biltCancel'
+      const result = await finishProfileLogin(auth.token, x.state, cancel ? null : x.authorizationCode)
+      // Persist consumption even if Bilt declines the exchange.
+      await saveBilt()
+      if (cancel) return { cancelled:true }
+      check(result === '/#bilt-connected/', 'Bilt couldn’t finish sign-in. Please start again.')
+      return memberState(auth.token, account)
+    }
     if (x.action === 'biltDiningCheck') {
       check(x.consent === true, 'Approve the one-time Bilt dining check first.')
       const customer = liveMember(auth.token)
@@ -554,22 +607,10 @@ async function api(x, req, res, ip) {
       if (previousMeal) await contribution(previousMeal).catch(() => {})
       return memberState(auth.token, account)
     }
-    if (['biltAvailability','biltPlan','planPolicy'].includes(x.action)) {
-      // Read-only check before creating a meal. Never accept provider IDs from the browser.
-      const place = x.pid ? venues.find(p => p.id === x.pid) || directoryVenue(x.pid) || (await cities.read(x.pid))?.place :
-        x.candidate?.address && venue({name:x.candidate.name,address:x.candidate.address})
-      check(place && Number.isInteger(x.count) && x.count > 0 && x.count <= 32 &&
-        typeof x.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date) &&
-        Number.isInteger(x.time) && x.time >= 0 && x.time < 1440, 'Check the date, time and party size.')
-      const timeZone = zoneForArea(typeof x.area === 'string' ? x.area.trim() : place.area)
-      const plan = {date:x.date,time:x.time,count:x.count,timeZone}
-      check(futureSeating(x.date,x.time,Date.now(),timeZone),'Choose a future table time.')
-      if (x.action !== 'biltAvailability') {
+    if (['biltAvailability','biltPlan'].includes(x.action)) {
+      const {place,plan} = await draftQuery(x,memberState(auth.token).maxDiners)
+      if (x.action === 'biltPlan') {
         const branch = {...place, termsData:await recoveryPolicy(place)}
-        if (x.action === 'planPolicy') {
-          const info = termsFor(branch,x.date,x.time,x.count)
-          return {walk:!!(info.walk && !info.closed && !info.uncertain), closed:!!info.closed}
-        }
         check(biltConfig.member, 'Bilt is unavailable.')
         return planOffer(liveMember(auth.token),auth.token,plan,branch).finally(() => saveBilt())
       }
@@ -593,6 +634,17 @@ async function api(x, req, res, ip) {
       const m = create({ ...x, ...account.profile, diet: x.diet ?? account.profile.diet,
         bookingDiet: x.diet == null ? account.profile.bookingDiet : x.bookingDiet,
         shareAllergies: typeof x.diet === 'string' ? x.shareAllergies : undefined }, account.key, verified)
+      if (x.diners !== undefined) {
+        const limit = dinerLimit(m.places, memberState(auth.token).maxDiners, m.time)
+        const count = typeof x.diners === 'string' ? Number(x.diners) : x.diners
+        check(Number.isInteger(count) && count >= 1 && count <= limit &&
+          (!x.agreement || x.agreement.count === count), 'Choose a party of 1–' + limit + '.')
+      }
+      if (!x.agreement && x.diners !== undefined && Array.isArray(x.preload) && m.places.length) {
+        m.draftCount = Number(x.diners)
+        const row = account.sessions.find(s=>s.token===auth.token)
+        for (const ticket of x.preload.slice(0,20)) stageTables(auth,row,m,ticket)
+      }
       if(x.invitePrevious===true){
         check(typeof x.repeatFrom==='string' && /^[a-f0-9]{40}$/.test(x.repeatFrom))
         const prior=(await read(x.repeatFrom))?.data
@@ -608,7 +660,6 @@ async function api(x, req, res, ip) {
           'Review the venue and number of diners.')
         if (request.mode === 'walk') agreeOnTable(m,request,place)
         else {
-          await restoreBilt(auth,account)
           await autoBookings.issue(m,auth,liveMember(auth.token),place,request)
           // Consume this offer and remember the meal in one conditional account write.
           sealBilt(auth,account)
@@ -675,6 +726,15 @@ async function api(x, req, res, ip) {
       const m = mealSnap?.data
       check(m && !m.demo, 'Meal unavailable or expired.')
       const key = dinerKey(account, m)
+      if (x.action === 'attachTables') {
+        check(m.host === hash(key),'Host only.')
+        const row = account.sessions.find(s=>s.token===auth.token)
+        if (stageTables(auth,row,m,x.ticket)) {
+          await save(m.id,m,mealSnap.etag,'checkpoint')
+          notify(m,false)
+        }
+        return getView(m,key)
+      }
       if (x.action === 'read') {
         const view=getView(m,key,x.code)
         // Active meals can predate the parser, including branches where the
@@ -767,6 +827,7 @@ async function api(x, req, res, ip) {
       const oldAgreement = m.agreement
       const oldGrant = m.autoGrant
       const extra = mutate(m, key, { ...x, name: account.profile.name }, verified)
+      if (previous !== partyKey(m) || x.action === 'edit') applyDraftTables(m)
       if (x.action === 'add' && process.env.STRING_API_KEY?.trim()) m.places.at(-1).termsPending = true
       if (x.action==='autoCheck' && m.autoCheck) await enableChecks(m,auth,account,snap)
       finishWalkIn(m)

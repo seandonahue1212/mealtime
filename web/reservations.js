@@ -1,7 +1,7 @@
 import { reviewedBranches } from './booking-links.js'
 import { venuePage } from './menu-link.js'
 
-// Discovery is branch based. Only a fresh Bilt check can supply a provider link.
+// Discovery is branch based. Booking eligibility is checked separately for each seating.
 export function listed(place) {
   const key = place.photo || place.id?.replace(/^featured-/, '')
   return reviewedBranches.has(key) || place.reviewed === true

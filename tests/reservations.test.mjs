@@ -5,7 +5,7 @@ import { cityPlaces, searchCity } from '../web/nyc.js'
 import { exploreCatalog, publicPlace } from '../web/explore.js'
 import { bookable, reservation } from '../web/reservations.js'
 import { retainReservations } from '../web/venue-filter.js'
-import { bookingRoute, providerLink } from '../netlify/server/tables.mjs'
+import { bookingRoute } from '../netlify/server/tables.mjs'
 import { publicProfile } from '../netlify/server/accounts.mjs'
 import { create, getView, venue, venues } from '../netlify/server/meal.mjs'
 
@@ -73,19 +73,34 @@ test('old plans, favorites and custom links cannot open a booking provider direc
     'https://example.org/dinner')
 })
 
-test('only an unambiguous Bilt slot can supply its matching provider handoff', () => {
+test('Bilt links are never booking options, including for known providers', () => {
   for (const payment of [false, true]) {
     const url = 'https://resy.com/cities/ny/example'
     const slot = { row:{ platform:'resy', requires_credit_card:payment },
       method:'redirect', context:{platform_info:{resy:{booking_url:url}}} }
-    assert.equal(bookingRoute(slot).method, 'redirect')
-    assert.equal(providerLink(slot), url)
-    assert.equal(providerLink({...slot, ambiguous:true}), undefined)
+    assert.equal(bookingRoute(slot).method, 'direct')
+    assert.equal(bookingRoute({...slot, ambiguous:true}).method, 'direct')
     for (const booking_url of [undefined, 'https://resy.com.evil.example/', 'https://www.opentable.com/r/x',
       'https://evil.example@resy.com/', 'http://resy.com/cities/ny/example']) {
       slot.context.platform_info.resy.booking_url = booking_url
       assert.equal(bookingRoute(slot).method, 'direct')
-      assert.equal(providerLink(slot), undefined)
+      assert.equal(bookingRoute(slot).url, undefined)
     }
   }
+})
+
+test('simple inventory cannot authorize external checkout or old provider redirects', () => {
+  for (const row of [{booking_method:'redirect'}, {booking_url:'https://resy.com/'},
+    {redirect_reason:'Confirm elsewhere'}, {bookingMethod:'unsupported'}, {requires_credit_card:true}])
+    assert.equal(bookingRoute({row}).method,'direct')
+  const m = create({area:'NYC',date:'2099-01-02',time:1170,start:1155,end:1200,
+    places:[{id:'pep'}]},'host')
+  const p = m.places[0]
+  Object.assign(p,{checked:Date.now(),source:'Bilt',count:1,times:[1170,1185,1215],
+    routes:{1170:{method:'redirect'},1185:{method:'api'},1215:{method:'direct'}}})
+  const view = getView(m,'host')
+  assert.deepEqual(view.open.map(s=>s.time),[1185])
+  p.times = [1170,1215]
+  assert.equal(getView(m,'host').statuses.pep,'unsupported')
+  assert.equal(getView(m,'host').waiting,false)
 })

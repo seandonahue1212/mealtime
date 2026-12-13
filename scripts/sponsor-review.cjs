@@ -30,7 +30,7 @@ assert.equal(process.env.STAGING_CART, '1', 'Set STAGING_CART=1 for a Bilt test 
     await host.fill('#plan [name=area]', 'Tribeca')
     await tap(host,'saveplan')
     const {username} = await signup(host,'Host')
-    const member = url.startsWith('https:') || url === 'http://localhost:4130'
+    const member = url.startsWith('https:') || ['4130','4131'].includes(new URL(url).port)
     if (member) {
       const start = await host.request.post(url + '/api', {data:{username,action:'biltStart'}})
       const login = new URL((await start.json()).url)
@@ -85,8 +85,7 @@ assert.equal(process.env.STAGING_CART, '1', 'Set STAGING_CART=1 for a Bilt test 
     await tap(guest,'yes')
     await tap(host,'review')
     await checkTerms()
-    const link = host.getByRole('link',{name:'Restaurant website'})
-    assert.equal(await link.getAttribute('href'), 'https://www.granmorsi.com/')
+    assert.equal(await host.getByRole('link',{name:'Restaurant website'}).count(),0)
     await tap(host,'receipt')
     await tap(host,'agree')
     await host.locator('#app .ticket').getByText(/1 of 2/).waitFor()

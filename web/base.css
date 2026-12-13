@@ -43,6 +43,7 @@
 .preview-label,
 .trim::before,
 .mealart::before,
+:where(.booking-time span),
 .explore-dock::before {
   --check: 7px;
   --thread: #bf233b32;

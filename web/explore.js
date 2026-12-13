@@ -215,10 +215,13 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, watchVe
         else localStorage.removeItem('exploreArea')
       } catch {}
     }
-    revealed = false
-    state.unsubscribe?.()
-    state = null
+    resetFeed()
     closeNeighborhoodWheel(app, () => go('explore'))
+  }
+  function resetFeed() {
+    revealed = false
+    state?.unsubscribe?.()
+    state = null
   }
   async function placeAt(position) {
     const { latitude: lat, longitude: lon } = position.coords
@@ -573,6 +576,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, watchVe
     leave,
     preloadLocation,
     locationPage,
+    resetFeed,
     resetOpening,
     resume() {
       if (!locating && app.querySelector('[data-locating]')) go('explore')

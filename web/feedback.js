@@ -82,7 +82,6 @@ const messages = {
   profileSave: 'Saving profile…',
   queryBilt: 'Checking tables…',
   liveTable: 'Checking tables…',
-  previewBooking: 'Rechecking availability…',
   reserveNow: 'Submitting reservation…',
   prepareCart: 'Preparing checkout…',
   saveplan: 'Saving meal…',
@@ -110,7 +109,8 @@ const messages = {
 
 // Keep the accessible button name and a stable hit box during a slow request.
 export function pending(button) {
-  const label = button.querySelector('.btn-label')
+  // Keep the pan mounted while the submission is in flight.
+  const label = button.dataset.a === 'reserveNow' ? null : button.querySelector('.btn-label')
   const message = button.matches('[data-screen=signup] [data-a=authenticate]') ? 'Creating account…'
     : messages[button.dataset.a?.split(':')[0]] || 'Working…'
   const status = document.getElementById('progress')
@@ -298,8 +298,8 @@ export function animateMealPage(page, start) {
     default: {
       // An existing meal can open a table, a confirmed booking or a pending reply.
       enter(':scope > .pad', 65, 16)
-      const table = page.querySelector('.mealart')
-      if (table) motion.push(table.animate([
+      const graphic = page.querySelector('.mealart, .booking-time')
+      if (graphic) motion.push(graphic.animate([
         { transform:'scale(.94)' }, { transform:'none' },
       ], { delay:80, duration:330, easing:'cubic-bezier(.22,.76,.24,1)', fill:'backwards' }))
     }

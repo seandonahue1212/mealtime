@@ -13,6 +13,11 @@
 [context.production.environment]
  BILT_MCP_ENABLED="true"
 
+[[redirects]]
+ from="/show/Mealtime-demo.mp4"
+ to="/show/Mealtime-Dec13.mp4"
+ status=301
+
 [[headers]]
  for="/us-cities.bin"
  [headers.values]

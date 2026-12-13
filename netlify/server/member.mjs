@@ -4,6 +4,20 @@ const resource = 'https://mcp.bilt.com/mcp',
   client_id = 'hackathon-connector',
   redirect_uri = 'http://localhost:45454/callback'
 const nonce = () => randomBytes(36).toString('base64url')
+// Never derive a redirect destination from a URL or port supplied in OAuth state.
+const appOrigins = new Map([
+  ['local.', 'http://localhost:4130'],
+  ['local.4131.', 'http://localhost:4131'],
+  ['site.', 'https://mealtime-supper.netlify.app'],
+])
+export function startForOrigin(origin) {
+  for (const [prefix, target] of appOrigins) if (target === origin) return start(prefix)
+  return start('manual.')
+}
+export function callbackOrigin(state) {
+  const prefix = state.match(/^(.+\.)[\w-]{48}$/)?.[1]
+  return appOrigins.get(prefix)
+}
 export function start(prefix = '') {
   const state = prefix + nonce(),
     verifier = nonce()
@@ -80,12 +94,12 @@ export async function resumeMember(saved) {
     const seconds = Number(header || value) || (Date.parse(header) - Date.now()) / 1000
     wait(seconds > 0 ? seconds : 60)
   }
-  async function rpc(method, params = {}, notify = false) {
+  async function rpc(method, params = {}, notify = false, signal) {
     const body = { jsonrpc: '2.0', method, params, ...(notify ? {} : { id: ++seq }) }
     const result = await fetch(resource, {
       method: 'POST',
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(16000),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(16000)]) : AbortSignal.timeout(16000),
       headers: {
         Authorization: 'Bearer ' + access_token,
         'Content-Type': 'application/json',
@@ -156,7 +170,8 @@ export async function resumeMember(saved) {
       .filter((t) => purpose(t.name) && t.annotations?.readOnlyHint !== false)
       .map(({ name, inputSchema }) => ({ name, inputSchema, purpose: purpose(name) }))
   }
-  async function call(name, args) {
+  async function call(name, args, signal) {
+    signal?.throwIfAborted()
     if (Date.now() >= until) throw Error('Connect Bilt again.')
     const now = Date.now()
     if (retryAt > now) wait(0)
@@ -164,7 +179,7 @@ export async function resumeMember(saved) {
     if (lastCalls.length >= 50) wait((lastCalls[0] + 60000 - now) / 1000)
     lastCalls.push(now)
     const { method, params } = toolRequest(name, args)
-    const r = await rpc(method, params)
+    const r = await rpc(method, params, false, signal)
     return decodeToolResult(r)
   }
   const member = {
@@ -172,9 +187,9 @@ export async function resumeMember(saved) {
     until,
     booking,
     get retryAt() { return retryAt > Date.now() ? retryAt : undefined },
-    async read(name, args) {
+    async read(name, args, signal) {
       if (!tools.some((t) => t.name === name)) throw Error('Read-only dining features only.')
-      return call(name, args)
+      return call(name, args, signal)
     },
     // Kept separate from read() and never exposed as a general-purpose RPC.
     async reserve(args) {

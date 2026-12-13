@@ -192,7 +192,11 @@ const confirmationKey = (m,p,time) => hash(JSON.stringify([
 ]))
 export function seatTerms(m, p, time, group = people(m)) {
   const info = termsFor(p, m.date, time, group.length)
-  if (info.uncertain || info.problem || !p.termsData?.sources?.length || Object.hasOwn(pages,p.id)) return info
+  const sources = p.termsData?.sources
+  // Old discovery results don't become reviewed policies when a dedicated
+  // reservation page is added to the registry.
+  if (info.uncertain || info.problem || !sources?.length ||
+      (Object.hasOwn(pages,p.id) && sources[0].url === pages[p.id])) return info
   // The same question appears for every shared party, regardless of which
   // diners entered a private limit. Solo hosts know their own preferences.
   const missingSpend = info.each == null && info.minimum == null && (group.length > 1 || group[0]?.budget)
@@ -273,6 +277,13 @@ function slots(m, p, expired = false) {
   const stale = Date.now() >= expiresAt(p)
   return stale === expired ? p.times.filter(t => futureSeating(m.date, t, Date.now(), m.timeZone)) : null
 }
+function partySizeIssue(p, times, count) {
+  if (times?.length) return
+  if (times && p.source === 'String' && p.partySizeIssue) return p.partySizeIssue
+  // Older Nobu checks only saved checkFailed. Its OpenTable widget at
+  // 195 Broadway rejected one diner and offered seats for two on 2026-12-13.
+  if (p.checkFailed && p.id === 'nobu' && count === 1) return 'small'
+}
 export function possibleDuringWindow(m, p, window) {
   // Reuse the actual per-seat rule checks, including private budget limits.
   const status = match({ ...m, places: [p] }, { window }).statuses[p.id]
@@ -306,15 +317,28 @@ export function match(m, { includeExpired = false, window } = {}) {
       // A restaurant taking larger groups by phone can have no online
       // inventory. Preserve the direct path without manufacturing a seat.
       const info = seatTerms(m,p,m.time,group)
-      statuses[p.id] = eligible(m.time, info) || (info.contact ? 'contact' : statuses[p.id])
+      statuses[p.id] = eligible(m.time, info) ||
+        (info.contact || partySizeIssue(p,times,group.length) ? 'contact' : statuses[p.id])
       continue
     }
-    const options = candidates.filter(t => {
+    // A listed time requiring another checkout cannot lead the shortlist
+    // or trigger a private schedule change. This also covers older links.
+    const supported = times ? candidates.filter(t => {
+      const route = p.routes?.[t]
+      return !(p.source === 'Bilt' && route && (route.method !== 'api' || route.payment)) &&
+        !seatTerms(m,p,t,group).cardRequired
+    }) : candidates
+    if (!supported.length) {
+      statuses[p.id] = candidates.every(t => p.routes?.[t]?.payment || seatTerms(m,p,t,group).cardRequired)
+        ? 'payment' : 'unsupported'
+      continue
+    }
+    const options = supported.filter(t => {
       const info = seatTerms(m,p,t,group)
       if (info.uncertain) uncertain.add(p.id + '/' + t)
       return !eligible(t, info)
     })
-    if(!options.length) statuses[p.id]=eligible(candidates[0])
+    if(!options.length) statuses[p.id]=eligible(supported[0])
     for (const t of options) {
       const k = slotKey(m, p, t),
         out = group.filter((u) => t < u.start || t > u.end)
@@ -518,7 +542,8 @@ export function getView(m, key, code) {
       // Check freshness before stripping private provider data. Only the host
       // needs the remaining inventory and provider-specific booking options.
       const times = slots(m, place)
-      const { biltId, routes, termsData, directTerms, ...v } = place
+      const { biltId, routes, termsData, directTerms, partySizeIssue:storedIssue, ...v } = place
+      const issue = partySizeIssue(place,times,guests.length)
       const visible = publicLinks(v)
       const site = venues.find(p => p.id === v.id)?.book || menuLocation(v.id)?.url
       if (site) visible.book = site
@@ -534,11 +559,15 @@ export function getView(m, key, code) {
         ...(policyReview && { policyReview }),
         terms:terms.detail,
         termsState:terms.state,
-        ...(terms.contact && {contactRequired:true}),
+        ...((terms.contact || issue) && {contactRequired:true}),
+        ...(issue && {partySizeIssue:issue}),
         termsUnclear:!!(terms.uncertain || v.termsPending),
         ...(byTime && {
           slotTerms:Object.fromEntries(byTime.map(([time, terms]) => [time, terms.detail])),
           slotStates:Object.fromEntries(byTime.map(([time, terms]) => [time, terms.state])),
+          ...(byTime.some(([, info]) => info.cardRequired) && {
+            cardRequiredAt:byTime.filter(([, info]) => info.cardRequired).map(([time]) => time),
+          }),
           slotUnclear:byTime.filter(([, terms]) => terms.uncertain).map(([time]) => time),
         }),
         times: host || !times ? times : open.filter(s => s.pid === v.id).map(s => s.time),
@@ -682,7 +711,7 @@ export function mutate(m, key, x, verified) {
       m.invites = {}
       for (const [key, guest] of Object.entries(m.pending)) if (guest.declined) delete m.pending[key]
       for (const p of m.places) {
-        for (const field of ['checkFailed','checked','source','times','routes','count','biltId']) delete p[field]
+        for (const field of ['checkFailed','checked','source','times','routes','count','biltId','partySizeIssue']) delete p[field]
       }
       for (const diner of Object.values(m.members)) delete diner.menu
       return
@@ -857,6 +886,7 @@ export function mutate(m, key, x, verified) {
         )
         check(Array.isArray(x.times) && x.times.every(t => futureSeating(m.date, t, Date.now(), m.timeZone)), futureMessage)
         delete p.checkFailed
+        delete p.partySizeIssue
         delete p.biltId
         delete p.routes
         Object.assign(p, {

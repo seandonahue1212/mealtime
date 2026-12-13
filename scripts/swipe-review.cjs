@@ -58,19 +58,26 @@ async function check(engine, reducedMotion) {
     const item = p.locator('.meal-item').first()
     const row = item.locator('.meal-row')
     const del = item.locator('.delete-meal')
+    // Let WebKit finish scrolling and laying out the rows before measuring them.
+    const settledScroll = () => p.evaluate(() => new Promise(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve(scrollY)))))
     await row.waitFor()
     for (const [i, screen] of ['done', 'table'].entries()) {
       const meal = p.locator('main .meal-row').nth(i)
-      const position = await meal.evaluate(el => {
-        el.scrollIntoView({block:'center'})
-        return scrollY
-      })
+      await meal.evaluate(el => el.scrollIntoView({block:'center'}))
+      const position = await settledScroll()
       await meal.tap()
-      const table = p.locator('main [data-screen=' + screen + '] .mealart')
-      await table.waitFor()
-      const moving = await table.evaluate(el => el.getAnimations().some(a =>
+      const view = p.locator('main [data-screen=' + screen + ']')
+      const graphic = view.locator(screen === 'done' ? '.booking-time' : '.mealart')
+      await graphic.waitFor()
+      const moving = await graphic.evaluate(el => el.getAnimations().some(a =>
         a.effect.getKeyframes().some(k => k.transform?.includes('scale'))))
       assert.equal(moving, reducedMotion !== 'reduce')
+      if (screen === 'done') {
+        assert.equal(await view.locator('.mealart').count(), 0)
+        assert.equal(await graphic.textContent(), '7:00 PM')
+        assert.equal(await graphic.locator('span').evaluate(el => getComputedStyle(el).fontWeight), '400')
+      }
       if (process.env.OUT && moving) {
         await p.waitForTimeout(145)
         await p.screenshot({path:process.env.OUT + '/' + engine.name() + '-open-' + screen + '.png'})
@@ -81,6 +88,7 @@ async function check(engine, reducedMotion) {
       assert.equal(await p.locator('.leaving-page, main.sliding').count(), 0)
     }
     await p.evaluate(() => scrollTo(0, 0))
+    await settledScroll()
     const rect = await row.boundingBox()
     const x = rect.x + 210,
       y = rect.y + rect.height / 2
@@ -113,6 +121,9 @@ async function check(engine, reducedMotion) {
     }
     await swipe(-92)
     assert.ok(await del.isEnabled())
+    assert.equal(await del.textContent(), '')
+    assert.equal(await del.locator('svg').count(), 1)
+    assert.equal(await del.getAttribute('aria-label'), 'Delete Pasta night from my list')
     assert.equal(writes, 0)
     const name = await row.locator('.name').boundingBox()
     assert.ok(name.x >= rect.x - 1)
@@ -123,12 +134,25 @@ async function check(engine, reducedMotion) {
     assert.equal(await del.isEnabled(), false)
     await swipe(-186)
     assert.equal(writes, 0)
+    const confirm = p.getByRole('button', { name: 'Delete meal', exact: true })
+    for (const cancel of ['Cancel', 'Escape']) {
+      await del.tap()
+      await confirm.waitFor()
+      if (cancel === 'Cancel') await p.getByRole('button', { name: 'Cancel', exact: true }).tap()
+      else await p.keyboard.press('Escape')
+      await item.locator('.meal-actions[aria-expanded=false]').waitFor()
+      await row.evaluate(el => Promise.all(el.parentElement.getAnimations({ subtree: true }).map(a => a.finished)))
+      assert.equal((await row.boundingBox()).x, rect.x)
+      assert.equal(await del.isEnabled(), false)
+      assert.equal(writes, 0)
+      await swipe(-92)
+    }
     await del.tap()
-    await p.getByRole('button',{name:'Hide meal',exact:true}).tap()
+    await confirm.tap()
     await p.getByText('Try again.').waitFor()
     assert.equal(await p.locator('.meal-row').count(), 2)
     await del.tap()
-    await p.getByRole('button',{name:'Hide meal',exact:true}).tap()
+    await confirm.tap()
     await p.getByText('Pasta night').waitFor({ state: 'detached' })
     assert.equal(writes, 2)
     assert.equal((await guestApi('session')).meals[0].done, true)
@@ -142,7 +166,7 @@ async function check(engine, reducedMotion) {
     assert.equal(await del.isEnabled(), false)
     await item.locator('.meal-actions').tap()
     await del.tap()
-    await p.getByRole('button',{name:'Hide meal',exact:true}).tap()
+    await confirm.tap()
     await row.waitFor({ state: 'detached' })
     assert.equal((await hostApi('session')).meals.length, 0)
     assert.deepEqual(errors, [])

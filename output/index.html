@@ -192,7 +192,7 @@
         controls
         playsinline
         preload="metadata"
-        src="Mealtime-demo.mp4"
+        src="Mealtime-Dec13.mp4"
       ></video>
     </figure>
     <footer>
@@ -201,14 +201,18 @@
         ><span id="number" aria-live="polite">1 / 7</span
         ><button class="arrow" aria-label="Next" id="next">→</button>
       </div>
-      <a id="download" hidden download href="Mealtime-demo.mp4">Download MP4</a>
+      <div id="recording" hidden>
+        <a download href="Mealtime-Dec13.mp4">Download MP4</a>
+        <a href="Mealtime-Dec13-read-along.html">Read along</a>
+        <a href="pdf/Mealtime-Dec13-voiceover.pdf">Voiceover PDF</a>
+      </div>
       <div>
         <a href="https://github.com/seandonahue1212/mealtime">Source</a
         ><button id="full">Full screen ⤢</button>
       </div>
     </footer>
     <small
-      >The demo uses example seating and a simulated reservation. Bilt checkout runs in test mode.</small
+      >This demo simulates restaurant availability, the reservation and Bilt Checkout. No table was booked or payment taken.</small
     >
   </main>
   <script>
@@ -234,7 +238,7 @@
     }
     function mode(movie) {
       $("slide").hidden = $("pager").hidden = movie;
-      v.hidden = $("download").hidden = !movie;
+      v.hidden = $("recording").hidden = !movie;
       $("film").setAttribute("aria-pressed", movie);
       $("deck").setAttribute("aria-pressed", !movie);
       if (movie) v.play().catch(() => {});

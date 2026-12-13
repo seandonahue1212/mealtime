@@ -1,3 +1,4 @@
+import { partyCaps } from '../../web/party-terms.js'
 // Rules are scoped to a verified branch. Keep each source passage with its
 // facts. Never derive a hard limit from a dish, a suggestion or a dollar sign.
 const numbers = {
@@ -652,6 +653,8 @@ export function extractTerms(text, url = '') {
       /groups of (\d+) or more .*?group dining reservations.*?events team will be in touch/,
     )
     if (eventTeam) facts.push({ ...evidence, type: 'contactFrom', value: +eventTeam[1], from: +eventTeam[1] })
+    const card = paragraph.match(/^a credit card is required to secure reservations for parties of (\d+) or more\b/)
+    if (card) facts.push({...evidence, type:'cardRequired', value:true, from:+card[1]})
     const diningRange = paragraph.match(
       /we (?:gladly )?(?:welcome|accept reservations for) parties of (?:1 to (\d+) (?:guests|people) in our dining room|(\d+) or (?:less|fewer))/,
     )
@@ -933,6 +936,7 @@ export function extractTerms(text, url = '') {
 
 // Published branch-specific baselines. Service windows use restaurant wall time.
 export const pages = {
+  nobu: 'https://noburestaurants.com/downtown/reservations',
   gran: 'https://www.granmorsi.com/about',
   white: 'https://onewhitestreetnyc.com/faqs',
   pep: 'https://www.pepolino.com/',
@@ -946,11 +950,11 @@ const saved = {
     { type: 'contactFrom', from: 21, value: 21 },
   ],
   white: [{ type: 'cancel', value: 24 }],
-  odeon: [{ type: 'max', value: 6 }],
+  odeon: [partyCaps.odeon],
   bubby: [
     { type: 'walk', value: true, days: [0, 6], window: [480, 940] },
     { type: 'closed', value: true, window: [945, 989] },
-    { type: 'max', value: 12, window: [0, 944] },
+    partyCaps.bubby,
   ],
   'nyc-50179899': [
     { type: 'each', value: 285, service: 'dinner' },
@@ -1048,6 +1052,7 @@ export function evaluate(place, date, time, count, now = Date.now(), policyRevie
     uncertain = true
     if (values.max < count && values.contactFrom > values.max) delete values.max
   }
+  if (values.cardRequired) uncertain = true
   const state = disputed.size
     ? 'conflict'
     : facts && !current
@@ -1086,6 +1091,7 @@ export function evaluate(place, date, time, count, now = Date.now(), policyRevie
           : ''
   const details = [
     problem,
+    values.cardRequired && 'A credit card is required to secure this reservation.',
     contact && 'Contact the restaurant directly',
     each && '$' + each + ' per person required',
     minimum &&

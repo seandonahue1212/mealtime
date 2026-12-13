@@ -53,6 +53,14 @@ const page = (changes = {}) =>
   '</script><div data-test="menu-section"><h3>Starters</h3><ul><li><h4><span data-test="item-title">Salad</span>' +
   '<span data-test="item-price">$13.00</span></h4><p>Local greens</p></li></ul></div>'
 
+test('only the verified restaurant picker supplies a lower party limit', () => {
+  const picker = '<select id="restaurantProfileDtpPartySizePicker"><option value="1">1</option>' +
+    '<option value="9">9</option><option disabled value="12">12</option></select>'
+  const parse = changes => parseListing(page(changes) + picker, boston, 'sample-boston').place
+  assert.equal(parse().maxDiners, 9)
+  assert.equal(parse({acceptsReservations:false, '@id':url, url:'https://sample.example/'}).maxDiners, undefined)
+})
+
 test('city discovery verifies the branch and location, keeping missing or invalid photos out of Explore', () => {
   const parse = (overrides) => parseListing(page(overrides), boston, 'sample-boston')
   const { place, menu } = parse()

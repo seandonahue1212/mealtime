@@ -4,6 +4,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { extractTerms, pages, termsVersion } from './terms.mjs'
 import { menuLocation, menuResults } from './menu-match.mjs'
 import { branchMenus, publicPage, venuePage } from '../../web/menu-link.js'
+import { normalize } from '../../web/nyc.js'
 import { nycMenu } from './nyc-menus.mjs'
 import { completeMenu, parseMenu, policyEvidence, savedMenu, seedTime, sources } from './menus.mjs'
 import { htmlMenu, structuredMenu, foodPdf, policyText } from './menu-html.mjs'
@@ -12,6 +13,8 @@ import { branchIdentity, branchText, policyLinks } from './policy-branch.mjs'
 import { featuredKey } from '../../web/neighborhoods.js'
 import { hiddenDinnerPanel, readDinnerPanel, readPolicyPanels } from './dinner-panel.mjs'
 import { policyCache } from './policy-cache.mjs'
+import { bookingPage, sameBookingPage } from './booking-names.mjs'
+import { soloListing } from './opentable.mjs'
 
 export { publicPage }
 
@@ -80,15 +83,16 @@ async function request(endpoint, body, signal, policy = false) {
   const headers = response.headers
   const status = headers.get(browser ? 'string-page-status' : 'x-status-code')
   const finalUrl = headers.get(browser ? 'string-page-url' : 'x-final-url')
+  const reviewedListing = body.format === 'raw' && sameBookingPage(body.url, finalUrl)
   const validStatus = (code) =>
     code == null || (policy ? Number(code) === 200 : /^2\d\d$/.test(code))
   if (
     !response.ok ||
     !validStatus(status) ||
     headers.has('x-protocol-fallback-url') ||
-    (body.format === 'raw' && finalUrl && (!publicPage(finalUrl) ||
+    (body.format === 'raw' && finalUrl && !reviewedListing && (!publicPage(finalUrl) ||
       new URL(finalUrl).hostname.replace(/^www\./, '') !== new URL(body.url).hostname.replace(/^www\./, ''))) ||
-    (policy && body.url && finalUrl && !samePage(finalUrl, body.url)) ||
+    (policy && body.url && finalUrl && !reviewedListing && !samePage(finalUrl, body.url)) ||
     (policy && body.format === 'raw' && (!status || !finalUrl || !/^text\/html\b/i.test(headers.get('content-type')))) ||
     (browser &&
       (!status ||
@@ -699,10 +703,25 @@ export function termsFromHtml(html, url) {
   return extractTerms(policyBlocks(html), url)
 }
 
+// Only the branch's own single-location reservation form can establish
+// that it takes requests for one. A separate inventory read must still
+// verify the exact party, time and payment requirements before booking.
+function acceptsSolo($, place) {
+  const form = $('form.reservations-form')
+  if (form.length !== 1) return false
+  const locations = form.find('option[data-reservation-id]')
+  if (locations.length !== 1 || locations.attr('data-reservation-service') !== 'opentable' ||
+      !/^\d+$/.test(locations.attr('data-reservation-id')) ||
+      normalize(locations.text().split('|')[0]) !== normalize(place.name)) return false
+  const solo = form.find('select[name=seats] option[value="1"]')
+  return solo.length === 1 && /^1 (person|guest|diner)$/i.test(solo.text().trim()) &&
+    !solo.add(locations).closest('[disabled],[hidden],[aria-disabled=true],template').length
+}
+
 // Each lookup gets at most two searches, four document reads and a single
 // interactive String Browser session. Reuse only results for the same street.
 const termsReads = new Map()
-async function readBranch(place, known, signal) {
+async function readBranch(place, known, signal, booking) {
   const branch = branchIdentity(place)
   if (!known && !branch) return
   let targets = known ? [{ url: known }] : []
@@ -715,7 +734,13 @@ async function readBranch(place, known, signal) {
   const sources = [],
     rules = [],
     seen = new Set()
-  let reads = 0,
+  // The listing is an independent, branch-specific booking form. Keep the
+  // restaurant's own policy search and any explicit or incomplete terms.
+  const form = booking && request('fetch', {url:booking, format:'raw', executeJS:true}, AbortSignal.timeout(18000), true)
+    .then(html => soloListing(load(html), place, booking))
+    .then(excerpt => excerpt && {url:booking, mode:'web-access', checkedAt:Date.now(), excerpt})
+    .catch(() => undefined)
+  let reads = booking ? 1 : 0,
     interactive = false,
     partial = false
   async function read(target, child = false) {
@@ -732,6 +757,7 @@ async function readBranch(place, known, signal) {
     const $ = load(html)
     // The reviewed policy registry already selects the dedicated source.
     const links = Object.hasOwn(pages, place.id) ? [] : policyLinks($, url)
+    const solo = !child && acceptsSolo($, place) // branchText removes forms
     const blocks = policyBlocks(html)
     const body = blocks.map((b) => b.text).join('\n')
     if (
@@ -807,6 +833,7 @@ async function readBranch(place, known, signal) {
       )
     return {
       links,
+      solo,
       relevant: !!(facts.some((r) => r.type !== 'closed') || explicit || Object.hasOwn(pages, place.id)),
       url,
     }
@@ -828,7 +855,12 @@ async function readBranch(place, known, signal) {
       if (root || reads >= 4 || signal.aborted) break
     }
   } while (!root && searches.length && reads < 4 && !signal.aborted)
-  if (!root) return
+  if (!root) {
+    const source = await form
+    if (!source) return
+    return {version:termsVersion, mode:source.mode, checkedAt:source.checkedAt, sources:[source], soloForm:true,
+      rules:[{type:'unresolved', from:2, url:source.url, excerpt:source.excerpt}]}
+  }
   let relevant = root.relevant
   const sameSite = (t) =>
     new URL(t.url).hostname.replace(/^www\./, '') === new URL(root.url).hostname.replace(/^www\./, '')
@@ -852,8 +884,15 @@ async function readBranch(place, known, signal) {
       }
     }
   }
-  if (!relevant || partial || queue.some((t) => t.rank > 1) || rules.length >= 40)
-    rules.unshift({ type: 'unresolved', url: root.url, excerpt: sources[0].excerpt })
+  const incomplete = partial || queue.some((t) => t.rank > 1) || rules.length >= 40
+  if (!relevant || incomplete) {
+    // Missing group terms alone don't block a solo request. A failed policy
+    // read, explicit rules and minimum-spend checks still apply to everyone.
+    const source = !incomplete && !root.solo && await form
+    if (source) sources.push(source)
+    const scope = !incomplete && (root.solo || source) ? { from: 2 } : {}
+    rules.unshift({ type: 'unresolved', ...scope, url: root.url, excerpt: sources[0].excerpt })
+  }
   // A separate group policy may establish that an advertised package
   // actually replaces regular service. Reconcile only identical schedules.
   const reconciled = rules.filter(
@@ -876,6 +915,7 @@ async function readBranch(place, known, signal) {
   return {
     version: termsVersion,
     rules: reconciled.slice(0, 40),
+    ...(booking && sources.some(s => s.url === booking) && {soloForm:true}),
     checkedAt: sources[0].checkedAt,
     mode: 'browser',
     sources,
@@ -885,17 +925,19 @@ async function readBranch(place, known, signal) {
 export async function discoverTerms(p) {
   if (!process.env.STRING_API_KEY?.trim() || !p?.address || !p.name) return
   const known = Object.hasOwn(pages, p.id) ? pages[p.id] : branchMenus.get(p.id)
-  const key = JSON.stringify([termsVersion, known || '', p.name, p.address])
+  const booking = bookingPage(p)
+  const key = JSON.stringify([termsVersion, known || '', booking, p.name, p.address])
   const now = Date.now(),
     old = termsReads.get(key)
   if (old && old.until > now) return old.read
-  const read = readBranch(p, known, AbortSignal.timeout(12500)).catch(() => undefined)
+  const read = readBranch(p, known, AbortSignal.timeout(12500), booking).catch(() => undefined)
   if (termsReads.size >= 500) termsReads.delete(termsReads.keys().next().value)
   const entry = { read, until: now + 30000 }
   termsReads.set(key, entry)
   const facts = await read
-  if (facts)
-    entry.until =
-      now + (facts.rules.some((r) => ['unresolved', 'ambiguous'].includes(r.type)) ? 600000 : 12 * hour)
+  // A missed booking form can recover on the next check. Never keep a
+  // transient missing-evidence result for the full group-policy cache period.
+  if (facts && !(booking && !facts.soloForm && facts.rules.some(r => r.type === 'unresolved')))
+    entry.until = now + (facts.rules.some((r) => ['unresolved', 'ambiguous'].includes(r.type)) ? 600000 : 12 * hour)
   return facts
 }

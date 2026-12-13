@@ -2,7 +2,7 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { checkout, sessionInfo, sessionForOrder, verifySession, hostedAccess } from './checkout.mjs'
-import { connect, start } from './member.mjs'
+import { callbackOrigin, connect, start } from '../netlify/server/member.mjs'
 const base = 'http://localhost:45454'
 let login,
   member,
@@ -63,9 +63,12 @@ createServer(async (req, res) => {
     // The event allows one loopback callback. Only relay app flows to fixed origins.
     if (path === '/callback') {
       const state = url.searchParams.get('state') || ''
-      const origin = state.startsWith('local.') ? 'http://localhost:4130' :
-        state.startsWith('site.') ? 'https://mealtime-supper.netlify.app' : null
+      const origin = callbackOrigin(state)
       if (origin) return redirect(origin + '/auth/bilt/callback' + url.search)
+      if (/^manual\.[\w-]{48}$/.test(state)) {
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+        return res.end('Copy the full address from this tab. Return to Mealtime and choose Paste and connect.')
+      }
     }
     if (!owner || owner !== cookie) return send({}, 403)
     if (path === '/callback') {

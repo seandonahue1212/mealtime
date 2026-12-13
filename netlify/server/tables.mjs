@@ -1,3 +1,6 @@
+import { bookingNames, bookingStreet } from './booking-names.mjs'
+import { addressText } from '../../web/nyc.js'
+
 // Only bind provider identifiers from an unambiguous restaurant search result.
 // Never treat text in a menu, a suggested search time or a waitlist as inventory.
 const key = (s) =>
@@ -5,16 +8,11 @@ const key = (s) =>
     .normalize('NFKD')
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '')
-const street = (s) =>
-  key(
-    String(s || '')
-      .split(',')[0]
-      .toLowerCase()
-      .replace(/\bstreet\b/g, 'st')
-      .replace(/\bavenue\b/g, 'ave')
-      .replace(/\bwest\b/g, 'w')
-      .replace(/\beast\b/g, 'e'),
-  )
+// Preserve number boundaries. 11 12th St and 111 2nd St are different streets.
+const street = (s) => addressText(String(s || '').split(',')[0])
+  .replace(/\bsaint marks (?=place\b|pl\b)/g, 'st marks ')
+  .replace(/\bplace\b/g, 'pl')
+  .replace(/\bsquare\b/g, 'sq')
 const valid = (v) => v && typeof v === 'object' && v.success !== false && !v.error && !v.error_code
 function* objects(v, depth = 0) {
   if (depth > 8 || !valid(v)) return
@@ -29,13 +27,12 @@ function field(row, ...names) {
 }
 export function restaurant(data, p) {
   const found = new Map()
+  const names = bookingNames(p).map(key)
+  const streets = [p.address, bookingStreet(p)].filter(Boolean).map(street)
   for (const row of objects(data)) {
     const label = typeof row.markdown_link === 'string' && row.markdown_link.match(/\[([^\]]+)\]\(/)?.[1]
-    if (
-      key(field(row, 'merchantName', 'restaurantName', 'venueName', 'name', 'displayName') || label) !==
-      key(p.name)
-    )
-      continue
+    const name = key(field(row, 'merchantName', 'restaurantName', 'venueName', 'name', 'displayName') || label)
+    if (!name || !names.includes(name)) continue
     const address =
       field(row, 'address', 'formattedAddress', 'streetAddress', 'addressLine1') || row.location?.address
     const line =
@@ -51,7 +48,7 @@ export function restaurant(data, p) {
     const normalizeCity = (v) => key(v).replace(/^(nyc|manhattan|newyorkcity|newyorkny.*)$/, 'newyork')
     if (
       !/^\d/.test(p.address) ||
-      street(line) !== street(p.address) ||
+      !streets.includes(street(line)) ||
       !city ||
       !expected ||
       normalizeCity(city) !== normalizeCity(expected)
@@ -69,7 +66,12 @@ export function restaurant(data, p) {
     if (!(typeof id === 'string' && id.trim()) && !Number.isSafeInteger(id)) continue
     found.set(String(id), { id, row })
   }
-  if (found.size === 1) return [...found.values()][0]
+  const matches = [...found.values()]
+  if (matches.length === 1) return matches[0]
+  // Bilt can return two catalog IDs for one exact branch. Ignore only
+  // explicit no-inventory duplicates. A search time never authorizes booking.
+  const candidates = matches.filter(({row}) => row.booking?.how !== 'no_times')
+  if (candidates.length === 1 && candidates[0].row.booking?.how === 'in_app') return candidates[0]
 }
 const clock = (time) =>
   String(Math.floor(time / 60)).padStart(2, '0') + ':' + String(time % 60).padStart(2, '0')
@@ -114,6 +116,16 @@ export function noteRequest(tool, note) {
     }
   }
 }
+const partyFields = new Set(['partysize','covers','guests','guestcount','numberofguests',
+  'diners','numguests','numberofpeople','partycount','size'])
+export function availabilityLimit(member) {
+  const limits = member?.tools.filter(t => t.purpose === 'availability').slice(0,2).map(tool => {
+    const field = Object.entries(tool.inputSchema?.properties || {}).find(([k]) => partyFields.has(key(k)))
+    return field?.[1]?.maximum
+  })
+  if (limits?.length && limits.every(n => Number.isInteger(n) && n > 0)) return Math.max(...limits)
+}
+
 export function argumentsFor(tool, plan, place, match, slot, note = '') {
   const spec = tool?.inputSchema
   if (!spec?.properties) return
@@ -167,21 +179,7 @@ export function argumentsFor(tool, plan, place, match, slot, note = '') {
       value = bind('date', plan.date + 'T' + clock(time) + ':00')
     } else if (['date', 'localdate', 'reservationdate', 'diningdate', 'startdate', 'day'].includes(k))
       value = bind('date', plan.date)
-    else if (
-      [
-        'partysize',
-        'covers',
-        'guests',
-        'guestcount',
-        'numberofguests',
-        'diners',
-        'numguests',
-        'numberofpeople',
-        'partycount',
-        'size',
-      ].includes(k)
-    )
-      value = bind('count', plan.count)
+    else if (partyFields.has(k)) value = bind('count', plan.count)
     else if (
       ['time', 'starttime', 'localtime', 'reservationtime', 'preferredtime', 'requestedtime'].includes(k)
     )
@@ -267,7 +265,7 @@ function minutes(value, date) {
   return h * 60 + Number(m[3])
 }
 export function inventory(data, plan, match) {
-  const times = new Map()
+  const grouped = new Map()
   let recognized = false
   function visit(v, inside = false, depth = 0, parents = []) {
     if (depth > 8) return
@@ -322,14 +320,9 @@ export function inventory(data, plan, match) {
         if (context && (!v.platform || !v.raw_time || !v.raw_date || context.has_availability === false))
           return
         recognized = true
-        const previous = times.get(time)
         const method = context?.platform_info?.[v.platform]?.booking_method
-        if (!previous) times.set(time, { minutes: time, row: v, parents, method, context })
-        else {
-          previous.ambiguous = true
-          if (method !== previous.method || v.platform !== previous.row.platform)
-            previous.method = 'mixed'
-        }
+        if (!grouped.has(time)) grouped.set(time, [])
+        grouped.get(time).push({ minutes:time, row:v, parents, method, context })
       }
     }
     for (const [name, value] of Object.entries(v)) {
@@ -355,7 +348,25 @@ export function inventory(data, plan, match) {
     }
   }
   visit(data)
-  return recognized ? times : null
+  if (!recognized) return null
+  const times = new Map()
+  for (const [time, rows] of grouped) times.set(time, selectSlot(rows))
+  return times
+}
+
+// A second platform can advertise the same time via a redirect. Only
+// discard explicit web checkouts, never merge attributes between platforms.
+function selectSlot(rows) {
+  if (rows.length === 1) return rows[0]
+  const candidates = rows.filter(({row, method}) => {
+    if (typeof row.booking_url !== 'string' || !row.booking_url.trim()) return true
+    if (method === 'redirect') return false
+    return !(method === 'api' && row.platform === 'open_table' && row.type_id && row.requires_credit_card === true)
+  })
+  const [only] = candidates
+  if (candidates.length === 1 && only.method === 'api' && !only.row.booking_url &&
+      rows.every(slot => slot.context === only.context) && bookingRoute(only).method === 'api') return only
+  return { ...rows[0], ambiguous:true }
 }
 export function slotTerms(slot) {
   return [...(slot.parents || []), slot.context?.platform_info?.[slot.row.platform], slot.row].filter(Boolean)
@@ -373,13 +384,15 @@ function needsPayment(slot) {
 export function bookingRoute(slot) {
   const { row, context, method } = slot
   const platform = { open_table: 'OpenTable', resy: 'Resy', sevenrooms: 'SevenRooms' }[row.platform]
-  if (needsPayment(slot)) {
-    const handoff = platform && context && !slot.ambiguous && trustedLink(slot)
-    return { method: handoff ? 'redirect' : 'direct', platform, payment: true }
-  }
+  if (needsPayment(slot)) return { method: 'direct', platform, payment: true }
+  // A simple slots response can also carry explicit checkout instructions.
+  // Do not interpret an external booking URL as a reservation token.
+  if (slotTerms(slot).some(part => {
+    const instruction = field(part, 'bookingMethod')
+    return (instruction != null && instruction !== 'api') || field(part,'redirectReason','redirectUrl') ||
+      (!context && !instruction && field(part,'bookingUrl'))
+  })) return { method:'direct', platform }
   if (!context) return { method: slot.ambiguous ? 'direct' : 'api' }
-  if (platform && method === 'redirect' && !slot.ambiguous && trustedLink(slot))
-    return { method: 'redirect', platform }
   if (
     !platform ||
     method !== 'api' ||
@@ -391,41 +404,23 @@ export function bookingRoute(slot) {
     return { method: 'direct', platform }
   return { method: 'api', platform }
 }
-export function providerLink(slot) {
-  if (bookingRoute(slot).method !== 'redirect') return
-  return trustedLink(slot)
-}
-function trustedLink(slot) {
-  // Never construct a URL from a venue name or a saved directory record.
-  const links = [slot.row.booking_url,
-    slot.context?.platform_info?.[slot.row.platform]?.booking_url, slot.context?.booking_url]
-  const domain = { open_table: 'opentable.com', resy: 'resy.com', sevenrooms: 'sevenrooms.com' }[slot.row.platform]
-  for (const link of links) {
-    if (typeof link !== 'string') continue
-    try {
-      const url = new URL(link)
-      if (
-        url.protocol === 'https:' &&
-        !url.username &&
-        !url.password &&
-        !url.port &&
-        ['dinewithbilt.com', 'bilt.com', domain].some(host =>
-          host && (url.hostname === host || url.hostname.endsWith('.' + host)))
-      )
-        return url.href
-    } catch {}
-  }
-}
 export async function findTables(member, plan, place, expected) {
   const tools = (kind) => member.tools.filter((t) => t.purpose === kind)
   for (const search of tools('search').slice(0, 2)) {
     const q = argumentsFor(search, plan, place)
     if (!q) continue
     // The catalog ID is taken only from the previously matched meal record.
-    const match =
-      expected && search.name === 'get_restaurant_by_name'
-        ? { id: expected, row: { merchant_catalog_id: expected } }
-        : restaurant(await member.read(search.name, q), place)
+    const reuse = expected && search.name === 'get_restaurant_by_name'
+    const hits = reuse ? null : await member.read(search.name, q)
+    let match = reuse ? { id: expected, row: { merchant_catalog_id: expected } } : restaurant(hits, place)
+    // Some branches only appear under their booking name. Keep the first
+    // response in the match so a retry cannot hide an ambiguous branch.
+    const alias = !match && bookingNames(place)[1]
+    if (alias) {
+      const alternate = argumentsFor(search, plan, {...place, name:alias})
+      if (alternate && JSON.stringify(alternate) !== JSON.stringify(q))
+        match = restaurant([hits, await member.read(search.name, alternate)], place)
+    }
     if (!match || (expected != null && match.id !== expected)) continue
     for (const tool of tools('availability').slice(0, 2)) {
       const args = argumentsFor(tool, plan, place, match)
@@ -447,6 +442,31 @@ export function reservationReference(data) {
   const result=Array.isArray(data)?data[0]:data
   const r=result.reservation || result.data?.reservation || result.data || result
   return String(field(r,'reservationId','confirmationNumber','confirmationCode','bookingId')).trim().slice(0,128)
+}
+// Read only diagnostic fields from an explicit rejection. Provider envelopes
+// can also contain account details, booking tokens and the original request.
+export function rejectionDetails(data) {
+  const result = Array.isArray(data) ? data[0] : data
+  const rows = [result.data?.reservation, result.reservation, result.data, result]
+    .filter(row => row && typeof row === 'object')
+    .flatMap(row => [row.error, row.errors?.[0], row])
+  const first = (...names) => {
+    for (const row of rows) {
+      if (!row || typeof row !== 'object') continue
+      const value = field(row, ...names)
+      if (typeof value === 'string' && value.trim()) return value.trim()
+      if (Number.isSafeInteger(value)) return String(value)
+    }
+  }
+  const code = first('errorCode', 'reasonCode', 'code')
+  const message = first('errorMessage', 'reason', 'detail', 'message', 'error')
+  return {
+    code: code && /^[a-z0-9_.-]{1,80}$/i.test(code) ? code : undefined,
+    reason: message?.slice(0, 1024)
+      .replace(/food allergies:.*$/is, '[redacted]')
+      .replace(/https?:\/\/\S+|\S+@\S+|\bBearer\s+\S+|\b(?:token|password|secret|api[_-]?key)\s*[:=]\s*\S+|\+?\d[\d ().-]{7,}\d/gi, '[redacted]')
+      .replace(/\s+/g, ' ').slice(0, 400),
+  }
 }
 export function bookingResult(data, plan, venueId) {
   if (Array.isArray(data) && data.length !== 1) return 'unknown'

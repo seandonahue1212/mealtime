@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { create, getView, match, mutate } from '../netlify/server/meal.mjs'
 import { beginCheck, finishCheck, gather, recordTermsCheck, termsRefreshDue } from '../netlify/server/recovery.mjs'
-import { termsVersion } from '../netlify/server/terms.mjs'
+import { termsVersion, pages, extractTerms } from '../netlify/server/terms.mjs'
 import { findBackup } from '../netlify/server/backup.mjs'
 import { previewBooking, cartFor, lookup, applyLookup } from '../netlify/server/bilt.mjs'
 import { purpose } from '../netlify/server/member.mjs'
@@ -191,4 +191,17 @@ test('only a current report for the selected service and party can release the B
   mutate(m,'host',report())
   m.roster++
   await assert.rejects(preview(),/terms/)
+})
+
+test('the dedicated Nobu policy distinguishes a two-person booking from card-required parties',()=>{
+  const rules = extractTerms('A credit card is required to secure reservations for parties of five or more. Same-day cancellations or no-shows will incur a charge of $25 per person.',pages.nobu)
+  for(const count of [2,5]){
+    const {m,p} = discovered(count,0,rules)
+    p.termsData.sources[0].url = pages.nobu
+    const place = getView(m,'host').places[0]
+    assert.match(place.terms,/\$25 per person/)
+    assert.equal(place.termsUnclear,count===5)
+    assert.equal(!!place.cardRequiredAt?.includes(1170),count===5)
+    if(count===5) assert.match(place.terms,/credit card/)
+  }
 })

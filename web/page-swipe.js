@@ -124,7 +124,7 @@ export function installPageSwipes(app, busy, restore) {
         exit = layer.animate([{opacity:1}, {opacity:0}], {duration:145, easing:'ease-out', fill:'forwards'})
         if (openingAdd && page.dataset.screen === 'add')
           incoming = animateAddSearch(page, button, start)
-        else if (button.closest('.tools') || button.matches('[data-a^="open:"]'))
+        else if (kind === 'tool' || button.closest('.tools') || button.matches('[data-a^="open:"]'))
           incoming = animateMealPage(page, start)
         else if (page.dataset.screen === 'browse' && button.matches('.city-link'))
           incoming = animateSearch(page, button)

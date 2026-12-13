@@ -1,3 +1,22 @@
+// Shared with the server’s verified restaurant rules. Times are local minutes.
+export const partyCaps = {
+  odeon: { type:'max', value:6 },
+  bubby: { type:'max', value:12, window:[0,944] },
+}
+
+// The shortlist needs at least one option for the full party. The chosen
+// restaurant is checked separately before requesting inventory.
+const maxDiners = 20
+export function dinerLimit(places, providerMax, time) {
+  const limit = n => Number.isInteger(n) && n > 0 ? Math.min(n, maxDiners) : maxDiners
+  const venueMax = places.length ? Math.max(...places.map(p => {
+    const rule = partyCaps[p.id]
+    const applies = rule && (!rule.window || (time >= rule.window[0] && time <= rule.window[1]))
+    return Math.min(limit(p.maxDiners), applies ? rule.value : maxDiners)
+  })) : maxDiners
+  return Math.min(limit(providerMax), venueMax)
+}
+
 // Availability alone does not establish a price or group requirement.
 export function termsAdvice(state) {
   switch (state) {

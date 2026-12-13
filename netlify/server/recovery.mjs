@@ -1,6 +1,7 @@
 import { check, hash, id, partyKey, match, menuAgreement, people, decisionTerms, bookingRevision, awaitingReplies, possibleDuringWindow } from './meal.mjs'
 import { localWindow } from './tables.mjs'
-import { lookup, applyLookup } from './bilt.mjs'
+import { lookup, applyLookup, availability } from './bilt.mjs'
+import { stringAvailability } from './string-tables.mjs'
 import { discoverTerms, checkPolicy } from './string.mjs'
 import { currentTerms, termsVersion } from './terms.mjs'
 
@@ -80,6 +81,9 @@ export function applyTerms(place, facts) {
   if (!currentTerms(facts)) return false
   const previous = place.termsData
   if (facts.dedicated && previous?.rules?.length) return false
+  // A form can resolve missing group information, never erase published rules.
+  if (facts.soloForm && previous?.rules?.some(r => r.type !== 'unresolved') &&
+      facts.rules.every(r => r.type === 'unresolved')) return false
   if (currentTerms(previous) && (facts.checkedAt <= previous.checkedAt ||
       (previous.rules.some(r => r.type !== 'unresolved') && !facts.rules.length))) return false
   place.termsData = facts
@@ -118,7 +122,47 @@ export function checkpoint(m, job, result) {
   else rows.push(result)
   return true
 }
-export async function gather(job, m, member, find = lookup, policy = recoveryPolicy, saveResult = async () => {}) {
+// Race only inventory reads. Keep the winning times and booking method together.
+// A conflict can still support a time change if neither source finds a shared seat.
+export async function checkTables(member, plan, place, deadline, meal) {
+  const stop = new AbortController()
+  const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(Math.max(1, deadline - Date.now() - 100))])
+  const reads = [stringAvailability(plan, place, signal)]
+  if (member && !(member.retryAt > Date.now())) {
+    const reader = { tools:member.tools, read:(name,args) => member.read(name,args,signal) }
+    reads.push(availability(reader, plan, place))
+  }
+  let direct, conflict, restricted, empty
+  try {
+    return await Promise.any(reads.map(async read => {
+      const data = await read
+      if (!data) throw Error('No verified result')
+      let times = data.times.filter(t => Math.abs(t - plan.time) <= 60)
+      if (meal) {
+        data.plan = meal.plan
+        const trial = { ...meal, places:[{...place}] }
+        applyLookup(trial, data)
+        times = match(trial).open.map(s => s.time)
+      }
+      if (times.some(time => {
+        const route = data.routes?.[time]
+        return data.source === 'String' ||
+          (route?.method === 'api' && member?.booking)
+      })) return data
+      if (times.length) direct ??= data
+      else if (data.times.length) conflict ??= data
+      else if (data.partySizeIssue) restricted ??= data
+      else empty ??= data
+      throw Error('No shared online booking')
+    }))
+  } catch {
+    return direct ?? conflict ?? restricted ?? empty
+  } finally {
+    stop.abort()
+  }
+}
+
+export async function gather(job, m, member, find, policy = recoveryPolicy, saveResult = async () => {}) {
   const results = job.places.map(p => ({ pid: p.id, ...job.rows?.find(r => r.pid === p.id) }))
   // A host may reconnect minutes after the original lease expired.
   // Leave enough time for application of the result before its freshness limit.
@@ -130,6 +174,9 @@ export async function gather(job, m, member, find = lookup, policy = recoveryPol
     }
   }
   const deadline = job.until - 1000
+  const plan = {date:m.date, time:m.time, timeZone:m.timeZone, count:people(m).length}
+  find ??= job.publicTables ? (reader, meal, pid) =>
+    checkTables(reader, plan, meal.places.find(p=>p.id===pid), deadline, meal) : lookup
   let timer, closed = false
   async function pool(field, fetch) {
     let index = 0
@@ -137,7 +184,7 @@ export async function gather(job, m, member, find = lookup, policy = recoveryPol
       while (!closed && index < results.length && Date.now() < deadline) {
         const i = index++, row = results[i]
         if (row[field]) continue
-        if (field === 'data' && member?.retryAt > Date.now()) return
+        if (field === 'data' && !job.publicTables && member?.retryAt > Date.now()) return
         let value
         try { value = await fetch(job.places[i]) } catch { continue }
         if (closed || Date.now() >= deadline) return

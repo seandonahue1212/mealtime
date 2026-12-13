@@ -26,6 +26,7 @@ async function review(engine) {
     })
     await page.route('**/api', route => {
       const action = route.request().postDataJSON()?.action
+      if (action === 'preloadTables') return route.fulfill({status:400,json:{error:'No exact Bilt listing or supported availability result.'}})
       if (action === 'planPolicy') return route.fulfill({json:{walk:true}})
       if (action === 'create') return route.fulfill({status:400,json:{error:'Choose a different location.'}})
       return route.continue()
@@ -64,7 +65,7 @@ async function review(engine) {
     }
     await page.goto(url + '/#meal/' + meal.id)
     const when = page.locator('main .table-when')
-    assert.match(await when.innerText(), /.+ · Preferred 7:30 PM$/)
+    assert.match(await when.innerText(), /.+ · 7:30 PM$/)
     assert.equal(await when.evaluate(el => el.childElementCount), 0)
     assert.equal(await page.locator('main .party-rule').count(), 0)
     await shot('table')
@@ -130,6 +131,7 @@ async function review(engine) {
     await page.locator('main .branch').filter({hasText:'One White Street'}).first().tap()
     await page.locator('main .pick-photo img').evaluate(img => img.decode())
     assert.equal(await page.locator('main [data-a=addBranch]').innerText(), 'Add to table')
+    const policy = page.waitForResponse(r => r.url().endsWith('/api') && r.request().postDataJSON()?.action==='planPolicy')
     await tap('addBranch')
     const chip = page.locator('main .picked-place')
     await chip.waitFor()
@@ -137,8 +139,8 @@ async function review(engine) {
     assert.equal(await page.locator('.planning-photo').count(), 1)
     await page.locator('.planning-photo').waitFor({state:'detached'})
     assert.equal(await chip.innerText(), 'One White Street')
-    await page.locator('main #setupTables').getByText('Walk-ins only at this time.').waitFor()
-    assert.equal(await page.locator('main #setupTables button').count(), 0)
+    await policy
+    assert.doesNotMatch(await page.locator('main').innerText(), /Walk-ins only at this time|No exact Bilt|No tables returned|Checked /)
     assert.doesNotMatch(await page.locator('main').innerText(), /connect Bilt|companion|verified walk/i)
     assert.deepEqual(errors, [])
     console.log(engine.name(), 'shortlist saves, visibility, duplicate and reduced motion passed')

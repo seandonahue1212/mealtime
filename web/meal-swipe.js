@@ -12,6 +12,10 @@ export function installMealSwipes(root, busy) {
     track.classList.remove('dragging')
     track.style.removeProperty('--pull')
   }
+  function closeActions(item) {
+    reveal(item, false)
+    item.querySelector('.meal-actions').focus({ preventScroll: true })
+  }
   root.addEventListener('pointerdown', (event) => {
     if (!event.isPrimary || event.button !== 0) return
     if (busy()) {
@@ -99,9 +103,7 @@ export function installMealSwipes(root, busy) {
     if (busy()) return
     const item = event.target.closest('.meal-item')
     if (event.key === 'Escape' && openItem()) {
-      const current = openItem()
-      reveal(current, false)
-      current.querySelector('.meal-actions').focus({ preventScroll: true })
+      closeActions(openItem())
     } else if (event.key === 'Delete' && item) {
       event.preventDefault()
       reveal(item, true)
@@ -112,6 +114,7 @@ export function installMealSwipes(root, busy) {
     const current = openItem()
     if (current && !current.contains(event.target) && !busy()) reveal(current, false)
   })
+  return closeActions
 }
 
 export async function collapseMeal(item, last) {

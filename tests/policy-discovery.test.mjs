@@ -37,6 +37,32 @@ function fixture(t, origin, html, results = [{ url: origin + '/' }]) {
 const decision = (data, count = 7, date = '2027-01-22', time = 1050) =>
   evaluate({ termsData: data }, date, time, count)
 
+test('a verified solo form can resolve missing group information only for one diner', async t => {
+  const origin = 'https://www.macaonyc.com'
+  const html = {'/':''}
+  fixture(t,origin,html,[{url:origin+'/',title:'Macao Trading Company',snippet:'311 Church St, NY'}])
+  const form = `<title>Macao Trading Company</title><h1>Macao Trading Company</h1><p>Reservations</p><footer>311 Church Street</footer>
+    <form class="reservations-form"><select><option data-reservation-service="opentable"
+      data-reservation-id="27787">Macao Trading Company | Asian Fusion Restaurant</option></select>
+      <select name="seats"><option value="1">1 Person</option></select></form>`
+  const discover = async (markup, suffix) => {
+    html['/'] = markup
+    return discoverTerms({id:'nyc-40908961', name:'Macao Trading Company', address:'311 Church Street, '+suffix})
+  }
+  const facts = await discover(form,'New York')
+  assert.equal(decision(facts,1).state,'none')
+  assert.equal(decision(facts,2).state,'unresolved')
+  for (const [i,markup] of [
+    form.replace('1 Person','2 People'),
+    form.replace('value="1"','disabled value="1"'),
+    form.replace('Macao Trading Company |','Other Branch |'),
+    form + '<a href="/faq">FAQ</a>',
+    form + form,
+  ].entries()) {
+    assert.equal(decision(await discover(markup,'New York NY '+i),1).state,'unresolved')
+  }
+})
+
 // Structural extracts of two independent public sources. The FAQ gives the
 // schedule. Only the group dining page establishes the commitment.
 const faq = `

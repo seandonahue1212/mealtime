@@ -64,7 +64,8 @@ test('only current diner contributions break ties, with in-app preference ahead 
   mutate(meal,'guest',{...plan,action:'join',name:'Guest',...mutate(meal,'host',{action:'link'})})
   for (const p of meal.places) {
     mutate(meal,'host',{action:'slots',times:[1170],date:plan.date,count:2,pid:p.id})
-    Object.assign(p,{source:'Bilt',routes:{1170:{method:p.id==='gran'?'api':'redirect'}}})
+    if (p.id === 'gran') Object.assign(p,{source:'Bilt',routes:{1170:{method:'api'}}})
+    else p.source = 'String'
   }
   const profile = await memberDining(customer([purchase],[benefit]),venues)
   const key = hash('guest')

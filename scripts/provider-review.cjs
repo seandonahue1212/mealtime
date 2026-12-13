@@ -1,7 +1,7 @@
 // Test the real HTTP, storage and browser paths with isolated provider doubles.
 // No request from this process goes to an external service.
 const assert = require('node:assert/strict')
-const { mkdtempSync, symlinkSync, rmSync } = require('node:fs')
+const { mkdtempSync, symlinkSync, rmSync, readFileSync } = require('node:fs')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 const { createServer } = require('node:http')
@@ -25,12 +25,17 @@ async function test() {
     PORT: '4130',
     BILT_CLIENT_ID: 'dummy',
     BILT_CLIENT_SECRET: 'mock',
+    MEAL_RECOVERY_KEY: require('node:crypto').randomBytes(32).toString('hex'),
     STRING_API_KEY: 'synthetic',
   })
-  await import('../netlify/server/bilt.mjs')
+  const { readReservationDecline } = await import('../netlify/server/bilt.mjs')
   process.env.PORT = String(port)
   const origin = 'http://localhost:' + port
   const requests = []
+  let winner, allowBooking = false
+  const listing = 'https://www.opentable.com/r/pepolino-new-york'
+  const resy = 'https://resy.com/venues/pepolino'
+  const slow = signal => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), {once:true}))
   let data,
     missing = false,
     writes = 0
@@ -39,6 +44,17 @@ async function test() {
     inputSchema: { properties: Object.fromEntries(keys.map((k) => [k, {}])), required: keys },
   })
   global.fetch = async (url, init = {}) => {
+    if (winner && url === 'https://request.usestring.ai/v1/search') {
+      if (winner === 'Bilt') return slow(init.signal)
+      return Response.json({results:[{url:listing}]})
+    }
+    if (winner && url === 'https://request.usestring.ai/v1/fetch' && JSON.parse(init.body).url.startsWith(listing))
+      return new Response(`<script type="application/ld+json">{"@type":"Restaurant","name":"Pepolino",
+        "acceptsReservations":"${listing}","address":{"streetAddress":"281 W Broadway","addressLocality":"New York","addressCountry":"US"}}</script>
+        <div data-test="bookable-cta-container"><div id="restaurantProfileDtpDayPicker-label">Jan 17, 2099</div>
+        <select id="restaurantProfileDtpPartySizePicker"><option value="1" selected>1</option></select>
+        <div data-test="time-slots"><a role="button" aria-label="Reserve table at Pepolino at 7:30 PM on January 17, for a party of 1">7:30 PM</a>
+        <a role="button" aria-label="Reserve table at Pepolino at 7:45 PM on January 17, for a party of 1">7:45 PM</a></div></div>`)
     if (url === 'https://browser.usestring.ai/v1/content') return require('./policy-fixture.cjs')(init)
     if (url.endsWith('/token')) return Response.json({ access_token: 'fake', expires_in: 800 })
     if (url === 'https://mcp.bilt.com/mcp') {
@@ -66,7 +82,26 @@ async function test() {
         })
       if (params.name !== 'get_restaurant_availability') {
         writes++
-        throw Error('Unexpected write')
+        assert.equal(params.name,'make_reservation')
+        assert.equal(allowBooking,true)
+        assert.deepEqual(args,{slot_id:'in-app'})
+        await delay(500)
+        if (writes === 1) return reply({structuredContent:{
+          success:false, error_code:'PRIVATE_CODE', error_message:'Private provider explanation',
+        }})
+        return reply({structuredContent:{success:true,reservation:{status:'confirmed',confirmationNumber:'simulated'}}})
+      }
+      if (winner === 'String') return slow(init.signal)
+      if (winner === 'Bilt' || winner === 'alternative') {
+        await delay(180)
+        const time = winner === 'Bilt' ? '19:30' : '19:45'
+        return reply({structuredContent:{
+          platform_info:{resy:{booking_method:'redirect',booking_url:resy},open_table:{booking_method:'api'}},
+          available_reservations:[
+            {platform:'resy',time:'7:30 PM',raw_time:'19:30:00',raw_date:args.date},
+            {platform:'open_table',type_id:'dinner',slot_id:'in-app',time,raw_time:time+':00',raw_date:args.date},
+          ].slice(winner === 'Bilt' ? 1 : 0),
+        }})
       }
       requests.push(args)
       const gran = args.restaurant_id === 'gran'
@@ -150,10 +185,104 @@ async function test() {
         .locator('#app [data-a="' + a + '"]')
         .first()
         .click()
+    // Hold the public result until the invitation has already opened.
+    winner = 'String'
+    const release = Promise.withResolvers()
+    const queued = Promise.withResolvers()
+    await page.route('**/api',async route => {
+      if (route.request().postDataJSON().action !== 'preloadTables') return route.fallback()
+      queued.resolve()
+      await release.promise
+      await route.continue()
+    })
+    await page.goto(origin + '/#meals')
+    await tap('new')
+    await page.fill('#where','Tribeca')
+    await page.fill('#plan [name=date]','2099-01-17')
+    await page.fill('#diners','1')
+    await tap('newplace')
+    await page.fill('#restaurant-query','Pepolino')
+    await page.locator('#app .branch').filter({hasText:'Pepolino'}).first().click()
+    await tap('addBranch')
+    await queued.promise
+    await tap('saveplan')
+    await page.locator('img[alt="Invitation QR code"]').waitFor()
+    const attached = page.waitForResponse(r => r.url() === origin + '/api' &&
+      r.request().postDataJSON()?.action === 'attachTables')
+    release.resolve()
+    const warmed = await (await attached).json()
+    assert.equal(warmed.places[0].source,'String')
+    await tap('table')
+    await page.locator('#app [data-a=review]').waitFor()
+    await page.unroute('**/api')
+    for (const source of ['Bilt','String']) {
+      winner = source
+      const solo = await api('create', {area:'Tribeca',date:'2099-01-17',time:1170,
+        start:1100,end:1240,places:[{id:'pep'}]})
+      await page.goto(origin + '/#meal/' + solo.id)
+      await page.locator('#app [data-a=checkTables]').waitFor()
+      await tap('checkTables')
+      await page.locator('#app [data-a=review]').waitFor()
+      if (source === 'String') winner = 'alternative'
+      await tap('review')
+      assert.equal((await api('read',{mid:solo.id})).places[0].source, source)
+      const noHandoff = async () => {
+        assert.equal(await page.locator('#app .foot a, #app [data-a=confirm], #app [data-a=previewBooking]').count(),0)
+        assert.equal(await page.getByRole('link',{name:'Restaurant website'}).count(),0)
+        assert.equal(await page.locator('#app a[href*="opentable.com"], #app a[href*="resy.com"]').count(),0)
+      }
+      if (source === 'String') {
+        await page.getByText('Other times for your group').waitFor()
+        assert.equal(await page.locator('#app [data-a=reserveNow]').count(),0)
+        await noHandoff()
+        await tap('matchSeat:pep:1185')
+      }
+      const button = page.locator('#app [data-a=reserveNow]')
+      await page.locator('#app [data-a=reserveNow]:enabled').waitFor()
+      assert.equal(await button.innerText(),'Book for 1 · ' + (source === 'String' ? '7:45 PM' : '7:30 PM'))
+      await noHandoff()
+      assert.equal((await api('read',{mid:solo.id})).booked,undefined)
+      assert.equal(writes,source==='String'?2:0)
+      allowBooking = true
+      if (source === 'Bilt') {
+        const declined = page.waitForResponse(r => r.url() === origin + '/api' &&
+          r.request().postDataJSON()?.action === 'biltReserve')
+        await button.click()
+        assert.deepEqual(await (await declined).json(), {error:'Bilt declined this reservation. Check available times again.'})
+        await page.locator('#app [data-a=review]').waitFor()
+        const saved = readFileSync(join(dir,'.data',solo.id),'utf8')
+        assert.doesNotMatch(saved, /PRIVATE_CODE|Private provider explanation/)
+        const diagnostic = readReservationDecline(JSON.parse(saved))
+        assert.equal(diagnostic.reason,'Private provider explanation')
+        assert.equal(diagnostic.platform,'OpenTable')
+        const view = await api('read',{mid:solo.id})
+        assert.equal(view.planIssue,'Bilt declined the reservation. Check available times again.')
+        assert.doesNotMatch(JSON.stringify(view), /biltDecline|PRIVATE_CODE|Private provider explanation/)
+        assert.equal(writes,1)
+        await tap('review')
+        await page.locator('#app [data-a=reserveNow]:enabled').waitFor()
+      }
+      await button.dblclick()
+      const icon = button.locator('.saute-pan')
+      await icon.waitFor()
+      assert.equal(await button.getAttribute('aria-busy'),'true')
+      assert.equal(await icon.locator('.saute-food').evaluate(el=>getComputedStyle(el).animationName),'pan-toss')
+      await page.locator('#app [data-screen=done]').waitFor()
+      allowBooking = false
+      const booked = (await api('read',{mid:solo.id})).booked
+      assert.equal(booked.source,'Bilt')
+      assert.equal(booked.time,source==='String'?1185:1170)
+      assert.equal(writes,source==='String'?3:2)
+      assert.equal(JSON.parse(readFileSync(join(dir,'.data',solo.id),'utf8')).biltDecline,undefined)
+    }
+    winner = undefined
     await page.goto(origin + '/#meal/' + mid)
-    await tap('review')
     missing = true
-    await tap('previewBooking')
+    const [retry] = await Promise.all([
+      page.waitForResponse(r => r.url() === origin + '/api' && r.request().postDataJSON()?.action === 'checkTables'),
+      tap('review'),
+    ])
+    assert.equal(retry.status(),200)
     await page.locator('#app [data-screen=table]').waitFor()
     m = await api('read', { mid })
     assert(m.waiting && !m.open.length)
@@ -183,10 +312,10 @@ async function test() {
     )
     await back.goto(origin + '/#meal/' + mid)
     await back.getByText('Test checkout completed').waitFor()
-    assert.equal(writes, 0)
+    assert.equal(writes, 3)
     assert.equal((await api('read', { mid })).booked, undefined)
     console.log(
-      'Mocked MCP auto recovery, vanished seat, private shift, staging launch, close and verified return passed. No reservation writes.',
+      'Both inventory sources, private decline handling, in-app booking, fallback times, pan animation, recovery and test checkout passed. One simulated decline and two simulated reservations.',
     )
   } finally {
     await browser.close()

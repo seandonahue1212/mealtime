@@ -59,6 +59,10 @@ async function review(engine, reducedMotion) {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
     }
     await page.goto(url)
+    await action('browse').tap()
+    await page.keyboard.type('pasta')
+    assert.equal(await page.locator('main #restaurant-query').inputValue(), 'pasta')
+    await navigate(action('explore'), 'explore', 'swipe')
     await action('venue:0').tap()
     await ready('pick')
     await settled()
@@ -210,12 +214,14 @@ async function review(engine, reducedMotion) {
     await guest.locator('main .venue-row').first().waitFor()
     await guest.close()
     await navigate(page.locator('main .top [data-nav=close]'), 'share', 'close')
-    // Creating a meal clears the stack. The first back arrow still slides.
-    await navigate(page.locator('main .top [data-nav=back]'), 'table', 'back')
-    for (const selector of ['.invite-seat', '.top [data-a=share]']) {
+    // The footer slides both with a newly created table and with a saved page.
+    const goToTable = page.getByRole('button', {name:'Go to the table'})
+    const backArrow = page.locator('main .top [data-nav=back]')
+    await navigate(goToTable, 'table', 'back')
+    for (const [selector, back] of [['.invite-seat', goToTable], ['.top [data-a=share]', backArrow]]) {
       await navigate(page.locator('main ' + selector), 'share', 'invite')
       await page.locator('main .qr img').evaluate(img => img.decode())
-      await navigate(page.locator('main .top [data-nav=back]'), 'table', 'swipe')
+      await navigate(back, 'table', 'swipe')
     }
     for (const [tool, screen] of Object.entries({in:'rsvp', chat:'chat', map:'map', vote:'vote', options:'options'})) {
       const button = page.locator('main .tools [data-a=' + tool + ']')
@@ -231,8 +237,11 @@ async function review(engine, reducedMotion) {
     await ready('table')
     await settled()
     assert.equal(await page.locator('.leaving-page, .back-layer.revealing').count(), 0)
+    await navigate(action('options'), 'options', 'tool')
+    await navigate(action('chat'), 'chat', 'tool')
+    await navigate(page.locator('main .top [data-nav=back]'), 'table', 'swipe')
     await action('options').tap()
-    await action('settings').tap()
+    await navigate(action('settings'), 'settings', 'forward')
     await action('editplan').tap()
     await ready('edit')
     assert.equal(await page.locator('main .bar-title').innerText(), 'Edit meal')
@@ -248,6 +257,11 @@ async function review(engine, reducedMotion) {
     await ready('options')
     await navigate(page.locator('main .top [data-nav=back]'), 'table', 'swipe')
     await navigate(page.locator('main .top [data-nav=back]'), 'home', 'back')
+    await page.locator('main .meal-row').first().tap()
+    await ready('table')
+    await settled()
+    await navigate(action('options'), 'options', 'tool')
+    await navigate(action('home'), 'home', 'swipe')
     await navigate(action('new'), 'create', 'forward')
     await page.fill('main #where', 'Tribeca')
     await action('quick:pep').tap()

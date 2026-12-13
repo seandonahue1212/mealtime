@@ -16,7 +16,9 @@ await writeFile(
 for (const name of [
   "slides",
   "pdf/Mealtime.pdf",
-  "Mealtime-demo.mp4",
+  "Mealtime-Dec13.mp4",
+  "Mealtime-Dec13-read-along.html",
+  "pdf/Mealtime-Dec13-voiceover.pdf",
   "Mealtime-pitch.pdf",
 ]) {
   await cp("output/" + name, "web/show/" + name, { recursive: true });

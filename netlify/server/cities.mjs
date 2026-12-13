@@ -18,7 +18,10 @@ import { venuePage } from '../../web/menu-link.js'
 import { publicLinks } from '../../web/reservations.js'
 import { isDiningVenue } from '../../web/venue-filter.js'
 import { structuredMenu } from './menu-html.mjs'
+import { listing, urlFor } from './opentable.mjs'
 import { listingSearch, listingPage, publicRestaurantSearch } from './string.mjs'
+
+export { listing, urlFor }
 
 const byId = new Map(rows.map((row) => [row[0], row]))
 const labels = new Map(rows.map((row) => [(row[1] + ', ' + row[2]).toLowerCase(), row]))
@@ -42,10 +45,6 @@ function branchCity(address, text) {
   }
 }
 export const zoneForArea = (area) => cityForArea(area)?.timeZone
-export const listing = (value) =>
-  typeof value === 'string' &&
-  value.match(/^https:\/\/(?:www\.)?opentable\.com\/r\/([a-z0-9_-]{1,150})\/?(?:[?#].*)?$/i)?.[1]
-export const urlFor = (slug) => 'https://www.opentable.com/r/' + slug
 const field = (s, n) =>
   typeof s === 'string' ? s.replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim().slice(0, n) : ''
 
@@ -111,6 +110,10 @@ export function parseListing(html, target, slug) {
         .digest('hex')
         .slice(0, 20)
     const kind = field([].concat(data.servesCuisine)[0], 35).split(',')[0] || 'Restaurant'
+    // OpenTable's single-search API takes 1–20. A venue's own picker can
+    // narrow that range. Off-network directory entries supply no limit.
+    const sizes = $('#restaurantProfileDtpPartySizePicker option:not([disabled])').toArray()
+      .map(node => Number($(node).attr('value'))).filter(n => Number.isInteger(n) && n > 0)
     const place = {
       id,
       name,
@@ -120,6 +123,7 @@ export function parseListing(html, target, slug) {
       lon,
       kind,
       reviewed: true,
+      ...(sizes.length && listing(data.acceptsReservations) === slug && {maxDiners: Math.max(...sizes)}),
       ...(book && { book }),
       photos: photos.slice(0, 3),
       cityId: city.cityId,

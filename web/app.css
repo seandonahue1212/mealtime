@@ -201,7 +201,8 @@
 #profileForm .btn {
   margin-top: 22px;
 }
-#profileForm .bilt-profile {
+#profileForm .bilt-profile,
+.bilt-revoke .btn:not(.ghost) {
   color: var(--r);
   --face: white;
   --edge: inset 0 0 0 1px var(--r);
@@ -290,6 +291,18 @@
   [data-screen='home'] .foot {
     padding-top: 13px;
   }
+}
+.bilt-success {
+  margin-block: auto;
+  padding-bottom: calc(64px + 4dvh);
+}
+.bilt-success h1 {
+  margin: 0 0 22px;
+  font-size: clamp(32px, 10.6vw, 42px);
+}
+.bilt-revoke {
+  position: absolute;
+  inset: auto 0 var(--safe);
 }
 .dining-note {
   margin: 18px 0;
@@ -653,7 +666,6 @@ details[open] > summary svg:last-child {
 .mealart .plate circle:first-child {
   fill: var(--paper);
 }
-.num,
 .invite-seat,
 .seat {
   position: absolute;
@@ -663,16 +675,6 @@ details[open] > summary svg:last-child {
   text-align: center;
   font-size: 13px;
   line-height: 1.15;
-}
-.num {
-  background: white;
-  padding: 5px 9px 9px;
-  border-radius: 50%;
-  box-shadow: 0 2px 6px #5e202412;
-}
-.num .red {
-  font: clamp(28px, 8vw, 38px)/1.18 var(--s);
-  letter-spacing: -0.7px;
 }
 .invite-seat {
   display: flex;
@@ -789,6 +791,37 @@ details[open] > summary svg:last-child {
   font-size: 15px;
   font-weight: 620;
 }
+.booking-time {
+  display: block;
+  container-type: inline-size;
+  margin-block: clamp(14px, 3dvh, 28px) clamp(24px, 4dvh, 38px);
+  color: var(--r);
+  font: 400 19px/1.2 var(--n);
+  letter-spacing: .12em;
+}
+.booking-time span {
+  display: block;
+  font: 400 51cqi/1 var(--s);
+  letter-spacing: -.025em;
+  padding-right: .025em;
+  white-space: nowrap;
+  --check: .045em;
+  --thread: #ab001fa6;
+  background-color: #ff9faf;
+  background-position: center;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.booking-time.long span {
+  font-size: 41cqi;
+}
+@media print, (forced-colors: active) {
+  .booking-time span {
+    background: none;
+    color: inherit;
+  }
+}
 [data-screen='done'] button.link,
 [data-screen='receipt'] button.link {
   margin: auto;
@@ -831,6 +864,34 @@ details[open] > summary svg:last-child {
 }
 [data-screen='review'] .line {
   padding-block: 12px;
+}
+.booking-pan {
+  display: none;
+}
+.btn[data-a='reserveNow'][aria-busy='true'] {
+  opacity: 1;
+}
+.btn[aria-busy='true'] .booking-pan {
+  display: block;
+  position: absolute;
+}
+.btn[aria-busy='true'] .booking-caption {
+  opacity: 0;
+}
+.booking-pan .saute-pan {
+  width: 52px;
+  color: white;
+  animation: none;
+}
+.booking-pan .saute-pan * {
+  animation-delay: 0s;
+}
+.booking-pan .saute-skillet path[stroke='white'],
+.booking-pan .saute-tomato path {
+  stroke: var(--r);
+}
+.booking-pan .saute-skillet path[fill='white'] {
+  fill: var(--r);
 }
 [data-screen='review'] .pad .link,
 [data-screen='detail'] .link {
@@ -1007,12 +1068,6 @@ details[open] > summary svg:last-child {
   }
   .tools button {
     font-size: 12px;
-  }
-  .num {
-    font-size: 11px;
-  }
-  .num .red {
-    font-size: 27px;
   }
   .ticket {
     font-size: 13px;
@@ -1269,7 +1324,7 @@ details[open] > summary svg:last-child {
   display: flow-root;
 }
 .meal-item {
-  --reveal: 100px;
+  --reveal: 80px;
   overflow: clip;
   touch-action: pan-y pinch-zoom;
   user-select: none;
@@ -1292,7 +1347,7 @@ details[open] > summary svg:last-child {
 .meal-track .meal-row {
   flex: 1;
   position: relative;
-  transform: translate3d(max(calc(var(--pull) - 63px), calc(.37 * var(--pull))), 0, 0);
+  transform: translate3d(max(0px, var(--pull) - 63px), 0, 0);
 }
 .meal-track .meal-actions {
   transform: translate3d(var(--pull), 0, 0);
@@ -1313,16 +1368,9 @@ details[open] > summary svg:last-child {
   width: var(--reveal);
   display: grid;
   place-items: center;
-  align-content: center;
-  gap: 3px;
   border-radius: 16px;
   background: var(--r);
   color: white;
-  font-weight: 700;
-}
-.delete-meal small {
-  font-size: 12px;
-  font-weight: 500;
 }
 .delete-meal:disabled {
   opacity: 1;
@@ -1594,29 +1642,20 @@ body:has(.pref-menu[open]) { overflow: hidden; }
 
 .diners-line label { margin-right: auto; }
 #plan #diners {
-  width: 74px;
+  width: 60px;
+  min-height: 44px;
+  background: var(--field);
   text-align: center;
   font-weight: 650;
-  margin: 0;
-  padding: 9px;
-}
-#setupTables:not(:empty) { padding: 8px 0 14px; }
-#setupTables .setup-place { padding: 12px 0; border-top: 1px dashed var(--l); }
-#setupTables p { margin: 5px 0; }
-#setupTables .link { min-height: 36px; text-align: left; }
-.setup-times {
-  display: flex;
-  overflow-x: auto;
-  gap: 6px;
-  padding: 4px 0;
-}
-.setup-times .tag {
-  flex-shrink: 0;
-  min-height: 42px;
   font-variant-numeric: tabular-nums;
-  background: var(--p);
-  color: var(--r);
+  margin: 0;
+  padding: 9px 0;
+  appearance: textfield;
 }
+#diners::-webkit-inner-spin-button, #diners::-webkit-outer-spin-button { appearance: none; margin: 0; }
+#automaticOptions:not([hidden]) { padding: 8px 0 14px; }
+#automaticOptions .setup-place { display: block; width: 100%; padding: 12px 0; border-top: 1px dashed var(--l); }
+#automaticOptions .link { min-height: 36px; text-align: left; }
 .pref-menu.booking-consent form {
   flex-direction: column;
   align-items: stretch;
@@ -1625,3 +1664,9 @@ body:has(.pref-menu[open]) { overflow: hidden; }
   overflow-wrap: anywhere;
 }
 .booking-consent form > * { flex-shrink: 0; margin-block: 0; }
+
+.pref-menu.bilt-login[open] { gap: 14px; overflow-y: auto; }
+.bilt-login > * { flex-shrink: 0; margin: 0; }
+.bilt-login [hidden], .bilt-login [role=status]:empty { display: none; }
+.bilt-login [role=status] { font-size: 15px; color: var(--r); }
+.bilt-login .link { align-self: center; }

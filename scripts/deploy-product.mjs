@@ -39,7 +39,8 @@ for (const path of ['node_modules', '.netlify/state.json'])
 const revision = execFileSync('git', ['rev-parse','--short','HEAD'], {encoding:'utf8'}).trim()
 const archive = execFileSync('git', ['archive','HEAD','netlify','netlify.toml','scripts',
   'package.json','package-lock.json','web','output/index.html','output/slides',
-  'output/pdf/Mealtime.pdf','output/Mealtime-demo.mp4','output/Mealtime-pitch.pdf'],
+  'output/pdf/Mealtime.pdf','output/Mealtime-Dec13.mp4','output/Mealtime-pitch.pdf',
+  'output/Mealtime-Dec13-read-along.html','output/pdf/Mealtime-Dec13-voiceover.pdf'],
   {maxBuffer:128 * 1024 * 1024})
 execFileSync('tar', ['-xf', '-', '-C', dir], {input:archive})
 process.chdir(dir)

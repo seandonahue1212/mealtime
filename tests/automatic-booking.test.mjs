@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { advanceRevision, agreeOnTable, allConfirmed, create, finishWalkIn, getView, id, mutate } from '../netlify/server/meal.mjs'
-import { planOffer, takeOffer } from '../netlify/server/bilt.mjs'
+import { planOffer, takeOffer, readReservationDecline } from '../netlify/server/bilt.mjs'
 import { automaticBooking } from '../netlify/server/automatic-booking.mjs'
 import { purpose, resumeMember } from '../netlify/server/member.mjs'
 import { termsVersion } from '../netlify/server/terms.mjs'
@@ -54,7 +54,7 @@ test('a decline, withdrawal, stale reply, edit or opt-out cannot complete a walk
   assert(!m.booked)
 })
 
-async function setup(t) {
+async function setup(t, requestedTime = plan.time, alternatives = []) {
   const {m,host,guest,reply} = group()
   const until = Date.now()+800000, auth={store:id(),token:id()}
   const member = await resumeMember({until,access_token:'test-secret',session:'session',seq:5,
@@ -79,7 +79,7 @@ async function setup(t) {
     policy:async()=>({rules:[],version:termsVersion,checkedAt:Date.now()}),
     verify:async()=>({status:'verified'}),
   }
-  const response = {slots:[{time:'19:30',slot_id:'live-id',terms:'Indoor dining'}],
+  const response = {slots:[...alternatives, {time:'19:30',slot_id:'live-id',terms:'Indoor dining'}],
     booking:{success:true,confirmation_number:'ok'}}
   t.mock.method(globalThis,'fetch',async(url,{body})=>{
     assert.equal(url,'https://mcp.bilt.com/mcp')
@@ -101,9 +101,10 @@ async function setup(t) {
   const worker = automaticBooking(io)
   const place=m.places[0]
   place.termsData=await io.policy()
-  const offer = await planOffer(member,auth.token,plan,place,io.verify)
+  const offer = await planOffer(member,auth.token,{...plan,time:requestedTime},place,io.verify)
   assert.deepEqual(offer.terms,['Indoor dining'])
-  const request={...plan,ticket:offer.ticket,mode:'reserve',confirmed:true}
+  assert.equal(offer.time,plan.time)
+  const request={...plan,time:offer.time,ticket:offer.ticket,mode:'reserve',confirmed:true}
   assert.throws(()=>takeOffer(member,auth.token,m,place,{...request,count:3}))
   await worker.issue(m,auth,member,place,request)
   assert.throws(()=>takeOffer(member,auth.token,m,place,request))
@@ -126,6 +127,30 @@ test('a cold worker rechecks the exact seat after the last confirmation and lock
   assert.equal(calls.filter(n=>n==='make_reservation').length,1)
   assert.equal((await io.list('booking-v1-')).length,0)
 })
+test('automatic booking finds the closest eligible time and never shifts it after consent', async t => {
+  // 19:40 is unavailable for in-app booking. Prefer 19:30 over an equally
+  // close 19:50, even when the later table came back first.
+  const {current,join,worker,response,calls} = await setup(t,1180,[
+    {time:'20:15',slot_id:'later'},
+    {time:'19:50',slot_id:'tie'},
+    {time:'19:40',slot_id:'card',requires_credit_card:true},
+    {time:'19:45',slot_id:'special',policy:'Deposit required'},
+  ])
+  assert.equal(current().agreement.time,1170)
+  assert.ok(!calls.includes('make_reservation'))
+  join()
+  response.slots = [{time:'19:40',slot_id:'now-available'}]
+  await worker.tick()
+  assert.ok(!current().booked && !current().agreement)
+  assert.ok(!calls.includes('make_reservation'))
+})
+test('automatic booking prefers the exact time and stays inside the host window', async t => {
+  const {current} = await setup(t,1170,[{time:'19:29',slot_id:'nearby'}])
+  assert.equal(current().agreement.time,1170)
+})
+test('automatic booking does not offer a table outside the host window', async t => {
+  await assert.rejects(setup(t,1109), /within an hour/)
+})
 for (const reason of ['sold','terms','payment','expired','disconnected','stopped','changed time']) {
   test('automatic reservation stops without a booking for '+reason,async t=>{
     const {current,join,calls,worker,response,account}=await setup(t)
@@ -142,6 +167,26 @@ for (const reason of ['sold','terms','payment','expired','disconnected','stopped
     assert(!current().agreement && !current().booked && !current().reserving)
   })
 }
+test('a worker stores a private Bilt rejection once and revokes the booking grant', async t => {
+  const {io,current,join,calls,worker,response} = await setup(t)
+  const original = process.env.MEAL_RECOVERY_KEY
+  t.after(() => {
+    if (original === undefined) delete process.env.MEAL_RECOVERY_KEY
+    else process.env.MEAL_RECOVERY_KEY = original
+  })
+  process.env.MEAL_RECOVERY_KEY = io.key
+  join()
+  response.booking = {success:false, error_code:'TABLE_GONE', error:'No longer available'}
+  await worker.tick()
+  await worker.tick()
+  const saved = current()
+  assert.equal(calls.filter(n=>n==='make_reservation').length,1)
+  assert.equal((await io.list('booking-v1-')).length,0)
+  assert.ok(!saved.reserving && !saved.booked)
+  assert.doesNotMatch(JSON.stringify(saved), /TABLE_GONE|No longer available/)
+  assert.equal(readReservationDecline(saved).code, 'TABLE_GONE')
+  assert.equal(readReservationDecline(saved).reason, 'No longer available')
+})
 test('unknown submission outcome keeps the durable reservation lock across retries',async t=>{
   const {current,join,calls,worker,response}=await setup(t)
   join()

@@ -58,7 +58,9 @@ function lifetime(meal, key, event) {
   }
   return 3600
 }
-export function alerts({ read, save, queued, send = push.sendNotification, schedule = setTimeout }) {
+const retryPrefix = 'push-retry-v1-'
+const retryKey = (key,mid,event) => retryPrefix + hash([key,mid,event].join(':'))
+export function alerts({ read, save, queued, list, remove, durable = !!list, send = push.sendNotification, schedule = setTimeout }) {
   let pair
   async function keys() {
     if (pair) return pair
@@ -90,8 +92,9 @@ export function alerts({ read, save, queued, send = push.sendNotification, sched
   }
   // A lease prevents simultaneous sends across instances. A successful
   // endpoint stays acknowledged even when another device needs a retry.
-  async function deliver(key, mid, event) {
+  async function deliver(key, mid, event, retryOnly = false) {
     const k = 'alerts-' + key
+    let pending = false
     const devices = (await read(k))?.data?.devices || []
     const mutate = (fn) => queued(k, () => retryWrite(async () => {
       const snap = await read(k)
@@ -111,7 +114,11 @@ export function alerts({ read, save, queued, send = push.sendNotification, sched
         const queue = data.delivery ??= {}
         for (const [k, row] of Object.entries(queue)) if (row.expires <= Date.now()) delete queue[k]
         const prev = queue[stamp]
-        if (prev?.until > Date.now() || prev?.attempts >= 4) return
+        if ((retryOnly && !prev) || prev?.attempts >= 4) return
+        if (prev?.until > Date.now()) {
+          if (prev.until < prev.expires) pending = true
+          return
+        }
         return queue[stamp] = { owner, until: Date.now() + 20000, attempts: (prev?.attempts || 0) + 1,
           expires: prev?.expires || Date.now() + 3600000 }
       })
@@ -122,7 +129,7 @@ export function alerts({ read, save, queued, send = push.sendNotification, sched
         const TTL = lifetime((await read(mid))?.data, key, event)
         if (TTL > 0) {
           await send(device.sub, JSON.stringify({ mid, question: event.startsWith('ask-') }), {
-            TTL, urgency: 'high', timeout: 7000,
+            TTL, urgency: 'high', timeout: 7000, topic: stamp.slice(0,32),
             vapidDetails: { subject: 'https://mealtime-supper.netlify.app/', publicKey, privateKey },
           })
           outcome = 'sent'
@@ -134,6 +141,12 @@ export function alerts({ read, save, queued, send = push.sendNotification, sched
           retry = [0, 2000, 10000, 30000][claimed.attempts] || 0
         } else outcome = 'failed'
       }
+      if (retry && durable) {
+        // Never queue the question, guest, subscription or session. A cold
+        // worker reconstructs the exact event from the current meal.
+        try { await save(retryKey(key,mid,event), {rev:0,mid,expires:claimed.expires}) }
+        catch (error) { if (error.code !== 'MEAL_CONFLICT') console.warn('Dinner notification retry unavailable.') }
+      }
       const saved = await mutate(data => {
         if (data.delivery?.[stamp]?.owner !== owner) return
         if (outcome === 'sent') data.sent = [...(data.sent || []).slice(-399), stamp]
@@ -142,8 +155,39 @@ export function alerts({ read, save, queued, send = push.sendNotification, sched
         else delete data.delivery[stamp]
         return true
       })
-      if (saved && retry) schedule(() => deliver(key, mid, event).catch(() => {}), retry)?.unref?.()
+      if (saved && retry) {
+        pending = true
+        schedule(() => deliver(key, mid, event, true).catch(() => {}), retry)?.unref?.()
+      }
     }
+    return pending
   }
-  return { subscribe, deliver, publicKey: async () => (await keys()).publicKey }
+  async function retry(deadline = Date.now()+19000) {
+    const keys = await list(retryPrefix)
+    async function resume(k) {
+      const marker = (await read(k))?.data
+      if (!marker) return
+      const {mid,expires} = marker
+      const meal = expires > Date.now() && (await read(mid))?.data
+      if (meal) {
+        if (meal.rechecking?.until > Date.now()) return
+        const events = notices(meal)
+        for (const key of Object.keys(meal.reinvited || {}))
+          if (!meal.members[key] && !meal.declines?.[key] && !meal.booked) events.set(key,'invited')
+        for (const [key,event] of events) {
+          if (retryKey(key,mid,event) !== k) continue
+          if (await deliver(key,mid,event,true)) return
+          break
+        }
+      }
+      await remove(k)
+    }
+    async function drain() {
+      while (keys.length && Date.now()+7000 < deadline) {
+        try { await resume(keys.shift()) } catch { console.warn('Dinner notification retry interrupted.') }
+      }
+    }
+    await Promise.all(Array.from({length:4},drain))
+  }
+  return { subscribe, deliver, retry, publicKey: async () => (await keys()).publicKey }
 }

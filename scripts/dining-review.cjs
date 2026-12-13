@@ -14,6 +14,7 @@ function tool(name, ...required) {
   return { name, inputSchema: { properties: Object.fromEntries(required.map(k => [k, {}])), required } }
 }
 async function provider(url, request) {
+  if (url === 'https://browser.usestring.ai/v1/content') return require('./policy-fixture.cjs')(request)
   if (url === 'https://request.usestring.ai/v1/fetch')
     return Response.json({ data: [
       '$95 per person family-style menu',
@@ -250,7 +251,7 @@ async function run() {
     process.chdir(dir)
     process.env.MEAL_LOCAL = '1'
     process.env.PORT = '4130'
-    delete process.env.STRING_API_KEY
+    process.env.STRING_API_KEY = 'synthetic'
     global.fetch = provider
     // Keep the production entry point unchanged. Bind only to an unused loopback port.
     const listen = Server.prototype.listen

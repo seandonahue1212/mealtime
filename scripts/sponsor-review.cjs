@@ -63,6 +63,8 @@ assert.equal(process.env.STAGING_CART, '1', 'Set STAGING_CART=1 for a Bilt test 
     const terms = host.locator('#app .reservation-terms')
     async function checkTerms() {
       await terms.getByRole('heading',{name:'Reservation terms',exact:true}).waitFor()
+      // A dedicated price check can finish before the full branch check.
+      await terms.getByText(/\$95 per person.*recommended for parties of 6.*required for 12/i).waitFor()
       const text = await terms.innerText()
       assert.match(text, /\$95 per person.*recommended for parties of 6.*required for 12/i)
       assert.doesNotMatch(text, /\bSource\b|Verified by|Change detected by|String Browser|String Web Access/i)

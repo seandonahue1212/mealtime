@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { advanceRevision, bookingRevision, create, getView, hash, menuParty, mutate, people, quoteKey } from '../netlify/server/meal.mjs'
 import { cartFor, previewBooking } from '../netlify/server/bilt.mjs'
 import { notices } from '../netlify/server/alerts.mjs'
+import { recordTermsCheck } from '../netlify/server/recovery.mjs'
 
 function dinner(count = 12) {
   const reply = { name:'Alex', start:1100, end:1220, budget:100 }
@@ -123,4 +124,24 @@ test('a changed mandatory amount, rule or unresolved gratuity prevents reuse and
   place.termsData = { version:termsVersion, checkedAt:Date.now(), rules:[{type:'fee', value:22}] }
   assert.equal(view().menuQuote.unavailable, true)
   assert.throws(() => approve(0), /current menu/)
+})
+
+test('a corrected group price never resurrects approvals after an intervening dispute', () => {
+  const { m, view, approve, confirm } = dinner()
+  confirm()
+  for (let n = 0; n < 12; n++) approve(n)
+  const prior = quoteKey(m)
+  const update = (value, age) => recordTermsCheck(m.places[0], {
+    version:termsVersion, checkedAt:Date.now()-age, rules:[{type:'each',value,from:12}],
+  },m)
+  assert.ok(update(95,200))
+  assert.equal(view().menuAgree,12)
+  assert.ok(update(125,100))
+  assert.equal(view().menuQuote.unavailable,true)
+  assert.ok(update(95,0))
+  assert.equal(view().menuQuote.unavailable,false)
+  assert.equal(view().menuAgree,0)
+  assert.equal(view().booked.source,'Host')
+  for (let n = 0; n < 12; n++) approve(n)
+  assert.notEqual(quoteKey(m),prior)
 })

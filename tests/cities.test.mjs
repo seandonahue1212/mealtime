@@ -53,7 +53,7 @@ const page = (changes = {}) =>
   '</script><div data-test="menu-section"><h3>Starters</h3><ul><li><h4><span data-test="item-title">Salad</span>' +
   '<span data-test="item-price">$13.00</span></h4><p>Local greens</p></li></ul></div>'
 
-test('city discovery requires branch-level reservation, location and photo evidence', () => {
+test('city discovery verifies the branch and location, keeping missing or invalid photos out of Explore', () => {
   const parse = (overrides) => parseListing(page(overrides), boston, 'sample-boston')
   const { place, menu } = parse()
   assert.equal(place.address, '1 Main St, Boston, MA')
@@ -68,7 +68,11 @@ test('city discovery requires branch-level reservation, location and photo evide
     { image: [] },
     { image: ['https://other.example/v4/photos/123-1'] },
     { image: ['https://resizer.otstatic.com/placeholder'] },
+  ]) assert.deepEqual(parse(data).place.photos, [])
+  for (const data of [
     { acceptsReservations: false },
+    { address: { ...restaurant.address, streetAddress:'Boston' } },
+    { geo: { latitude:42.6, longitude:-71.058 } },
     { acceptsReservations: url + '-other' },
     { geo: { latitude: 43.55, longitude: -71 } },
     { address: { ...restaurant.address, addressRegion: 'NY' } },

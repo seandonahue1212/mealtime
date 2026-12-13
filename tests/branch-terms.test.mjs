@@ -333,3 +333,18 @@ test('published reservation FAQs require the question to be present on the page'
   assert(!evaluate(parsed(faq, 'white'), date, 1170, 9).contact)
   assert(evaluate(parsed(faq + '<h3>Do you take reservations?</h3>', 'white'), date, 1170, 9).contact)
 })
+
+test('a family-style recommendation does not block the confirmed package or hide a changed cutoff', () => {
+  const rule = (threshold) => parsed(
+    '<p>For groups of six or more, we recommend our Family Style Package, and for groups of ' +
+    threshold + ' and more we require our Family Style Package.</p>', 'gran')
+  const place = { ...rule('twelve'), id:'gran', price:95, threshold:12 }
+  assert(!evaluate(place, date, 1170, 6).uncertain)
+  assert(!evaluate(place, date, 1170, 12).uncertain)
+  assert.equal(evaluate(place, date, 1170, 12).each, 95)
+  assert(evaluate(rule('twelve'), date, 1170, 12).uncertain)
+  for (const n of [10,14]) {
+    const changed = { ...place, termsData:rule(n).termsData }
+    assert.equal(evaluate(changed, date, 1170, 12).state, 'conflict')
+  }
+})

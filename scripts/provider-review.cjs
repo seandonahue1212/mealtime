@@ -25,7 +25,7 @@ async function test() {
     PORT: '4130',
     BILT_CLIENT_ID: 'dummy',
     BILT_CLIENT_SECRET: 'mock',
-    STRING_API_KEY: '',
+    STRING_API_KEY: 'synthetic',
   })
   await import('../netlify/server/bilt.mjs')
   process.env.PORT = String(port)
@@ -39,6 +39,7 @@ async function test() {
     inputSchema: { properties: Object.fromEntries(keys.map((k) => [k, {}])), required: keys },
   })
   global.fetch = async (url, init = {}) => {
+    if (url === 'https://browser.usestring.ai/v1/content') return require('./policy-fixture.cjs')(init)
     if (url.endsWith('/token')) return Response.json({ access_token: 'fake', expires_in: 800 })
     if (url === 'https://mcp.bilt.com/mcp') {
       const { method, params } = JSON.parse(init.body)

@@ -420,15 +420,13 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     }
     const nearEnd = s.rows.length - s.cursor <= 5
     if (slots > 0 && s.city?.hasMore && !s.city.loading) {
-      // Widen one band as the diner advances. Keep going through sparse
-      // bands at the bottom, but don't search an entire region on open.
-      const cursor = readerPosition(s)
-      const low = s.rows.length + s.ready.length - cursor <= 5 && (s.expandedAt == null || scrollY > 0)
-      if (!s.city.atBoundary || low || cursor > (s.expandedAt ?? 0)) {
-        if (s.city.atBoundary) s.expandedAt = cursor
-        void s.city.more(s.center)
-        return
-      }
+      void s.city.more()
+      return
+    }
+    if (s.city) {
+      s.radius.textContent = 'Within ' + s.city.radius + ' mi'
+      s.widen.hidden = !s.city.atBoundary || !s.city.nextRadius || s.city.rejected || s.city.loading
+      if (!s.widen.hidden) s.widen.textContent = 'Widen to ' + s.city.nextRadius + ' mi'
     }
     if (s.lift) return
     const waiting = s.ready.length || s.city?.loading
@@ -441,7 +439,16 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
       return
     }
     s.status.textContent = ''
-    if (waiting || s.rows.length || s.remaining.length) return
+    if (waiting || s.remaining.length || s.ready.length) return
+    if (s.rows.length) {
+      if (s.city && !s.widen.hidden) s.status.innerHTML = b('widen', s.widen.textContent, 'link')
+      return
+    }
+    if (s.city?.listings.length) {
+      s.status.innerHTML = '<p>More restaurants are available without photos.</p>' +
+        b('browse', 'See restaurants', 'link') + manual
+      return
+    }
     if (s.city?.error) {
       s.status.innerHTML = '<p>Couldn’t load restaurants. Please try again.</p>' + b('explore','Try again','link') + manual
       return
@@ -499,7 +506,9 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
         ) +
         '</h1><div class="ctr explore-tools">' +
         b('cityMap',ic('Map',18)+'Map','link city-link','aria-label="' + e(city ? center.label : 'NYC') + ' restaurant map"') +
-        b('browse', ic('Search', 18) + 'Search', 'link city-link', 'aria-label="Search restaurants"') + '</div></header>' +
+        b('browse', ic('Search', 18) + 'Search', 'link city-link', 'aria-label="Search restaurants"') + '</div>' +
+        (city ? '<div class="ctr row search-radius"><span class="sm"></span>' +
+          b('widen', '', 'link', 'hidden') + '</div>' : '') + '</header>' +
         '<div class=feed-list></div><div class="feed-status sm" role=status></div></div>' +
         '<div class="explore-dock pad">' +
         b('joinLink', ic('Link', 18) + 'Join a table', 'btn pill ghost') +
@@ -532,6 +541,8 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
       for (const row of s.rows) observeRow(row)
     }
     if (city) {
+      s.radius = app.querySelector('.search-radius span')
+      s.widen = app.querySelector('.search-radius button')
       function append() {
         if (s !== state || !s.list.isConnected) return
         const start = s.received || 0
@@ -582,6 +593,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
   }
 }
 export function exploreHero(p) {
+  if (p.id?.startsWith('us-') && !hasPhoto(p)) return ''
   return '<div class=pick-photo><img class=hero-photo src="' + photo(p) + '" alt=""></div>'
 }
 export function publicPlace(p) {

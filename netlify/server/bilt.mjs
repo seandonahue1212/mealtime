@@ -12,7 +12,7 @@ import {
   providerLink,
   localWindow,
 } from './tables.mjs'
-import { check, id, quoteKey, menuParty, menuAgreement, reservationNote, match, people, bookingRevision, awaitingReplies, termsFor } from './meal.mjs'
+import { check, id, quoteKey, menuParty, menuAgreement, reservationNote, match, people, bookingRevision, awaitingReplies, seatTerms, termsFor } from './meal.mjs'
 import { recommendations } from '../../scripts/personalize.mjs'
 
 const sessions = new Map(),
@@ -150,14 +150,15 @@ export function memberState(token, account) {
   }
 }
 export const diningSignals = token => get(sessions, token)?.dining
-export function authorize(token, mid, scope) {
+export function authorize(token, mid, scope, resumeChecks = false) {
   check(biltConfig.member, 'Connect on the host laptop.')
   const login = start(cloud ? 'site.' : 'local.')
   const consent = ['offers', 'historyAndOffers'].includes(scope) ? scope : null
-  logins.set(token, { ...login, scope: consent, mid: /^[a-f0-9]{40}$/.test(mid) ? mid : '', until: Date.now() + 600000 })
+  logins.set(token, { ...login, scope: consent, mid: /^[a-f0-9]{40}$/.test(mid) ? mid : '',
+    resumeChecks: resumeChecks === true, until: Date.now() + 600000 })
   return { url: login.url }
 }
-export async function finishLogin(token, params) {
+export async function finishLogin(token, params, onResume) {
   const login = get(logins, token)
   if (!login || login.state !== params.get('state')) return '/#bilt-error'
   logins.delete(token)
@@ -168,6 +169,7 @@ export async function finishLogin(token, params) {
     member.scope = login.scope
     member.connection = id()
     sessions.set(token, member)
+    if (login.resumeChecks && login.mid) onResume?.(login.mid)
     return '/#bilt-connected/' + login.mid
   } catch {
     return '/#bilt-error/' + login.mid
@@ -247,11 +249,11 @@ function allowed(m, x, reverify = false) {
     'Review the latest table before booking.',
   )
   check(!m.rechecking || m.rechecking.until<=Date.now(),'Wait for the shortlist check to finish.')
-  check(!place.termsPending, 'Wait for the restaurant terms to finish loading.')
+  check(!place.termsPending, 'Restaurant terms are unverified. Check again or contact the restaurant directly.')
   // A fresh dedicated read can settle a dispute. It must succeed before
   // either a provider handoff or a reservation preview leaves the server.
   const dispute = cachedPolicy(place.id).policyReview
-  check((!dispute && !termsFor(place,m.date,x.time,people(m).length).uncertain) ||
+  check((!dispute && !seatTerms(m,place,x.time).uncertain) ||
     (reverify && place.rule && dispute),
     'Confirm the current terms directly with the restaurant.')
   check(place.id!=='gran' || !menuAgreement(m, x).pending,
@@ -437,16 +439,21 @@ export async function cartFor(m, x, persist, provider = { checkout, sessionInfo,
     // Block handoff or replacement until the two sources agree.
     const verified = !!signed && signed.status === status &&
       (!signed.payment || signed.payment === data.checkoutPaymentId)
-    if (signed && !verified && status !== 'AUTHORIZED') status = 'PROCESSING'
-    if (!signed && process.env.BILT_WEBHOOK_PUBLIC_KEY && status === 'COMPLETED') status = 'PROCESSING'
-    if(status==='COMPLETED'){
+    let pendingProof
+    if (status === 'COMPLETED') {
       check(!cart.payment || cart.payment===data.checkoutPaymentId,'Bilt returned a different payment. Check the original order.')
       cart.payment=data.checkoutPaymentId
+      if (cart.requireEvent && !signed) pendingProof = 'event'
     }
-    check(!cart.payment || ['COMPLETED','REVERSED'].includes(status) || (signed && status==='PROCESSING'),'Verify this order with Bilt before continuing.')
+    if (signed && !verified && status !== 'AUTHORIZED') pendingProof = 'session'
+    if (pendingProof) status = 'PROCESSING'
+    check(!cart.payment || ['COMPLETED','REVERSED','PROCESSING'].includes(status),
+      'Verify this order with Bilt before continuing.')
     // A conditional save at handoff also detects meal edits on another server.
-    if (handoff || status !== cart.status || !cart.verifiedAt || verified !== !!cart.webhookVerified) {
+    if (handoff || status !== cart.status || !cart.verifiedAt || verified !== !!cart.webhookVerified ||
+        pendingProof !== cart.pendingProof) {
       cart.webhookVerified = verified
+      cart.pendingProof = pendingProof
       cart.status = status
       cart.verifiedAt = Date.now()
       if (Number.isFinite(Date.parse(data.expiresAt))) cart.expiresAt = Date.parse(data.expiresAt)
@@ -479,13 +486,16 @@ export async function cartFor(m, x, persist, provider = { checkout, sessionInfo,
       if (!launch || !available) return { status, count }
     }
   }
-  if (!create) return { status: cart?.status || 'NONE' }
+  if (!create || cart?.notice) return { status: cart?.status || 'NONE' }
   if (!cart) {
     const seat = m.booked ?? match(m).open[0]
-    const item = { sku:familyPackage.integratorSkuId, currency:familyPackage.currency,
+    const item = { sku:familyPackage.integratorSkuId, currency:familyPackage.currency, quantity:count,
       unitPriceCents:familyPackage.unitPriceCents, quoteVersion:quote.version,
       service:m.date + 'T' + new Date((seat?.time ?? m.time) * 60000).toISOString().slice(11,16) }
+    // Provisioning a key later cannot upgrade an earlier API-only result.
+    // Losing a key must never downgrade the requirements on an open cart.
     cart = m.staging = { order: 'meal-' + id(), item, count, quote:quoteKey(m), handedOff:false,
+      requireEvent:!!process.env.BILT_WEBHOOK_PUBLIC_KEY,
       party: menuParty(m), date: m.date, status: 'STARTING' }
     await persist()
   }

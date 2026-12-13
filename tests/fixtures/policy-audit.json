@@ -1,0 +1,2652 @@
+[
+  {
+    "id": "south-coppercrown",
+    "name": "Copper Crown",
+    "address": "1011 Tunnel Road Suite 100, Asheville, NC",
+    "city": "Asheville",
+    "state": "NC",
+    "url": "https://www.coppercrownavl.com/about-copper-crown-restaurant",
+    "policy": "Eight guests is the limit even if a larger group offers to split. A private buyout is separate and the $25 cancellation fee is contingent.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 9,
+      "budgetPerPerson": 180,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "party_size",
+      "fact": {
+        "type": "max",
+        "value": 8
+      }
+    },
+    "region": "south",
+    "sha256": "c475f79f00de8e83a948384d09b621b12172ed4ab9226c0b12f98ee4a7a9ad94"
+  },
+  {
+    "id": "west-alva",
+    "name": "Alvarado Street Brewery",
+    "address": "426 Alvarado Street, Monterey, CA",
+    "city": "Monterey",
+    "state": "CA",
+    "url": "https://alvaradostreetbrewery.com/pages/montereybrewpub",
+    "policy": "The Monterey brewpub rules out groups of 15 or more. Larger groups are directed to Carmel.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 15,
+      "budgetPerPerson": 120,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "party_size",
+      "fact": {
+        "type": "max",
+        "value": 14
+      }
+    },
+    "region": "west",
+    "sha256": "a6814910710e06985ac30ae7c0dd9e0783e255a4a48cc5e9ca4005186e2af12c"
+  },
+  {
+    "id": "midwest-atelier",
+    "name": "Atelier",
+    "address": "4544 N Western Avenue, Chicago, IL",
+    "city": "Chicago",
+    "state": "IL",
+    "url": "https://www.atelier-chicago.com/reserve",
+    "policy": "Friday and Saturday dinner parties stop at four. Email arrangements for five or six apply on other nights.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 5,
+      "budgetPerPerson": 350,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "party_size",
+      "fact": {
+        "type": "max",
+        "value": 4
+      }
+    },
+    "region": "midwest",
+    "sha256": "2076501ab7b9b9e9b33abddf6339e89315de5527ca676d6dbc71fd6a7d0c2539"
+  },
+  {
+    "id": "northeast-burklyn",
+    "name": "The Inn at Burklyn",
+    "address": "2864 Darling Hill Road, East Burke, VT",
+    "city": "East Burke",
+    "state": "VT",
+    "smallTown": true,
+    "service": "dinner",
+    "url": "https://theinnatburklyn.com/restaurant",
+    "policy": "Dinner guests at the supper club receive a set menu for $85. Breakfast is a separate service.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "18:00",
+      "partySize": 2,
+      "budgetPerPerson": 65,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 85
+      }
+    },
+    "region": "northeast",
+    "sha256": "99576ed44b6013c0bba040403e924abd6320f4610edfc7a358b000bb21b9dde1"
+  },
+  {
+    "id": "south-italianboy",
+    "name": "The Italian Boy",
+    "address": "207A St. Philip Street, Charleston, SC",
+    "city": "Charleston",
+    "state": "SC",
+    "url": "https://www.theitalianboychs.com/",
+    "policy": "The sole 7 pm seating has twelve places, but a regular party may take only six. Private events are separate.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 7,
+      "budgetPerPerson": 300,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "party_size",
+      "fact": {
+        "type": "max",
+        "value": 6
+      }
+    },
+    "region": "south",
+    "sha256": "00ec7bb0924aa7ca99d4162a3f476e5eac4cd148f04c8dfa510225756e782459"
+  },
+  {
+    "id": "west-blue",
+    "name": "Blue Plate",
+    "address": "3218 Mission Street, San Francisco, CA",
+    "city": "San Francisco",
+    "state": "CA",
+    "url": "https://www.blueplatesf.com/events-too",
+    "policy": "All reservations from 13 guests require at least $55 each including drinks. The back porch allows individual ordering at this time.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:30",
+      "partySize": 13,
+      "budgetPerPerson": 45,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 55
+      }
+    },
+    "region": "west",
+    "sha256": "f73034b92c6cd338c5c8610dd94a024bf8b138ca252e9c93d7877844e7bc4140"
+  },
+  {
+    "id": "midwest-flyover",
+    "name": "Flyover",
+    "address": "212 E Green Meadows Road Suite 9, Columbia, MO",
+    "city": "Columbia",
+    "state": "MO",
+    "url": "https://www.flyovercomo.com/contact",
+    "policy": "The restaurant limits parties to eight, regardless of how the table is requested.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 9,
+      "budgetPerPerson": 150,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "party_size",
+      "fact": {
+        "type": "max",
+        "value": 8
+      }
+    },
+    "region": "midwest",
+    "sha256": "51a707021127e3c4027087f7b60372c7111ac26810f703351d22370b568f34b0"
+  },
+  {
+    "id": "northeast-otis",
+    "name": "Otis Restaurant",
+    "address": "4 Front Street, Exeter, NH",
+    "city": "Exeter",
+    "state": "NH",
+    "smallTown": false,
+    "service": "dinner",
+    "url": "https://www.otisrestaurant.com/",
+    "policy": "The five-course dinner is the sole menu at both seatings, costing $80 per diner.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:30",
+      "partySize": 2,
+      "budgetPerPerson": 60,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 80
+      }
+    },
+    "region": "northeast",
+    "sha256": "bb0ca8cce781fd123e57e2f35804846ce50fbc70e57d41803c50d9b42b56c254"
+  },
+  {
+    "id": "south-guerrasteak",
+    "name": "Guerra Steakhouse",
+    "address": "1725 Wilson Boulevard, Arlington, VA",
+    "city": "Arlington",
+    "state": "VA",
+    "url": "https://www.guerrasteakhouse.com/visit",
+    "policy": "Friday and Saturday parties cannot exceed ten. Phone booking above six and a minimum above eight do not override that limit.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 11,
+      "budgetPerPerson": 200,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "party_size",
+      "fact": {
+        "type": "max",
+        "value": 10
+      }
+    },
+    "region": "south",
+    "sha256": "8fb1f2b42890afa464316eaadd571e435172793280474dceb3e890b5f6f6bbb3"
+  },
+  {
+    "id": "west-back",
+    "name": "Back to Back",
+    "address": "1257 Taylor Street, San Francisco, CA",
+    "city": "San Francisco",
+    "state": "CA",
+    "url": "https://www.backtobacksf.com/reservations",
+    "policy": "Parties of seven through fifteen have a $75 minimum per person before tax and gratuity. Private events start at sixteen.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 7,
+      "budgetPerPerson": 60,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 75
+      }
+    },
+    "region": "west",
+    "sha256": "9862392f2d8584b60802e1100e18df7d593b4d9b8ae4c009bc50e02f79ed7557"
+  },
+  {
+    "id": "midwest-franks",
+    "name": "Frank’s 231",
+    "address": "1779 S Garfield Avenue Suite A, Traverse City, MI",
+    "city": "Traverse City",
+    "state": "MI",
+    "url": "https://www.franks231.com/",
+    "policy": "The walk-in counter service dining room cannot seat more than six together.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "18:00",
+      "partySize": 7,
+      "budgetPerPerson": 100,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "party_size",
+      "fact": {
+        "type": "max",
+        "value": 6
+      }
+    },
+    "region": "midwest",
+    "sha256": "a6dc0eb33373912b210a61be9ee8b3b8392bac831380a2a823b2d1337eccac90"
+  },
+  {
+    "id": "northeast-ito",
+    "name": "ITO New York",
+    "address": "75 Barclay Street, New York, NY",
+    "city": "New York",
+    "state": "NY",
+    "smallTown": false,
+    "service": "dinner",
+    "url": "https://www.ito-omakase.com/ito-new-york",
+    "policy": "Dinner is omakase only at $295. A matching late cancellation charge is a separate rule.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "18:00",
+      "partySize": 2,
+      "budgetPerPerson": 225,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 295
+      }
+    },
+    "region": "northeast",
+    "sha256": "af4166d097457dfb62bacd16d1467751708537d1940e04355088cb0368080949"
+  },
+  {
+    "id": "south-national",
+    "name": "The National",
+    "address": "232 West Hancock Avenue, Athens, GA",
+    "city": "Athens",
+    "state": "GA",
+    "url": "https://www.thenationalrestaurant.com/",
+    "policy": "The dining room and covered patio accept reservations with a maximum party size of eight.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 10,
+      "budgetPerPerson": 150,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "party_size",
+      "fact": {
+        "type": "max",
+        "value": 8
+      }
+    },
+    "region": "south",
+    "sha256": "e0b9dd581db944b1ce4afaeccdf37dc1dac64461ab01878f28d8567ef9ef9862"
+  },
+  {
+    "id": "west-lang",
+    "name": "Langbaan",
+    "address": "1818 NW 23rd Place, Portland, OR",
+    "city": "Portland",
+    "state": "OR",
+    "url": "https://www.langbaanportland.com/faq",
+    "policy": "The Friday late seating costs $145 per diner for the tasting menu. Drink pairings are additional.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "20:15",
+      "partySize": 2,
+      "budgetPerPerson": 120,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 145
+      }
+    },
+    "region": "west",
+    "sha256": "ce6dbe3ef2250d3280040377fbc91ecd69637a3190e4c71bee891132b41cfe22"
+  },
+  {
+    "id": "midwest-barrio",
+    "name": "Barrio Cocina y Tequileria",
+    "address": "555 Forest Avenue, Plymouth, MI",
+    "city": "Plymouth",
+    "state": "MI",
+    "url": "https://www.barrioplymouth.com/",
+    "policy": "Walk-ins can seat six indoors or four outside. The restaurant offers no private events.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 7,
+      "budgetPerPerson": 125,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "party_size",
+      "fact": {
+        "type": "max",
+        "value": 6
+      }
+    },
+    "region": "midwest",
+    "sha256": "d468291c9c057d75ef71573ce526093d69b0e524516e42185f36171ea74d97c2"
+  },
+  {
+    "id": "northeast-provenance",
+    "name": "Provenance",
+    "address": "408 S 2nd Street, Philadelphia, PA",
+    "city": "Philadelphia",
+    "state": "PA",
+    "smallTown": false,
+    "service": "dinner",
+    "url": "https://provenancephl.com/faqs/",
+    "policy": "The only tasting menu costs $225 before service. The $229.50 cancellation charge includes a processing fee.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "17:30",
+      "partySize": 2,
+      "budgetPerPerson": 175,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 225
+      }
+    },
+    "region": "northeast",
+    "sha256": "8f8e83ac4b3f4c38155f33410e5563e168120d5acf11c5f2600f3265db4d63b7"
+  },
+  {
+    "id": "south-lucky",
+    "name": "Lucky 32 Southern Kitchen",
+    "address": "1421 Westover Terrace, Greensboro, NC",
+    "city": "Greensboro",
+    "state": "NC",
+    "url": "https://www.lucky32.com/greensboro/",
+    "policy": "At the Greensboro branch, a single reservation is limited to twelve diners whether booked online or by phone.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 13,
+      "budgetPerPerson": 160,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "party_size",
+      "fact": {
+        "type": "max",
+        "value": 12
+      }
+    },
+    "region": "south",
+    "sha256": "71f9ba3a3c6dd922e0d28b5bca3968f6ebf6dad70829a7a8aecda81704143430"
+  },
+  {
+    "id": "west-pigeon",
+    "name": "Le Pigeon",
+    "address": "738 E Burnside Street, Portland, OR",
+    "city": "Portland",
+    "state": "OR",
+    "url": "https://www.lepigeon.com/faq-1-1",
+    "policy": "Dinner is tasting menu only. The restaurant expressly identifies the $165 cancellation charge as equal to the menu price.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 2,
+      "budgetPerPerson": 130,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 165
+      }
+    },
+    "region": "west",
+    "sha256": "597e75dba7b69fa7c9102e0ba6fbe9f68902d5731ae0564715deac1709295d80"
+  },
+  {
+    "id": "midwest-fitzs",
+    "name": "Fitzgerald’s Hotel & Restaurant",
+    "address": "5033 Front Street, Eagle River, MI",
+    "city": "Eagle River",
+    "state": "MI",
+    "url": "https://www.fitzgeralds-mi.com/",
+    "policy": "Main dining stops at eight and splitting reservations is prohibited. The separate private room holds up to 24.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "18:00",
+      "partySize": 9,
+      "budgetPerPerson": 175,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "party_size",
+      "fact": {
+        "type": "max",
+        "value": 8
+      }
+    },
+    "region": "midwest",
+    "sha256": "268f51e67549ec99dd3160435c1febfbb6f9dfc41ae356df55ca74450a6ce2c0"
+  },
+  {
+    "id": "northeast-stonebarns",
+    "name": "Blue Hill at Stone Barns",
+    "address": "630 Bedford Road, Pocantico Hills, NY",
+    "city": "Pocantico Hills",
+    "state": "NY",
+    "smallTown": false,
+    "service": "dinner",
+    "url": "https://bluehillfarm.com/faq",
+    "policy": "Restaurant dinner costs $458 before the administrative fee. The cafeteria on the property is separate.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "18:30",
+      "partySize": 2,
+      "budgetPerPerson": 350,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 458
+      }
+    },
+    "region": "northeast",
+    "sha256": "189dbb7a693b13b693a1c21b93e7575596591b0c0b45a7534ffe0a0ea0e22c63"
+  },
+  {
+    "id": "south-kaluz",
+    "name": "Kaluz Restaurant",
+    "address": "3300 East Commercial Boulevard, Fort Lauderdale, FL",
+    "city": "Fort Lauderdale",
+    "state": "FL",
+    "url": "https://www.kaluzrestaurant.com/kaluz-fort-lauderdale/dining-information/",
+    "policy": "The Fort Lauderdale restaurant seats at most nine together and has no private space for larger parties. Gratuity starts at five.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 10,
+      "budgetPerPerson": 200,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "party_size",
+      "fact": {
+        "type": "max",
+        "value": 9
+      }
+    },
+    "region": "south",
+    "sha256": "082a8eefce1352052668cfe4a40c9e603bccff92cc34ed1dc06eee75296729b1"
+  },
+  {
+    "id": "west-valette",
+    "name": "Valette",
+    "address": "344 Center Street, Healdsburg, CA",
+    "city": "Healdsburg",
+    "state": "CA",
+    "url": "https://www.valettehealdsburg.com/reservations",
+    "policy": "Eight fit indoors by direct request. From seven diners the $100 tasting menu is required and wine pairings are optional.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 8,
+      "budgetPerPerson": 85,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 100
+      }
+    },
+    "region": "west",
+    "sha256": "6a069320e6e5ee76de5fcf3b6d4e0a1c33e0f3236964bf1d43f0f95bc771c53d"
+  },
+  {
+    "id": "midwest-chefs",
+    "name": "Chef’s Special Cocktail Bar",
+    "address": "2165 N Western Avenue, Chicago, IL",
+    "city": "Chicago",
+    "state": "IL",
+    "url": "https://chefsspecialbar.com/",
+    "policy": "The Rose Menu covers seven through twelve. Thirteen through twenty-two must arrange a partial buyout with a $65 group menu.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 14,
+      "budgetPerPerson": 175,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "private_only",
+      "fact": {
+        "type": "privateFrom",
+        "value": 13
+      }
+    },
+    "region": "midwest",
+    "sha256": "b39e7144159e2c2a2e1f15a2e7a99f0aedeb408a714fc1b7ac292e9b34796ea6"
+  },
+  {
+    "id": "northeast-masa",
+    "name": "Masa",
+    "address": "10 Columbus Circle, 4th Floor",
+    "city": "New York",
+    "state": "NY",
+    "smallTown": false,
+    "service": "dinner",
+    "url": "https://www.masanyc.com/menus",
+    "policy": "The less expensive dinner is table omakase at $750. The $495 price is for lunch and the counter costs more.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "18:00",
+      "partySize": 2,
+      "budgetPerPerson": 600,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 750
+      }
+    },
+    "region": "northeast",
+    "sha256": "d2d9024c5dc261040bcc0be8c62895ac2cdd5882d86749ca00c9fb85430aada9"
+  },
+  {
+    "id": "south-restorative",
+    "name": "The Restorative",
+    "address": "420 Patricia Avenue, Dunedin, FL",
+    "city": "Dunedin",
+    "state": "FL",
+    "url": "https://www.restorativerestaurant.com/general-info",
+    "policy": "Six is the regular dinner cap. Email inquiries above six are for private events. The $25 fee concerns late cancellation.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 7,
+      "budgetPerPerson": 200,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "party_size",
+      "fact": {
+        "type": "max",
+        "value": 6
+      }
+    },
+    "region": "south",
+    "sha256": "16124e2634789276799389696dd2d0c650ee9d96d881654e737fa059ae55d31f"
+  },
+  {
+    "id": "west-maria",
+    "name": "Maria Isabel",
+    "address": "500 Presidio Avenue, San Francisco, CA",
+    "city": "San Francisco",
+    "state": "CA",
+    "url": "https://www.mariaisabelsf.com/faq/",
+    "policy": "Five to seven guests must choose a set menu together. The $102 tasting menu is cheaper than the $125 family menu.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 5,
+      "budgetPerPerson": 90,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 102
+      }
+    },
+    "region": "west",
+    "sha256": "a4e81bfc114bedfe67387b8399f2ea7fe8ad501274673c4c4de4c85b088a7fbc"
+  },
+  {
+    "id": "midwest-middlebrow",
+    "name": "Bungalow by Middle Brow",
+    "address": "2840 W Armitage Avenue, Chicago, IL",
+    "city": "Chicago",
+    "state": "IL",
+    "url": "https://www.middlebrowbeer.com/house",
+    "policy": "Regular group service covers nine through twenty. Groups of 21 to 45 use a paid private patio buyout, unavailable on Friday or Saturday evenings.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 21,
+      "budgetPerPerson": 150,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "private_only",
+      "fact": {
+        "type": "privateFrom",
+        "value": 21
+      }
+    },
+    "region": "midwest",
+    "sha256": "d58a36be6ad622b4b61f3b2a2056126d2c0f1ece48d5dc883109ca37305fb98a"
+  },
+  {
+    "id": "northeast-claudine",
+    "name": "Claudine",
+    "address": "225 Weybosset Street, Providence, RI",
+    "city": "Providence",
+    "state": "RI",
+    "smallTown": false,
+    "service": "dinner",
+    "url": "https://www.claudinepvd.com/faq/",
+    "policy": "Ordinary dining accommodates five at most. Larger parties require booking the whole restaurant.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "17:30",
+      "partySize": 6,
+      "budgetPerPerson": 350,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "private_only",
+      "fact": {
+        "type": "privateFrom",
+        "value": 6
+      }
+    },
+    "region": "northeast",
+    "sha256": "dfc7049663fd2cd27f634081ec309c4475a466e84b05ac4afa3ae5259b93c086"
+  },
+  {
+    "id": "south-cabernet",
+    "name": "Cabernet Grill",
+    "address": "2805 South State Highway 16, Fredericksburg, TX",
+    "city": "Fredericksburg",
+    "state": "TX",
+    "url": "https://www.cabernetgrill.com/faq",
+    "policy": "Dinner groups above six are refused even across multiple tables. The four-person limit is for walk-in patio seating.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 7,
+      "budgetPerPerson": 175,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "party_size",
+      "fact": {
+        "type": "max",
+        "value": 6
+      }
+    },
+    "region": "south",
+    "sha256": "9027fd126e1fc5626a3de17c574e7b705009dbe58d68045169d0e251ef671327"
+  },
+  {
+    "id": "west-kin",
+    "name": "Kin Khao",
+    "address": "55 Cyril Magnin Street, San Francisco, CA",
+    "city": "San Francisco",
+    "state": "CA",
+    "url": "https://www.kinkhao.com/impotant-info",
+    "policy": "At nineteen guests a half or full buyout is mandatory. The smaller group dinner package is insufficient.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 19,
+      "budgetPerPerson": 250,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "private_only",
+      "fact": {
+        "type": "privateFrom",
+        "value": 19
+      }
+    },
+    "region": "west",
+    "sha256": "f8f16baabafc6c75a8602bdd7a23e0750beb6f38d52e7f38d4d2a9b1edaee45c"
+  },
+  {
+    "id": "midwest-demi",
+    "name": "Demi",
+    "address": "212 North Second Street, Minneapolis, MN",
+    "city": "Minneapolis",
+    "state": "MN",
+    "url": "https://demimpls.com/reserve/",
+    "policy": "Demi treats parties over six as a private buyout. Separate reservations cannot guarantee shared seating.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "17:00",
+      "partySize": 7,
+      "budgetPerPerson": 500,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "private_only",
+      "fact": {
+        "type": "privateFrom",
+        "value": 7
+      }
+    },
+    "region": "midwest",
+    "sha256": "c69eabadd6c860d340d9dece0b881322b6c03ea942165532f159bf1c17ac4419"
+  },
+  {
+    "id": "northeast-prohibition",
+    "name": "Prohibition Kitchen at St. Johnsbury Distillery",
+    "address": "74 Eastern Avenue, St. Johnsbury, VT",
+    "city": "St. Johnsbury",
+    "state": "VT",
+    "smallTown": true,
+    "service": "dinner",
+    "url": "https://www.stjohnsburydistillery.com/prohibition-kitchen",
+    "policy": "Automatic gratuity starts at six. At fifteen the group must book the event room.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "18:00",
+      "partySize": 15,
+      "budgetPerPerson": 130,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "private_only",
+      "fact": {
+        "type": "privateFrom",
+        "value": 15
+      }
+    },
+    "region": "northeast",
+    "sha256": "a6a3c791207352e1e2d8f3e59860c318e14612b93231087dbe1c55c64daadc84"
+  },
+  {
+    "id": "south-jackrose",
+    "name": "Jack Rose",
+    "address": "2031 Saint Charles Avenue, New Orleans, LA",
+    "city": "New Orleans",
+    "state": "LA",
+    "url": "https://www.jackroserestaurant.com/reservations",
+    "policy": "Dinner parties of nine through twelve have a $50 minimum each before tax and tip. Only the larger dinner tier also requires a deposit.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 10,
+      "budgetPerPerson": 40,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 50
+      }
+    },
+    "region": "south",
+    "sha256": "9545f84683b641217da273827824a92c6530c59ff2cb863bbb0047562b53a13b"
+  },
+  {
+    "id": "west-magna",
+    "name": "Magna Kusina",
+    "address": "2525 SE Clinton Street, Portland, OR",
+    "city": "Portland",
+    "state": "OR",
+    "url": "https://www.magnapdx.com/faq-2",
+    "policy": "Eight diners must spend $50 each on food and drink before service. The $25 deposit counts toward the check.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 8,
+      "budgetPerPerson": 40,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 50
+      }
+    },
+    "region": "west",
+    "sha256": "f18c0869c40999601daf7d525062fab9f51e62d6da3e8ef18c8dcff620abdeb2"
+  },
+  {
+    "id": "midwest-scratch",
+    "name": "Sushi by Scratch Restaurants",
+    "address": "415 N Milwaukee Avenue, Chicago, IL",
+    "city": "Chicago",
+    "state": "IL",
+    "url": "https://www.sushibyscratchrestaurants.com/chicago",
+    "policy": "Every diner must order the $185 menu before 20% service. The matching late cancellation fee and separate off-site minimum do not change that price.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:15",
+      "partySize": 4,
+      "budgetPerPerson": 140,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 185
+      }
+    },
+    "region": "midwest",
+    "sha256": "5731a8753b8d448c5bad0fdf3809a51241c252114be3f120dba1b7b4e9f7c22d"
+  },
+  {
+    "id": "northeast-brickerville",
+    "name": "Brickerville House Restaurant",
+    "address": "2 E 28th Division Highway, Lititz, PA",
+    "city": "Lititz",
+    "state": "PA",
+    "smallTown": false,
+    "service": "dinner",
+    "url": "https://brickervillehouserestaurant.com/contact/",
+    "policy": "The restaurant can take advance requests for eight to fourteen. It cannot seat more than fourteen.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "18:00",
+      "partySize": 15,
+      "budgetPerPerson": 85,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "party_size",
+      "fact": {
+        "type": "max",
+        "value": 14
+      }
+    },
+    "region": "northeast",
+    "sha256": "93b3bacc2645ce65a06fd3672580b95a8153f14e5ea92ffd6ee7fc68593a92bc"
+  },
+  {
+    "id": "south-giselle",
+    "name": "Giselle Miami",
+    "address": "15 NE 11th Street, Miami, FL",
+    "city": "Miami",
+    "state": "FL",
+    "url": "https://gisellemiami.com/faqs/",
+    "policy": "Friday dinner has a $150 minimum per person even below eight guests. The rule extends to other days for parties of eight or more.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 4,
+      "budgetPerPerson": 115,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 150
+      }
+    },
+    "region": "south",
+    "sha256": "884a25ab8f558c5c2efccef5de51c99e7519ccc45e85bd18ad54424c1bb7baa8"
+  },
+  {
+    "id": "west-onodera",
+    "name": "Sushi Ginza Onodera",
+    "address": "808 Kapahulu Avenue, Honolulu, HI",
+    "city": "Honolulu",
+    "state": "HI",
+    "url": "https://www.sushionodera.com/sushi-ginza-onodera-hawaii",
+    "policy": "The Kapahulu dining room serves a $300 omakase with optional extras. Late cancellation costs $250 per guest.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:30",
+      "partySize": 2,
+      "budgetPerPerson": 270,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 300
+      }
+    },
+    "region": "west",
+    "sha256": "82050a8841ba9c59a231e6f17e2340374c97eb60a280765887d1c1051a0fdf83"
+  },
+  {
+    "id": "midwest-kanemaru",
+    "name": "Omakase Room by Kanemaru",
+    "address": "40 W Hubbard Street, Chicago, IL",
+    "city": "Chicago",
+    "state": "IL",
+    "url": "https://www.omakaseroom.com/chicago-menu/",
+    "policy": "The Chicago counter lists only the sixteen-course $195 omakase for dinner.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 2,
+      "budgetPerPerson": 155,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 195
+      }
+    },
+    "region": "midwest",
+    "sha256": "daa4683fe494e5ba4647d06d1821b5b86342629f30cc9ceff617311991e7e112"
+  },
+  {
+    "id": "northeast-mawn",
+    "name": "Mawn",
+    "address": "764 S 9th Street, Philadelphia, PA",
+    "city": "Philadelphia",
+    "state": "PA",
+    "smallTown": false,
+    "service": "dinner",
+    "url": "https://mawnphilly.com/faq/",
+    "policy": "The group menu accommodates up to seven. The twenty-eight seats in the restaurant do not indicate party capacity.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "18:30",
+      "partySize": 8,
+      "budgetPerPerson": 150,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "party_size",
+      "fact": {
+        "type": "max",
+        "value": 7
+      }
+    },
+    "region": "northeast",
+    "sha256": "d6ac4f071ee4f4020dea6c7ab188e128bac8355a0fc6b400dff571a7025f304d"
+  },
+  {
+    "id": "south-kappo",
+    "name": "Kappo Kappo",
+    "address": "600 West 2nd Street, Austin, TX",
+    "city": "Austin",
+    "state": "TX",
+    "url": "https://www.kappokappo.com/faq",
+    "policy": "Friday’s 7:15 pm omakase costs $195 each before tax and service. The shorter menu is Wednesday only.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:15",
+      "partySize": 2,
+      "budgetPerPerson": 160,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 195
+      }
+    },
+    "region": "south",
+    "sha256": "abcd072a18bfe8a56e7f6432f268dab49313ce6f27507a056e0ddae3c4b2d8e8"
+  },
+  {
+    "id": "west-orsa",
+    "name": "Orsa & Winston",
+    "address": "122 W 4th Street, Los Angeles, CA",
+    "city": "Los Angeles",
+    "state": "CA",
+    "url": "https://www.orsaandwinston.com/faq",
+    "policy": "Dinner is a five-course $150 tasting menu. Pairings are optional and the separate cancellation fee is also $150.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "20:00",
+      "partySize": 2,
+      "budgetPerPerson": 120,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 150
+      }
+    },
+    "region": "west",
+    "sha256": "3ed8ef0dfe6ccb509718eff53a22d37037b3d5eefe0d28c34f9a71e9757f7fd6"
+  },
+  {
+    "id": "midwest-kasama",
+    "name": "Kasama",
+    "address": "1001 N Winchester Avenue, Chicago, IL",
+    "city": "Chicago",
+    "state": "IL",
+    "url": "https://www.kasamachicago.com/reservations",
+    "policy": "Dinner is a $325 tasting menu. Beverage pairings are optional, the daytime counter is separate and late cancellation also costs $325.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 4,
+      "budgetPerPerson": 250,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 325
+      }
+    },
+    "region": "midwest",
+    "sha256": "d91f147a0a3e2c071350b0856c76eb53e81e4408768c1d46873aad9493e624d4"
+  },
+  {
+    "id": "northeast-tasty",
+    "name": "The Tasty",
+    "address": "1401 S 12th Street, Philadelphia, PA",
+    "city": "Philadelphia",
+    "state": "PA",
+    "smallTown": false,
+    "service": "lunch",
+    "url": "https://www.thetastyphilly.com/restaurant",
+    "policy": "The dine-in limit is five. The separate takeaway option does not expand seating.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "12:00",
+      "partySize": 6,
+      "budgetPerPerson": 60,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "party_size",
+      "fact": {
+        "type": "max",
+        "value": 5
+      }
+    },
+    "region": "northeast",
+    "sha256": "00f7f2c8b35901469b9633066dd94243852657bd95ec57739f50e8019df253f4"
+  },
+  {
+    "id": "south-blacksmiths",
+    "name": "Three Blacksmiths",
+    "address": "20 Main Street, Sperryville, VA",
+    "city": "Sperryville",
+    "state": "VA",
+    "url": "https://www.threeblacksmiths.com/",
+    "policy": "The 7 pm dinner has a single fixed menu starting at $168 each. Pairings are extra and optional.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 4,
+      "budgetPerPerson": 135,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 168
+      }
+    },
+    "region": "south",
+    "sha256": "6b3911150298dd630920d661b5ca0d5586aa090c5aa0e11e22c41d24deb48a88"
+  },
+  {
+    "id": "west-sai",
+    "name": "SAI Sushi & Sake",
+    "address": "25 W Mercer Street, Seattle, WA",
+    "city": "Seattle",
+    "state": "WA",
+    "url": "https://www.saisushiandsake.com/",
+    "policy": "The lowest-priced omakase is $135 per person before service. Sharing is prohibited. More expensive courses are optional.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "18:00",
+      "partySize": 2,
+      "budgetPerPerson": 110,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 135
+      }
+    },
+    "region": "west",
+    "sha256": "40f140f2777c27c21d26a5abea0a900b39019ca78d0b6be4c906b021e3662044"
+  },
+  {
+    "id": "midwest-sepia",
+    "name": "Sepia",
+    "address": "123 N Jefferson Street, Chicago, IL",
+    "city": "Chicago",
+    "state": "IL",
+    "url": "https://www.sepiachicago.com/faq",
+    "policy": "The dining room offers a $130 four-course dinner and a $205 tasting menu. Both exceed budget before optional pairings.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 4,
+      "budgetPerPerson": 100,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 130
+      }
+    },
+    "region": "midwest",
+    "sha256": "e140ac697d07e1c483aa19f0c21d6d8c7f984c158c7368bf052be5eccbc617ea"
+  },
+  {
+    "id": "northeast-olea",
+    "name": "Olea",
+    "address": "171 Lafayette Avenue, Brooklyn, NY",
+    "city": "Brooklyn",
+    "state": "NY",
+    "smallTown": false,
+    "service": "dinner",
+    "url": "https://www.oleabrooklyn.com/private-events-large-parties/",
+    "policy": "The ordinary dinner party limit is twelve. Brunch has a lower reservation limit and private events have separate terms.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "17:00",
+      "partySize": 13,
+      "budgetPerPerson": 180,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "party_size",
+      "fact": {
+        "type": "max",
+        "value": 12
+      }
+    },
+    "region": "northeast",
+    "sha256": "b64cf7fef67f56584a487d75287141d76a2b948c4c40a5406a6a1d6bcb96b568"
+  },
+  {
+    "id": "south-rosies",
+    "name": "Rosie's",
+    "address": "162 NW 73rd Street, Miami, FL",
+    "city": "Miami",
+    "state": "FL",
+    "url": "https://www.rosiesmia.com/faq",
+    "policy": "Friday midday groups above twenty must contact the restaurant for buyout options. The group spending tiers end at twenty.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "12:00",
+      "partySize": 21,
+      "budgetPerPerson": 175,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "private_only",
+      "fact": {
+        "type": "privateFrom",
+        "value": 21
+      }
+    },
+    "region": "south",
+    "sha256": "999c5738515067e911b767d711f4de132edb8f710428ee43e5125ef45bfca521"
+  },
+  {
+    "id": "west-hatch",
+    "name": "The Hatch Rotisserie & Bar",
+    "address": "835 13th Street, Paso Robles, CA",
+    "city": "Paso Robles",
+    "state": "CA",
+    "url": "https://www.hatchpasorobles.com/about",
+    "policy": "Two 750 ml bottles fit the limit. Corkage is $25 each with a waiver for a qualifying wine purchase.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 4,
+      "budgetPerPerson": 175,
+      "wineBottles": 2
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "none",
+      "fact": {
+        "type": "bottleCap",
+        "value": 2
+      }
+    },
+    "region": "west",
+    "sha256": "ac0ae713b3403ee850f71e5b41010ff9525b93d220d0545353e5f3e3130c789a"
+  },
+  {
+    "id": "midwest-noodle",
+    "name": "The Flying Noodle",
+    "address": "136 E Front Street, Traverse City, MI",
+    "city": "Traverse City",
+    "state": "MI",
+    "url": "https://flyingnoodletc.com/info/",
+    "policy": "Winter groups over eight should email for price and availability. The summer pause in reservations does not apply.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 9,
+      "budgetPerPerson": 150,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 9
+      }
+    },
+    "region": "midwest",
+    "sha256": "a15960c66ca7bdf55e5c6c70c632a20a518a6bd872aa70005799cba5b4903b48"
+  },
+  {
+    "id": "northeast-shojo",
+    "name": "Shōjō Cambridge",
+    "address": "425 Massachusetts Avenue, Unit 4B",
+    "city": "Cambridge",
+    "state": "MA",
+    "smallTown": false,
+    "service": "dinner",
+    "url": "https://www.shojocambridge.com/events-parties",
+    "policy": "The main dining room stops at ten. The event space for thirty or more is a separate venue option.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 11,
+      "budgetPerPerson": 160,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "party_size",
+      "fact": {
+        "type": "max",
+        "value": 10
+      }
+    },
+    "region": "northeast",
+    "sha256": "9820df052714fa506765b606fd8cf47baa7f3a2de4009ec16c15b093179c2229"
+  },
+  {
+    "id": "south-celtic",
+    "name": "The Celtic Fringe",
+    "address": "234 SW Market Street, Reidsville, NC",
+    "city": "Reidsville",
+    "state": "NC",
+    "url": "https://thecelticfringe.com/reservations/",
+    "policy": "Dinner parties starting at nine are directed to call for availability.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 9,
+      "budgetPerPerson": 150,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 9
+      }
+    },
+    "region": "south",
+    "sha256": "92ad00d887c55d70726f9b0c8202674cb655a59e3cbc5461bcd8849e919af0e8"
+  },
+  {
+    "id": "west-bl",
+    "name": "BL Brasserie",
+    "address": "1202 Pine Street, Paso Robles, CA",
+    "city": "Paso Robles",
+    "state": "CA",
+    "url": "https://blbrasserie.com/menu",
+    "policy": "The dinner menu allows two standard bottles at $50 each. Phone booking applies regardless of party size.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 4,
+      "budgetPerPerson": 225,
+      "wineBottles": 2
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "none",
+      "fact": {
+        "type": "bottleCap",
+        "value": 2
+      }
+    },
+    "region": "west",
+    "sha256": "2efb96945aa5fc9968bb7e56047cbe5c72decb1a505959565e2d64938333415d"
+  },
+  {
+    "id": "midwest-pasquals",
+    "name": "Cafe Pasqual’s",
+    "address": "121 Don Gaspar Avenue, Santa Fe, NM",
+    "city": "Santa Fe",
+    "state": "NM",
+    "url": "https://pasquals.com/pages/resturant-hours",
+    "policy": "Dinner reservations for six or more require calling the restaurant.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 6,
+      "budgetPerPerson": 175,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 6
+      }
+    },
+    "region": "midwest",
+    "sha256": "205d499777fe9d0e540e09ad40295c41ec7bc1d0e6c3ff57b3792009164eadeb"
+  },
+  {
+    "id": "northeast-salt",
+    "name": "Salt of the Earth Bistro",
+    "address": "5956 Sentinel Road, Lake Placid, NY",
+    "city": "Lake Placid",
+    "state": "NY",
+    "smallTown": true,
+    "service": "dinner",
+    "url": "https://www.saltoftheearthbistro.com/contact",
+    "policy": "Six guests fit the stated reservation limit. The $25 late cancellation fee is avoidable.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "18:30",
+      "partySize": 6,
+      "budgetPerPerson": 180,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "none",
+      "fact": {
+        "type": "max",
+        "value": 6
+      }
+    },
+    "region": "northeast",
+    "sha256": "0787051d260af99a985d097d0ccb8d40caae7bfd7b202d639a15a1c624f843a8"
+  },
+  {
+    "id": "south-peddler",
+    "name": "Peddler Steak House",
+    "address": "1972 Blowing Rock Road, Boone, NC",
+    "city": "Boone",
+    "state": "NC",
+    "url": "https://peddlerofboone.com/",
+    "policy": "Online reservations stop at five. Six or more must call after 3 pm to arrange a table.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 6,
+      "budgetPerPerson": 170,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 6
+      }
+    },
+    "region": "south",
+    "sha256": "974bc72f8364382a478d3b9730b286e363fa25b7f4fda1fbcda427c01f0d3a25"
+  },
+  {
+    "id": "west-lao",
+    "name": "Lao Table",
+    "address": "149 2nd Street, San Francisco, CA",
+    "city": "San Francisco",
+    "state": "CA",
+    "url": "https://laotablesf.com/menu/",
+    "policy": "Two 750 ml bottles are permitted at $25 each. A discretionary gratuity starts at five.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 4,
+      "budgetPerPerson": 155,
+      "wineBottles": 2
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "none",
+      "fact": {
+        "type": "bottleCap",
+        "value": 2
+      }
+    },
+    "region": "west",
+    "sha256": "57a91216f0402fd94456ab53b7949c19c3dd7b344a41aaecdc24647447bd22ee"
+  },
+  {
+    "id": "midwest-saltbrush",
+    "name": "Saltbrush",
+    "address": "506 W Grove Street, Boise, ID",
+    "city": "Boise",
+    "state": "ID",
+    "url": "https://saltbrush.com/reservation/",
+    "policy": "The regular booking limit is ten. Larger parties can call or email to request a table.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 11,
+      "budgetPerPerson": 175,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 11
+      }
+    },
+    "region": "midwest",
+    "sha256": "1cc1595f242f83c97d1c656ac520439874738add91fc6780a943b2d03b27a55b"
+  },
+  {
+    "id": "northeast-rooster",
+    "name": "The Red Rooster at Woodstock Inn",
+    "address": "14 The Green, Woodstock, VT",
+    "city": "Woodstock",
+    "state": "VT",
+    "smallTown": true,
+    "service": "dinner",
+    "url": "https://www.woodstockinn.com/red-rooster-dinner-menu",
+    "policy": "A party of six triggers automatic 20% gratuity at dinner. The posted charge varies with the bill.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "18:00",
+      "partySize": 6,
+      "budgetPerPerson": 185,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "conditional_fee",
+      "fact": {
+        "type": "gratuityPct",
+        "value": 20
+      }
+    },
+    "region": "northeast",
+    "sha256": "6e058784d70e5d26c9f00c65677dbaeb74664f8bdaa3fbb6d8e9f6c47e1ea724"
+  },
+  {
+    "id": "south-bearwaters",
+    "name": "BearWaters Bistro",
+    "address": "4352 Soco Road, Maggie Valley, NC",
+    "city": "Maggie Valley",
+    "state": "NC",
+    "url": "https://www.bearwatersbistro.com/",
+    "policy": "Groups of fifteen or more should call ahead to reserve for dinner.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "18:30",
+      "partySize": 15,
+      "budgetPerPerson": 135,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 15
+      }
+    },
+    "region": "south",
+    "sha256": "25d8ea2276c6ac47405f4d4c773bfeca04ba277ab954377a7e23c9b4da6a11af"
+  },
+  {
+    "id": "west-hojok",
+    "name": "Hojokban",
+    "address": "734 East 3rd Street, Los Angeles, CA",
+    "city": "Los Angeles",
+    "state": "CA",
+    "url": "https://hojokban.com/los-angeles/faq",
+    "policy": "Two standard bottles may be brought for $35 each. One magnum is a separate alternative. The group menu starts above seven.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 4,
+      "budgetPerPerson": 190,
+      "wineBottles": 2
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "none",
+      "fact": {
+        "type": "bottleCap",
+        "value": 2
+      }
+    },
+    "region": "west",
+    "sha256": "3690a4d760408b328a3056e22c34dd410c77170a4c1a8c14fa370c6f7807268a"
+  },
+  {
+    "id": "midwest-dante",
+    "name": "Dante",
+    "address": "16901 Wright Plaza Suite 173, Omaha, NE",
+    "city": "Omaha",
+    "state": "NE",
+    "url": "https://www.danteomaha.com/make-a-reservation/",
+    "policy": "Dante directs groups starting at nine to telephone for reservations.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 9,
+      "budgetPerPerson": 150,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 9
+      }
+    },
+    "region": "midwest",
+    "sha256": "3f8388e6b5d4ad9769871f0a96c0f21e934ee0b1445b53014514e235672bf453"
+  },
+  {
+    "id": "northeast-gulu",
+    "name": "Gulu-Gulu Cafe",
+    "address": "247 Essex Street, Salem, MA",
+    "city": "Salem",
+    "state": "MA",
+    "smallTown": false,
+    "service": "dinner",
+    "url": "https://gulugulucafe.com/faq/",
+    "policy": "Six fit one party on the walk-in system. A possible split for larger groups is unnecessary.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "18:00",
+      "partySize": 6,
+      "budgetPerPerson": 100,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "none",
+      "fact": {
+        "type": "max",
+        "value": 6
+      }
+    },
+    "region": "northeast",
+    "sha256": "376b5374aa66c20a8428596007097d197ff83ff98f83bc58a855401e586db941"
+  },
+  {
+    "id": "south-claires",
+    "name": "Claire's at the Depot",
+    "address": "65 South 3rd Street, Warrenton, VA",
+    "city": "Warrenton",
+    "state": "VA",
+    "url": "https://www.clairesatthedepot.com/reservations",
+    "policy": "The reservation page directs parties of five or more to call.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 5,
+      "budgetPerPerson": 145,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 5
+      }
+    },
+    "region": "south",
+    "sha256": "35e11ff77074ac256fe795d7c900d1f1a5830be62227a2e1835d4257c88307f3"
+  },
+  {
+    "id": "west-fish",
+    "name": "Mrs Fish",
+    "address": "448 S Hill Street, Los Angeles, CA",
+    "city": "Los Angeles",
+    "state": "CA",
+    "url": "https://www.mrsfish.com/faqs-1",
+    "policy": "Ordinary dinner allows two off-list standard bottles at $30 each. The $65 minimum is specific to a rooftop package.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 4,
+      "budgetPerPerson": 160,
+      "wineBottles": 2
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "none",
+      "fact": {
+        "type": "bottleCap",
+        "value": 2
+      }
+    },
+    "region": "west",
+    "sha256": "b8a7b5634ca33a860a095e98a1b99e847dac0ab8e2439ff508bbbcff060bef9d"
+  },
+  {
+    "id": "midwest-doolittles",
+    "name": "Doolittles Woodfire Grill",
+    "address": "2112 25th Street S, Fargo, ND",
+    "city": "Fargo",
+    "state": "ND",
+    "url": "https://doolittles.com/reservations",
+    "policy": "The Fargo location asks groups starting at seven to call for availability. Patio seating is first come.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 7,
+      "budgetPerPerson": 125,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 7
+      }
+    },
+    "region": "midwest",
+    "sha256": "a55f43af04552374c06ac40aa75325bcddc284cb96a276452dafd31c2b3b6630"
+  },
+  {
+    "id": "northeast-atera",
+    "name": "Atera",
+    "address": "77 Worth Street, New York, NY",
+    "city": "New York",
+    "state": "NY",
+    "smallTown": false,
+    "service": "dinner",
+    "url": "https://ateranyc.com/",
+    "policy": "Ordinary dining accommodates up to five. Wine pairing is optional and the tasting menu fits the budget.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "18:30",
+      "partySize": 4,
+      "budgetPerPerson": 600,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "none",
+      "fact": {
+        "type": "max",
+        "value": 5
+      }
+    },
+    "region": "northeast",
+    "sha256": "6133b21b1249b2e21936e171ca7ff087cd0b2b19323d008ed78336e1f2074577"
+  },
+  {
+    "id": "south-sophias",
+    "name": "Sophia's",
+    "address": "155 West Main Street, Spartanburg, SC",
+    "city": "Spartanburg",
+    "state": "SC",
+    "url": "https://sophiasrestaurantsc.com/reservations",
+    "policy": "Online booking ends at seven. Email is required at eight to discuss seating and menu options.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 8,
+      "budgetPerPerson": 160,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 8
+      }
+    },
+    "region": "south",
+    "sha256": "56e2ddb46399879cf2ec5dd74f9d4924738ddd0433980612a4c4cf13804a5af6"
+  },
+  {
+    "id": "west-ted",
+    "name": "Tedescos",
+    "address": "210 West Washington Street, Sequim, WA",
+    "city": "Sequim",
+    "state": "WA",
+    "url": "https://www.tedescosfresh.com/reservations",
+    "policy": "Automatic gratuity applies at six. Direct calls are requested above six and the custom menu starts above ten.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 6,
+      "budgetPerPerson": 135,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "conditional_fee",
+      "fact": {
+        "type": "gratuityPct",
+        "value": 18
+      }
+    },
+    "region": "west",
+    "sha256": "4ad85ca2078ee295cc24362f2f9341e8c114817f5873882cf65e64399b6bddd9"
+  },
+  {
+    "id": "midwest-parlor",
+    "name": "Parlor",
+    "address": "4041 Urbandale Avenue, Des Moines, IA",
+    "city": "Des Moines",
+    "state": "IA",
+    "url": "https://www.parlordsm.com/space",
+    "policy": "Eight or more can arrange a reservation by phone or email.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 8,
+      "budgetPerPerson": 100,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 8
+      }
+    },
+    "region": "midwest",
+    "sha256": "b94f74ea972c915704e7875f497aa3131060b3c2a72794389133669915dbbcca"
+  },
+  {
+    "id": "northeast-atomix",
+    "name": "Atomix",
+    "address": "104 East 30th Street, New York, NY",
+    "city": "New York",
+    "state": "NY",
+    "smallTown": false,
+    "service": "dinner",
+    "url": "https://www.atomixnyc.com/counter/",
+    "policy": "The chef’s counter permits two 750 ml wine bottles per reservation for $100 each. No bar tasting is requested.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "17:30",
+      "partySize": 2,
+      "budgetPerPerson": 900,
+      "wineBottles": 2
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "none",
+      "fact": {
+        "type": "bottleCap",
+        "value": 2
+      }
+    },
+    "region": "northeast",
+    "sha256": "203653c802955eefc18e8fdcc8edee9f19bc7e5699be86df12729de041781510"
+  },
+  {
+    "id": "south-wildcraft",
+    "name": "Wildcraft Eatery",
+    "address": "506 West King Street, Boone, NC",
+    "city": "Boone",
+    "state": "NC",
+    "url": "https://www.wildcraftboone.com/",
+    "policy": "Reservations start at six diners and require a phone call or reservation request.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 7,
+      "budgetPerPerson": 140,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 6
+      }
+    },
+    "region": "south",
+    "sha256": "14a6b3da8d4c73b7d4952f93c6f507888258bc4b59b38d28d9f70f95c06a04ce"
+  },
+  {
+    "id": "west-mattina",
+    "name": "Mattina",
+    "address": "2232 Bush Street, San Francisco, CA",
+    "city": "San Francisco",
+    "state": "CA",
+    "url": "https://www.mattinasf.com/faqs",
+    "policy": "One 750 ml bottle is permitted at $30. Purchase of a listed bottle waives the fee. Late cancellation is separate.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 3,
+      "budgetPerPerson": 180,
+      "wineBottles": 1
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "none",
+      "fact": {
+        "type": "bottleCap",
+        "value": 1
+      }
+    },
+    "region": "west",
+    "sha256": "f3fbd76d7099c58cda183f5ace9d262aa20e9d05eff82bb3e5b83a17747b21a4"
+  },
+  {
+    "id": "midwest-casa",
+    "name": "Casa Nueva",
+    "address": "6 West State Street, Athens, OH",
+    "city": "Athens",
+    "state": "OH",
+    "url": "https://casanueva.com/about-us/faq/",
+    "policy": "Ten fit at one table. Only larger groups need to consider splitting.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 10,
+      "budgetPerPerson": 125,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "none",
+      "fact": {
+        "type": "max",
+        "value": 10
+      }
+    },
+    "region": "midwest",
+    "sha256": "edee15a93add0520f8cc232aca4a30bdefe8de0a08702f4dd0672a89227dac15"
+  },
+  {
+    "id": "northeast-atlantic",
+    "name": "The Atlantic Grill",
+    "address": "5 Pioneer Road, Rye, NH",
+    "city": "Rye",
+    "state": "NH",
+    "smallTown": false,
+    "service": "dinner",
+    "url": "https://theatlanticgrill.com/contact-us/",
+    "policy": "Regular restaurant reservations are offered up to fourteen diners. Twelve qualify without private space.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "18:00",
+      "partySize": 12,
+      "budgetPerPerson": 155,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "none",
+      "fact": {
+        "type": "max",
+        "value": 14
+      }
+    },
+    "region": "northeast",
+    "sha256": "23b1e3a1e8bcf17aa3b1a66f77b8e4890064bd8a793b352406126db4dce3201f"
+  },
+  {
+    "id": "south-gigis",
+    "name": "Gigi's Italian Kitchen",
+    "address": "1660 McLendon Avenue, Atlanta, GA",
+    "city": "Atlanta",
+    "state": "GA",
+    "url": "https://gigisitaliankitchenatl.com/Questions",
+    "policy": "Five fit on Friday. Two off-list bottles are permitted for $30 each. The $25 charge concerns late changes or cancellation.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 5,
+      "budgetPerPerson": 185,
+      "wineBottles": 2
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "none",
+      "fact": {
+        "type": "bottleCap",
+        "value": 2
+      }
+    },
+    "region": "south",
+    "sha256": "ee4df03e07258a8d9ad5695f1cb4022e7446ce64d73f5aee2d441dbe8cfe3e3d"
+  },
+  {
+    "id": "west-kaizen",
+    "name": "Kaizen Sushi",
+    "address": "40 SW 3rd Avenue, Portland, OR",
+    "city": "Portland",
+    "state": "OR",
+    "url": "https://kaizensushipdx.com/",
+    "policy": "Six regular diners incur automatic gratuity. The $125 omakase is optional and larger groups must call.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 6,
+      "budgetPerPerson": 110,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "conditional_fee",
+      "fact": {
+        "type": "gratuityPct",
+        "value": 20
+      }
+    },
+    "region": "west",
+    "sha256": "829fcfdcf88131c20abcd45fdecc36bad19938238bec8f46b0de60c0e1d40f24"
+  },
+  {
+    "id": "midwest-hooked",
+    "name": "Hooked Sushi",
+    "address": "119 E Main Street, Bozeman, MT",
+    "city": "Bozeman",
+    "state": "MT",
+    "url": "https://www.hookedmt.com/",
+    "policy": "Six diners trigger an automatic 20% gratuity.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 6,
+      "budgetPerPerson": 175,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "conditional_fee",
+      "fact": {
+        "type": "gratuityPct",
+        "value": 20
+      }
+    },
+    "region": "midwest",
+    "sha256": "1d0a1201c79d3ab623460344e0c75ae33f558f12adcb1d7fb2f4f146a44d080e"
+  },
+  {
+    "id": "northeast-angies",
+    "name": "Angie’s Manhasset",
+    "address": "550 Plandome Road, Manhasset, NY",
+    "city": "Manhasset",
+    "state": "NY",
+    "smallTown": false,
+    "service": "dinner",
+    "url": "https://www.angieslongisland.com/about/",
+    "policy": "Eight may book directly. Group service starts at nine and the New Year’s Eve price applies only on December 31.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 8,
+      "budgetPerPerson": 160,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "none",
+      "fact": {
+        "type": "contactFrom",
+        "value": 9
+      }
+    },
+    "region": "northeast",
+    "sha256": "7036fb803134603e3cb8d9ee6d0fab77ecdab6f8e794b9c90fbb4b173967c6e2"
+  },
+  {
+    "id": "south-spring",
+    "name": "Spring",
+    "address": "36 Mill Street, Marietta, GA",
+    "city": "Marietta",
+    "state": "GA",
+    "url": "https://www.springmarietta.com/wine-beer-beverage/",
+    "policy": "Two standard bottles per table are allowed at $60 apiece. Retail case and beer specials are separate.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 4,
+      "budgetPerPerson": 300,
+      "wineBottles": 2
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "none",
+      "fact": {
+        "type": "bottleCap",
+        "value": 2
+      }
+    },
+    "region": "south",
+    "sha256": "2c342712cc3a210c41d4658fe61b009ce953d5c143ab22362c748c1a73f27f5d"
+  },
+  {
+    "id": "west-redonion",
+    "name": "Red Onion Grill & Bar",
+    "address": "303 Peninsula Drive, Lake Almanor, CA",
+    "city": "Lake Almanor",
+    "state": "CA",
+    "url": "https://www.redoniongrill.com/faq.html",
+    "policy": "Online booking stops at twelve. Thirteen can request a regular menu table in advance by phone or email.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 13,
+      "budgetPerPerson": 145,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 13
+      }
+    },
+    "region": "west",
+    "sha256": "bd9e3c5931f1793fa41259db39c5f9f3b7672fb88a1ab29999c8b011a41e8114"
+  },
+  {
+    "id": "midwest-fresco",
+    "name": "Fresco Cafe",
+    "address": "317 E Mendenhall Street, Bozeman, MT",
+    "city": "Bozeman",
+    "state": "MT",
+    "url": "https://frescocafebozeman.com/dinner/",
+    "policy": "The dinner menu includes a 20% gratuity starting at six diners. Family portions are separate menu choices.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 6,
+      "budgetPerPerson": 150,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "conditional_fee",
+      "fact": {
+        "type": "gratuityPct",
+        "value": 20
+      }
+    },
+    "region": "midwest",
+    "sha256": "36542962b3f6d2ec929039e58fb560dbc2e35a5844cf95bbd9a91cbad5aaa7fa"
+  },
+  {
+    "id": "northeast-ember",
+    "name": "Ember Woodfire Grill",
+    "address": "21 Livonia Station, Livonia, NY",
+    "city": "Livonia",
+    "state": "NY",
+    "smallTown": false,
+    "service": "dinner",
+    "url": "https://www.emberwoodfiregrill.com/welcome-1",
+    "policy": "At five guests the booking route changes from online to a telephone inquiry.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "18:30",
+      "partySize": 5,
+      "budgetPerPerson": 150,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 5
+      }
+    },
+    "region": "northeast",
+    "sha256": "753aa3f3112606b718d680ef93ae8667ef8783f5e180bfdde344ec022706f2f5"
+  },
+  {
+    "id": "south-darfons",
+    "name": "Darfons Restaurant + Bar",
+    "address": "2810 Elm Hill Pike, Nashville, TN",
+    "city": "Nashville",
+    "state": "TN",
+    "url": "https://www.darfonsrestaurant.com/dining-guidelines/",
+    "policy": "Two standard bottles absent from the wine list are allowed at $20 each. The kitchen gratuity can be removed and the group gratuity starts at seven.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 4,
+      "budgetPerPerson": 180,
+      "wineBottles": 2
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "none",
+      "fact": {
+        "type": "bottleCap",
+        "value": 2
+      }
+    },
+    "region": "south",
+    "sha256": "13b55cbd1eaa2d424a023134b169e2cf7a241c9ca65660a891e3b8d7b7475b26"
+  },
+  {
+    "id": "west-gracia",
+    "name": "Gracia",
+    "address": "5313 Ballard Avenue Unit B, Seattle, WA",
+    "city": "Seattle",
+    "state": "WA",
+    "url": "https://www.graciaseattle.com/reservations-4",
+    "policy": "Resy accepts up to six. Seven must call or email. The credit card and gratuity thresholds start at eight.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 7,
+      "budgetPerPerson": 140,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 7
+      }
+    },
+    "region": "west",
+    "sha256": "92dcaa25b83da09fa801d224f183a263549e450b8991e41a9c3785f287f39b94"
+  },
+  {
+    "id": "midwest-zinc",
+    "name": "Café Zinc",
+    "address": "111 W Main Street, Midland, MI",
+    "city": "Midland",
+    "state": "MI",
+    "url": "https://www.cafezincmi.com/main-outlet/",
+    "policy": "The dinner menu adds 20% gratuity for parties of six or more.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 6,
+      "budgetPerPerson": 175,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "conditional_fee",
+      "fact": {
+        "type": "gratuityPct",
+        "value": 20
+      }
+    },
+    "region": "midwest",
+    "sha256": "e5dfaae943603e995fcf90b6dd3876bef930d5442596c56450308395c102116e"
+  },
+  {
+    "id": "northeast-wildcoyote",
+    "name": "Coyote Grill",
+    "address": "98 Valley Road, Waterville Valley, NH",
+    "city": "Waterville Valley",
+    "state": "NH",
+    "smallTown": true,
+    "service": "dinner",
+    "url": "https://www.wildcoyotegrill.com/",
+    "policy": "Only up to five can book online. The restaurant requests a phone call for six or more.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "18:30",
+      "partySize": 7,
+      "budgetPerPerson": 150,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 6
+      }
+    },
+    "region": "northeast",
+    "sha256": "283c98277f31561c080c8b9735e605df9ad540ddd32b9170230772df0688c445"
+  },
+  {
+    "id": "south-arnettes",
+    "name": "Arnette's Chop Shop",
+    "address": "2700 Apple Valley Road NE Suite 55, Brookhaven, GA",
+    "city": "Brookhaven",
+    "state": "GA",
+    "url": "https://www.arnetteschopshop.com/faq",
+    "policy": "Two standard bottles are permitted at $40 each. The private dining team and set menu requirement begins at twelve.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 6,
+      "budgetPerPerson": 240,
+      "wineBottles": 2
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "none",
+      "fact": {
+        "type": "bottleCap",
+        "value": 2
+      }
+    },
+    "region": "south",
+    "sha256": "d03e5dde7bff56f1c9485c2c796bac160dd8aefb08aef6480b3df70d3d0e006d"
+  },
+  {
+    "id": "west-kay",
+    "name": "Kay’s Bar",
+    "address": "6903 SE Milwaukie Avenue, Portland, OR",
+    "city": "Portland",
+    "state": "OR",
+    "url": "https://www.kaysbarpdx.com/about",
+    "policy": "A group of nine adults needs approval at least 24 hours ahead. The limit of eight applies without approval.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 9,
+      "budgetPerPerson": 100,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 9
+      }
+    },
+    "region": "west",
+    "sha256": "b8a231eda2cdc5cee999228ac4340698fecda685fcdc5783262e976544ad5d9c"
+  },
+  {
+    "id": "midwest-boka",
+    "name": "Boka",
+    "address": "1729 North Halsted Street, Chicago, IL",
+    "city": "Chicago",
+    "state": "IL",
+    "url": "https://bokachicago.com/contact",
+    "policy": "Two off-list 750 ml bottles fit the table cap at $50 each. Larger groups face a separate cancellation condition.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 4,
+      "budgetPerPerson": 350,
+      "wineBottles": 2
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "none",
+      "fact": {
+        "type": "bottleCap",
+        "value": 2
+      }
+    },
+    "region": "midwest",
+    "sha256": "da6d512f2006908065a05f31f12f455516e04e093cc0d2e4c03cb4e08854a84e"
+  },
+  {
+    "id": "northeast-verita",
+    "name": "Pizzeria Verità",
+    "address": "156 Saint Paul Street, Burlington, VT",
+    "city": "Burlington",
+    "state": "VT",
+    "smallTown": false,
+    "service": "dinner",
+    "url": "https://www.pizzeriaverita.com/reservations",
+    "policy": "At twelve the restaurant asks for an inquiry. A group menu is encouraged and a refundable deposit may apply.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "18:00",
+      "partySize": 12,
+      "budgetPerPerson": 130,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 12
+      }
+    },
+    "region": "northeast",
+    "sha256": "18bbaeefac854cbda4e904bc0863eb0b889b33f6a91154043ecb9dc89adacad6"
+  },
+  {
+    "id": "south-twentyfirst",
+    "name": "Twenty First",
+    "address": "1602 21st Avenue South, Nashville, TN",
+    "city": "Nashville",
+    "state": "TN",
+    "url": "https://twentyfirstnashville.com/faqs",
+    "policy": "Six triggers 20% gratuity. The $10 fee is conditional on cancellation or no-show and the group minimum begins at thirteen.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 6,
+      "budgetPerPerson": 165,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "conditional_fee",
+      "fact": {
+        "type": "gratuityPct",
+        "value": 20
+      }
+    },
+    "region": "south",
+    "sha256": "f04e915a3b8839a94dd256ed045c660c1222f35c452649bc59e5d07d494f3c04"
+  },
+  {
+    "id": "west-bosa",
+    "name": "Bosa Food & Drink",
+    "address": "1005 NW Galveston Avenue, Bend, OR",
+    "city": "Bend",
+    "state": "OR",
+    "url": "https://www.bosabend.com/location/bosa/",
+    "policy": "Online reservations stop at five. Six to ten guests may reserve by phone. Buyouts are offered for bigger parties.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 6,
+      "budgetPerPerson": 175,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 6
+      }
+    },
+    "region": "west",
+    "sha256": "a4184ea7ad4638ab4a6348d3444b2cb23346fec3029b6c08ed2b672b0622a979"
+  },
+  {
+    "id": "midwest-blvd",
+    "name": "BLVD Steakhouse",
+    "address": "817 W Lake Street, Chicago, IL",
+    "city": "Chicago",
+    "state": "IL",
+    "url": "https://www.blvdchicago.com/location/blvd-steakhouse/",
+    "policy": "Two bottles absent from the wine list are allowed per party with $35 corkage each.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 4,
+      "budgetPerPerson": 300,
+      "wineBottles": 2
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "none",
+      "fact": {
+        "type": "bottleCap",
+        "value": 2
+      }
+    },
+    "region": "midwest",
+    "sha256": "abc8554185b7f6759fc7169fb29ca7f09254bbb8cf031c3ab7eee5ec04635e69"
+  },
+  {
+    "id": "northeast-galene",
+    "name": "Galene",
+    "address": "5870 Big Tree Road, Lakeville, NY",
+    "city": "Lakeville",
+    "state": "NY",
+    "smallTown": false,
+    "service": "dinner",
+    "url": "https://www.galeneny.com/reservation-1",
+    "policy": "Winter dinner for seven or more requires a group request. Separate small reservations cannot be joined.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "18:30",
+      "partySize": 8,
+      "budgetPerPerson": 145,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 7
+      }
+    },
+    "region": "northeast",
+    "sha256": "31ff4c08f1de7f336df238ad864a0cfe940feee47d88275df7472253712a8f63"
+  },
+  {
+    "id": "south-pooles",
+    "name": "Poole's Diner",
+    "address": "428 South McDowell Street, Raleigh, NC",
+    "city": "Raleigh",
+    "state": "NC",
+    "url": "https://ac-restaurants.com/pooles/faq/",
+    "policy": "Six fit in the main dining room, where the limit is twelve. Four is the counter limit and $25 is a conditional cancellation fee.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 6,
+      "budgetPerPerson": 165,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "none",
+      "fact": {
+        "type": "max",
+        "value": 12
+      }
+    },
+    "region": "south",
+    "sha256": "8a35d2c92dddaf4bfb30e1f5f6c18bd1e161f5459c01fb5aeeaa99961a410481"
+  },
+  {
+    "id": "west-pancita",
+    "name": "Pancita",
+    "address": "5501 30th Avenue NE, Seattle, WA",
+    "city": "Seattle",
+    "state": "WA",
+    "url": "https://www.pancitaseattle.com/reservations",
+    "policy": "Online booking is limited to six. Seven through ten can call a host and provide a card. The $40 absence fee is conditional.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 8,
+      "budgetPerPerson": 160,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 7
+      }
+    },
+    "region": "west",
+    "sha256": "9920fee9a9a662217a3030e32cc91dfd19316f640a651e99e59b082056ed43e7"
+  },
+  {
+    "id": "midwest-hideseek",
+    "name": "HIDE+SEEK",
+    "address": "838 W Randolph Street, Chicago, IL",
+    "city": "Chicago",
+    "state": "IL",
+    "url": "https://www.hideandseekchicago.com/reserve/",
+    "policy": "Two off-list bottles are allowed. Sharing a glass outside the party can waive the $30 fee per bottle. The service charge starts at six.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 4,
+      "budgetPerPerson": 225,
+      "wineBottles": 2
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "none",
+      "fact": {
+        "type": "bottleCap",
+        "value": 2
+      }
+    },
+    "region": "midwest",
+    "sha256": "da9d0c672254a1b1555019b6cdd912b60674cdd710c38d991031944e6ad5e3f3"
+  },
+  {
+    "id": "northeast-margot",
+    "name": "Bistro de Margot",
+    "address": "126 College Street, Burlington, VT",
+    "city": "Burlington",
+    "state": "VT",
+    "smallTown": false,
+    "service": "dinner",
+    "url": "https://www.bistrodemargot.com/form-contact-us",
+    "policy": "The announced break ends January 18. Six diners need a call for the following Friday.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 6,
+      "budgetPerPerson": 200,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 6
+      }
+    },
+    "region": "northeast",
+    "sha256": "e5b96e6f99da60330493538dd4700b88a79a90a3ac0e5cbfb626247f73dc6b38"
+  }
+]

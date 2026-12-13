@@ -1,11 +1,31 @@
-import { createPublicKey, verify } from 'node:crypto'
+import { createHash, createPublicKey, verify } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
 import { getStore } from '@netlify/blobs'
 import { cartFor } from './bilt.mjs'
+import { checkoutMetadata, familyPackage } from './checkout.mjs'
 
 const prefix = 'checkout-meal-'
 const orderPattern = /^meal-[a-f0-9]{40}$/
 const minute = 60000
+const metadataDigest = value => createHash('sha256').update(JSON.stringify(
+  ['package','service','quoteVersion','quantity','subtotalCents','currency'].map(key => value?.[key]),
+)).digest('hex')
+
+// Allocation is a funding split, not a subtotal. Never equate the card
+// component alone with the order or assign an exchange rate to Bilt points.
+function allocationTotal(allocation) {
+  if (allocation == null) return
+  const credits = allocation.credits ?? []
+  if (!Array.isArray(credits)) return null
+  const amounts = [allocation.amountCents ?? 0, allocation.merchantSettledCents ?? 0,
+    allocation.biltCashCents ?? 0, ...credits.map(c => c?.amountCents)]
+  if (!amounts.every(n => Number.isSafeInteger(n) && n >= 0)) return null
+  if (allocation.pointsAmount != null && allocation.pointsAmount !== 0) return
+  return amounts.reduce((sum,n) => sum+n,0)
+}
+function conflict() {
+  throw Object.assign(Error('Conflicting checkout.'),{code:'CHECKOUT_CONFLICT'})
+}
 // Standard Webhooks v1a signs the original bytes. The delivery timestamp is
 // distinct from the event time, which may be much older during retries.
 export function signedCheckout(headers, raw, publicKey, now = Date.now()) {
@@ -18,8 +38,10 @@ export function signedCheckout(headers, raw, publicKey, now = Date.now()) {
   const signed = Buffer.concat([Buffer.from(id + '.' + time + '.'),raw])
   if (!(headers['webhook-signature'] || '').split(/\s+/).some(signature =>
     signature.startsWith('v1a,') && verify(null,signed,key,Buffer.from(signature.slice(4),'base64')))) return
-  const { type, data } = JSON.parse(raw.toString())
-  if (!data || !orderPattern.test(data.orderId) || typeof data.sessionId !== 'string') return
+  const { type, data, timestamp } = JSON.parse(raw.toString())
+  if (typeof data?.orderId !== 'string' || !orderPattern.test(data.orderId) ||
+      typeof data.sessionId !== 'string' || !/^[a-zA-Z0-9_-]{8,128}$/.test(data.sessionId) ||
+      (timestamp != null && !Number.isFinite(Date.parse(timestamp)))) return
   const refund = type === 'checkout.session.refunded' && data.refund?.status === 'SUCCEEDED' &&
     ['PARTIAL','FULL'].includes(data.refund.scope) ? data.refund.scope : undefined
   const status = refund ? (refund === 'FULL' ? 'REVERSED' : 'COMPLETED') : {
@@ -30,18 +52,39 @@ export function signedCheckout(headers, raw, publicKey, now = Date.now()) {
   if (!status || status !== data.status) return
   const payment = data.checkoutPaymentId
   if (['COMPLETED','REVERSED'].includes(status) && !(typeof payment === 'string' && payment.trim())) return
-  return { id, order:data.orderId, sessionId:data.sessionId, status, payment, refund }
+  if (data.integratorCustomerId != null && data.integratorCustomerId !== 'mealtime_guest') return
+  const allocated = allocationTotal(data.allocation)
+  if (allocated === null || (data.amounts?.currency != null && data.amounts.currency !== familyPackage.currency)) return
+  return { id, order:data.orderId, sessionId:data.sessionId, status, payment, refund,
+    at:timestamp ? Date.parse(timestamp) : undefined, metadata:metadataDigest(data.metadata),
+    allocated, subtotal:data.amounts?.subtotalCents }
+
 }
 
 export function acceptCheckout(cart, event) {
   if (!cart || cart.order !== event.order || cart.events?.includes(event.id)) return false
+  const expected = cart.count * familyPackage.unitPriceCents
+  const prior = cart.notice
   if ((cart.sessionId && cart.sessionId !== event.sessionId) ||
+      (prior && prior.sessionId !== event.sessionId) ||
       (cart.payment && cart.payment !== event.payment) ||
-      (cart.notice?.payment && cart.notice.payment !== event.payment)) throw Error('Conflicting checkout.')
+      (prior?.payment && prior.payment !== event.payment) ||
+      (event.allocated != null && event.allocated !== expected) ||
+      (event.subtotal != null && event.subtotal !== expected) ||
+      (cart.item?.quantity != null && metadataDigest(checkoutMetadata(cart.item)) !== event.metadata))
+    conflict()
+  // Previous completion or refund evidence cannot be undone by a retry with
+  // a different delivery ID, a late partial refund or an older completion.
+  if ((cart.status === 'REVERSED' && event.status !== 'REVERSED') ||
+      prior?.status === 'REVERSED' || (prior?.refund && !event.refund) ||
+      (prior && prior.status === event.status && prior.refund === event.refund)) return false
+  if (prior && !event.refund && prior.status !== event.status) conflict()
+  if (event.refund && prior && !['COMPLETED','REVERSED'].includes(prior.status)) conflict()
   ;(cart.events ??= []).push(event.id)
-  if (cart.notice?.status === 'REVERSED' || (cart.notice?.refund && !event.refund)) return true
   cart.notice = event
   cart.webhookVerified = false
+  cart.pendingProof = 'session'
+  cart.status = 'PROCESSING'
   return true
 }
 
@@ -76,11 +119,16 @@ export function checkoutRecovery({cloud, read, save, notify, queued, provider, n
     await queued(index.data.mid, async () => {
       const snap = await read(index.data.mid), m = snap?.data
       if (!m || m.staging?.order !== event.order) return
-      if (acceptCheckout(m.staging,event)) await save(m.id,m,snap.etag,'checkpoint')
-      else if (m.staging.webhookVerified) return
+      if (acceptCheckout(m.staging,event)) {
+        await save(m.id,m,snap.etag,'checkpoint')
+        notify(m,false)
+      } else if (m.staging.notice?.id !== event.id || m.staging.webhookVerified) return
       // A refund may arrive well after the normal polling window.
       const fresh = await read(key)
+      if (fresh.data.lastEvent === event.id) return
+      fresh.data.lastEvent = event.id
       fresh.data.nextDue = now()
+      fresh.data.eventAt = now()
       fresh.data.done = false
       await save(key,fresh.data,fresh.etag)
       due.set(key,now())
@@ -109,7 +157,7 @@ export function checkoutRecovery({cloud, read, save, notify, queued, provider, n
     const tag = await save(key,index,snap.etag)
     const delay = await reconcile(index).catch(() => 2 * minute)
     index.leaseUntil = 0
-    index.done = !delay || now()-index.at > 7 * 86400000
+    index.done = !delay || now() - (index.eventAt ?? index.at) > 7 * 86400000
     index.nextDue = index.done ? null : now() + delay
     // A competing event supersedes this lease's deadline via the index ETag.
     await save(key,index,tag)

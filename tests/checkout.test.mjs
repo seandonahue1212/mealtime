@@ -54,7 +54,8 @@ test('a lost staging response is recovered by order, then only an explicit brows
       assert.equal(order.lineItems[0].currency,'USD')
       assert.equal(order.lineItems[0].quantity,1)
       assert.deepEqual(order.metadata,{package:order.lineItems[0].integratorSkuId,
-        service:'2099-12-19T19:30',quoteVersion:m.staging.item.quoteVersion})
+        service:'2099-12-19T19:30',quoteVersion:m.staging.item.quoteVersion,
+        quantity:'1',currency:'USD',subtotalCents:'9500'})
       assert.match(order.metadata.quoteVersion,/^[a-f0-9]{64}$/)
       posts.push(order)
       if (posts.length === 1) {
@@ -121,6 +122,32 @@ test('an expired test cart cannot hand off or silently create a replacement', as
   status = 'EXPIRED'
   assert.deepEqual(await act('biltCheckout', {stagingAccess:true}), {status, count:1})
   assert.equal(creates, 1)
+})
+
+test('webhook provisioning changes apply only to fresh orders', async t => {
+  const prior = process.env.BILT_WEBHOOK_PUBLIC_KEY
+  t.after(() => {
+    if (prior == null) delete process.env.BILT_WEBHOOK_PUBLIC_KEY
+    else process.env.BILT_WEBHOOK_PUBLIC_KEY = prior
+  })
+  const data = {sessionId:'test-session', status:'OPEN', amounts:{currency:'USD', subtotalCents:9500}}
+  const provider = {
+    async checkout() { return {sessionId:data.sessionId} },
+    async sessionInfo() { return {...data} },
+    async hostedAccess() { return 'available' },
+  }
+  delete process.env.BILT_WEBHOOK_PUBLIC_KEY
+  const api = dinner(provider)
+  await api.act('biltPrepare')
+  process.env.BILT_WEBHOOK_PUBLIC_KEY = 'fixture'
+  const signed = dinner(provider)
+  await signed.act('biltPrepare')
+  Object.assign(data,{status:'COMPLETED',checkoutPaymentId:'fixture'})
+  assert.equal((await api.act('biltStatus')).status,'COMPLETED')
+  assert.equal(api.m.staging.webhookVerified,false)
+  delete process.env.BILT_WEBHOOK_PUBLIC_KEY
+  assert.equal((await signed.act('biltStatus')).status,'PROCESSING')
+  assert.equal(signed.m.staging.pendingProof,'event')
 })
 
 test('a disputed family style price pauses cart creation and launch while status stays readable', async t => {

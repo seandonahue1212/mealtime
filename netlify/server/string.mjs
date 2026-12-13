@@ -1,3 +1,4 @@
+import { countString, classify } from './string-usage.mjs'
 import { load } from 'cheerio'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { extractTerms, pages, termsVersion } from './terms.mjs'
@@ -7,9 +8,9 @@ import { nycMenu } from './nyc-menus.mjs'
 import { completeMenu, parseMenu, policyEvidence, savedMenu, seedTime, sources } from './menus.mjs'
 import { htmlMenu, structuredMenu, foodPdf, policyText } from './menu-html.mjs'
 import { restaurantMenu } from './menu-formats.mjs'
-import { addressText } from '../../web/nyc.js'
+import { branchIdentity, branchText, policyLinks } from './policy-branch.mjs'
 import { featuredKey } from '../../web/neighborhoods.js'
-import { hiddenDinnerPanel, readDinnerPanel } from './dinner-panel.mjs'
+import { hiddenDinnerPanel, readDinnerPanel, readPolicyPanels } from './dinner-panel.mjs'
 import { policyCache } from './policy-cache.mjs'
 
 export { publicPage }
@@ -74,6 +75,7 @@ async function request(endpoint, body, signal, policy = false) {
     body: JSON.stringify(body),
     signal,
   })
+  countString(classify(endpoint,response))
   if (response.status === 429) await pause(response, browser)
   const headers = response.headers
   const status = headers.get(browser ? 'string-page-status' : 'x-status-code')
@@ -84,7 +86,10 @@ async function request(endpoint, body, signal, policy = false) {
     !response.ok ||
     !validStatus(status) ||
     headers.has('x-protocol-fallback-url') ||
-    (policy && finalUrl && !samePage(finalUrl, body.url)) ||
+    (body.format === 'raw' && finalUrl && (!publicPage(finalUrl) ||
+      new URL(finalUrl).hostname.replace(/^www\./, '') !== new URL(body.url).hostname.replace(/^www\./, ''))) ||
+    (policy && body.url && finalUrl && !samePage(finalUrl, body.url)) ||
+    (policy && body.format === 'raw' && (!status || !finalUrl || !/^text\/html\b/i.test(headers.get('content-type')))) ||
     (browser &&
       (!status ||
         !finalUrl ||
@@ -515,7 +520,7 @@ export function menuService(load = fetchMenu, now = Date.now, store) {
   }
   menuFor.stats = () => ({ ...stats })
   // Count a persisted transition from no choices to a non-empty shortlist.
-  menuFor.recordShortlist = () => { stats.shortlists++ }
+  menuFor.recordShortlist = () => { stats.shortlists++; countString('shortlist') }
   return menuFor
 }
 
@@ -526,12 +531,33 @@ export async function listingSearch(label, signal, nearby = false) {
     : 'site:opentable.com/r/ restaurants ' + label.replace(',', '') + ' reservations'
   return (await request('search', {query, engine:'duckduckgo'}, signal)).results
 }
+export async function publicRestaurantSearch(label, signal) {
+  const query = 'restaurants in ' + label + ' official website dinner menu'
+  return (await request('search', {query, engine:'duckduckgo'}, signal)).results
+}
 export const listingPage = (url, signal) => request('fetch', { url, format:'raw', executeJS:false }, signal)
 
 // Keep headings and paragraphs distinct. In particular, an inline <strong>
 // around a number or <br> within a deposit policy does not start a new rule.
 function policyBlocks(html) {
   const $ = load(html)
+  // Webflow uses nav elements for FAQ disclosure answers too. Preserve
+  // only paragraphs paired with an adjacent, visible question.
+  $('nav.w-dropdown-list').each((_, node) => {
+    const question = $(node).prev('.w-dropdown-toggle').text().trim()
+    if (question.endsWith('?') && !$(node).closest('form,[hidden],[aria-hidden=true]').length)
+      $(node).replaceWith($(node).find('p'))
+  })
+  // A closed public contact dialog can direct large parties to call.
+  // Never import hidden pricing, exclusions, form fields or phone numbers.
+  const callNotices = []
+  $('.modal[aria-hidden=true] .modal-body p').each((_, p) => {
+    if ($(p).closest('form,[hidden]').length || !$(p).find('a[href^="tel:"]').length) return
+    const notice = $(p)
+      .text()
+      .match(/^\s*\(?((?:parties|groups) of \d+(?:\+| or more),? please call) [\d() .+-]+\s*$/i)
+    if (notice) callNotices.push({ text: notice[1] })
+  })
   // Keep static policy paragraphs printed on a booking form, never its
   // controls, values or submitted data. FAQ answers must also be published
   // in the page's structured data and match a visible question.
@@ -575,6 +601,26 @@ function policyBlocks(html) {
       })
     }
   })
+  // Some FAQs server-render the complete question and answer pair. Only
+  // accept a unique, bidirectional ARIA association on a public disclosure.
+  const regions = new Map()
+  $('[role=region][aria-labelledby][id]').each((_, node) => {
+    const id = node.attribs.id
+    regions.set(id, regions.has(id) ? null : node)
+  })
+  $('button[aria-controls][id]').each((_, button) => {
+    const panel = regions.get(button.attribs['aria-controls'])
+    if (
+      !panel ||
+      panel.attribs['aria-labelledby'] !== button.attribs.id ||
+      $(button).closest('form,[aria-hidden=true]').length ||
+      !$(button).text().trim().endsWith('?')
+    )
+      return
+    if (!$(panel).text().trim()) return
+    $(panel).removeAttr('aria-hidden')
+    $(button).removeAttr('aria-expanded')
+  })
   $('script,head,[aria-hidden="true"],.w-tab-pane:not(.w--tab-active)').remove()
   const blocks = []
   let length = 0,
@@ -602,12 +648,16 @@ function policyBlocks(html) {
     if (node.type !== 'tag') continue
     if (
       node.name === 'button' &&
-      node.attribs['aria-expanded'] === 'false' &&
+      (node.attribs['aria-expanded'] === 'false' ||
+        (node.attribs.role === 'tab' && node.attribs['aria-selected'] === 'false')) &&
       node.attribs['aria-controls']
     ) {
       flush()
       const text = $(node).text().trim()
-      if (text.endsWith('?')) {
+      if (
+        text.endsWith('?') ||
+        /\b(?:large parties|group dining|group reservations|minimum spend)\b/i.test(text)
+      ) {
         length += text.length
         blocks.push({ text, level: 6, collapsed: true })
         continue
@@ -636,6 +686,7 @@ function policyBlocks(html) {
     if (blocks.some((b) => b.text === question) && !blocks.some((b) => b.text === answer))
       blocks.push({ text: question, level: 1 }, { text: answer })
   }
+  if (callNotices.length) blocks.push({ text: 'Reservations', level: 1 }, ...callNotices)
   return blocks
 }
 
@@ -643,94 +694,203 @@ export function termsFromHtml(html, url) {
   return extractTerms(policyBlocks(html), url)
 }
 
-// A correct street in a search result cannot resolve a page which mixes
-// locations. Only reviewed location URLs may bypass the search-result check.
-function otherLocation(blocks, address) {
-  const street = addressText(
-    address
-      .split(',')[0]
-      .replace(/\s*\([^)]+\)$/, '')
-      .replace(/^Near /i, ''),
-  )
-  if (!/^\d/.test(street)) return false
-  return blocks.some(({ text }) => {
-    const rest = (' ' + addressText(text) + ' ').replaceAll(' ' + street + ' ', ' ')
-    return /\b\d+ (?:[\p{L}\d]+ ){0,5}(?:st|ave|rd|blvd|broadway|pl|place|lane|ln|drive|dr|way|parkway|pkwy)\b/u.test(
-      rest,
+// Each lookup gets at most two searches, four document reads and a single
+// interactive String Browser session. Reuse only results for the same street.
+const termsReads = new Map()
+async function readBranch(place, known, signal) {
+  const branch = branchIdentity(place)
+  if (!known && !branch) return
+  let targets = known ? [{ url: known }] : []
+  const searches = known ? [] : ['restaurant reservations', 'official website FAQ']
+  async function search() {
+    const query = [branch.name, branch.address, searches.shift()].join(' ')
+    const response = await request('search', { query, engine: 'duckduckgo' }, signal, true).catch(() => null)
+    if (response) targets.push(...branch.candidates(response.results))
+  }
+  const sources = [],
+    rules = [],
+    seen = new Set()
+  let reads = 0,
+    interactive = false,
+    partial = false
+  async function read(target, child = false) {
+    if (signal.aborted || reads >= 4 || !venuePage(target.url)) return
+    const url = target.url
+    reads++
+    const mode = child ? 'web-access' : 'browser'
+    const html = await (
+      child
+        ? request('fetch', { url, format: 'raw', executeJS: false }, signal, true)
+        : request('content', { url, format: 'html', timeout: '8s' }, signal, true).then((r) => r.html)
+    ).catch(() => null)
+    if (!html) return
+    const $ = load(html)
+    // The reviewed policy registry already selects the dedicated source.
+    const links = Object.hasOwn(pages, place.id) ? [] : policyLinks($, url)
+    const blocks = policyBlocks(html)
+    const body = blocks.map((b) => b.text).join('\n')
+    if (
+      !body ||
+      /access denied|just a moment|verify (?:you are|you're) human|page not found|enable javascript to (?:continue|run)|checking your browser/i.test(
+        body,
+      )
     )
-  })
+      return
+    if (!known || child) {
+      if (!branch?.matches(target, branchText($), $('title').text())) return
+    }
+    const questions = blocks.filter(
+      (b) => b.collapsed && /\b(?:parties|groups?|guests?|minimum spend|prix fixe)\b/i.test(b.text),
+    )
+    if (
+      !interactive &&
+      url !== pages.pep &&
+      questions.length &&
+      !signal.aborted &&
+      Date.now() >= browserResumeAt
+    ) {
+      interactive = true
+      try {
+        takePolicyRequest(true)
+        const answers = await readPolicyPanels(
+          url,
+          questions.map((q) => q.text),
+          signal,
+        )
+        for (const { label, answer } of answers || []) {
+          const question = questions.find((b) => b.text === label)
+          if (!question) continue
+          question.collapsed = false
+          blocks.splice(blocks.indexOf(question) + 1, 0, { text: answer, interactive: true })
+        }
+      } catch {
+        /* unopened material panels remain unresolved */
+      }
+    }
+    const facts = extractTerms(blocks, url)
+    const excerpt = blocks.find((b) =>
+      /reservations?|part(?:y|ies)|group dining|polic(?:y|ies)|FAQ|corkage|walk[ -]?ins?/i.test(b.text),
+    )?.text
+    sources.push({ url, mode, checkedAt: Date.now(), excerpt: (excerpt || body).slice(0, 200) })
+    if (
+      url === pages.pep &&
+      !facts.some((r) => r.type === 'wholeTable' && r.service === 'dinner') &&
+      hiddenDinnerPanel($) &&
+      !signal.aborted &&
+      Date.now() >= browserResumeAt
+    ) {
+      interactive = true
+      try {
+        takePolicyRequest(true)
+        const panel = await readDinnerPanel(signal)
+        if (panel)
+          facts.push(
+            ...termsFromHtml(panel, url)
+              .filter((r) => r.type === 'wholeTable' && r.service === 'dinner')
+              .map((r) => ({ ...r, interactive: true })),
+          )
+      } catch {
+        /* keep the static evidence */
+      }
+      if (!facts.some((r) => r.type === 'wholeTable' && r.service === 'dinner'))
+        facts.push({ type: 'unresolved', service: 'dinner', url, excerpt: 'Dinner Prix-Fixe' })
+    }
+    rules.push(...facts)
+    const explicit =
+      /\b(?:no (?:minimum|deposit|set menu|party size limit)|(?:minimum spend|deposit) is not required|no restrictions)\b/i.test(
+        body,
+      )
+    return {
+      links,
+      relevant: !!(facts.some((r) => r.type !== 'closed') || explicit || Object.hasOwn(pages, place.id)),
+      url,
+    }
+  }
+  const unique = (target) => {
+    const key = target.url.replace(/\/$/, '')
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  }
+  let root
+  // A plausible result is only a lead. If its page belongs to another street,
+  // use the remaining search allowance instead of accepting the first hit.
+  do {
+    if (searches.length) await search()
+    for (const target of targets) {
+      if (!unique(target)) continue
+      root = await read(target)
+      if (root || reads >= 4 || signal.aborted) break
+    }
+  } while (!root && searches.length && reads < 4 && !signal.aborted)
+  if (!root) return
+  let relevant = root.relevant
+  const sameSite = (t) =>
+    new URL(t.url).hostname.replace(/^www\./, '') === new URL(root.url).hostname.replace(/^www\./, '')
+  const siblings = targets
+    .filter((t) => t.exact && t.topic && sameSite(t))
+    .map((t) => ({ ...t, rank: t.topic }))
+  const queue = [...root.links, ...siblings].filter(unique)
+  // About/contact pages are a fallback, not mandatory evidence. Never
+  // consume the last read on them while a policy page remains in the queue.
+  while (queue.length && reads < 4 && !signal.aborted) {
+    queue.sort((a, b) => b.rank - a.rank)
+    const pending = queue.filter((t) => t.rank > 1).length
+    if (!pending && relevant) break
+    const batch = queue.splice(0, Math.min(4 - reads, pending || 1))
+    const results = await Promise.all(batch.map((target) => read(target, true)))
+    for (const [index, result] of results.entries()) {
+      if (!result) partial ||= batch[index].rank > 1
+      else {
+        relevant ||= result.relevant
+        queue.push(...result.links.filter(unique))
+      }
+    }
+  }
+  if (!relevant || partial || queue.some((t) => t.rank > 1) || rules.length >= 40)
+    rules.unshift({ type: 'unresolved', url: root.url, excerpt: sources[0].excerpt })
+  // A separate group policy may establish that an advertised package
+  // actually replaces regular service. Reconcile only identical schedules.
+  const reconciled = rules.filter(
+    (r) =>
+      !(
+        r.type === 'unresolved' &&
+        r.package &&
+        rules.some(
+          (other) =>
+            other.type === 'each' &&
+            other.package === r.package &&
+            other.value === r.value &&
+            other.from === r.from &&
+            other.to === r.to &&
+            other.service === r.service &&
+            String(other.days) === String(r.days),
+        )
+      ),
+  )
+  return {
+    version: termsVersion,
+    rules: reconciled.slice(0, 40),
+    checkedAt: sources[0].checkedAt,
+    mode: 'browser',
+    sources,
+  }
 }
 
-// Only reviewed URLs or an official result matched to the branch can affect
-// eligibility. A submitted booking link alone never establishes a policy.
-const termsReads = new Map()
 export async function discoverTerms(p) {
-  if (!process.env.STRING_API_KEY?.trim() || !p?.id || !p.address || !p.name) return
-  const known = pages[p.id] || branchMenus.get(p.id)
+  if (!process.env.STRING_API_KEY?.trim() || !p?.address || !p.name) return
+  const known = Object.hasOwn(pages, p.id) ? pages[p.id] : branchMenus.get(p.id)
   const key = JSON.stringify([termsVersion, known || '', p.name, p.address])
   const now = Date.now(),
     old = termsReads.get(key)
   if (old && old.until > now) return old.read
-  const signal = AbortSignal.timeout(12500)
-  const read = (async () => {
-    const targets = known
-      ? [{ url: known }]
-      : (await searchMenus(p, null, 'official reservations group policies FAQ', signal)).filter(
-          (r) => r.official && (r.branch || r.verify),
-        )
-    const rules = [],
-      seen = new Set()
-    let verified = false
-    for (const target of targets) {
-      if (!venuePage(target.url) || seen.has(target.url) || seen.size >= 2 || signal.aborted) continue
-      seen.add(target.url)
-      const page = await request(
-        'content',
-        { url: target.url, format: 'html', timeout: '8s' },
-        signal,
-        true,
-      ).catch(() => null)
-      if (!page) continue
-      const blocks = policyBlocks(page.html)
-      const body = blocks.map((b) => b.text).join('\n')
-      if (
-        !body ||
-        /access denied|just a moment|verify (?:you are|you're) human|page not found/i.test(body) ||
-        (target.verify && !target.verify(body)) ||
-        (!known && otherLocation(blocks, p.address))
-      )
-        continue
-      verified = true
-      rules.push(...extractTerms(blocks, target.url))
-      if (
-        target.url === pages.pep &&
-        !rules.some((r) => r.type === 'wholeTable' && r.service === 'dinner') &&
-        hiddenDinnerPanel(load(page.html)) &&
-        !signal.aborted &&
-        Date.now() >= browserResumeAt
-      ) {
-        // Only the visible, activated panel can supplement the ordinary read.
-        try {
-          takePolicyRequest(true)
-          const panel = await readDinnerPanel(signal)
-          if (panel)
-            rules.push(
-              ...termsFromHtml(panel, pages.pep)
-                .filter((r) => r.type === 'wholeTable' && r.service === 'dinner')
-                .map((r) => ({ ...r, interactive: true })),
-            )
-        } catch {
-          /* Preserve the verified public page if the panel could not open. */
-        }
-      }
-      if (rules.length >= 40) break
-    }
-    if (!verified) return
-    return { version: termsVersion, rules: rules.slice(0, 40), checkedAt: Date.now(), mode: 'browser' }
-  })().catch(() => undefined)
+  const read = readBranch(p, known, AbortSignal.timeout(12500)).catch(() => undefined)
   if (termsReads.size >= 500) termsReads.delete(termsReads.keys().next().value)
-  const entry = { read, until: now + 600000 }
+  const entry = { read, until: now + 30000 }
   termsReads.set(key, entry)
-  if ((await read)?.rules.length) entry.until = now + 12 * hour
-  return read
+  const facts = await read
+  if (facts)
+    entry.until =
+      now + (facts.rules.some((r) => ['unresolved', 'ambiguous'].includes(r.type)) ? 600000 : 12 * hour)
+  return facts
 }

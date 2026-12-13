@@ -3,12 +3,20 @@ import { load } from 'cheerio/slim'
 import rows from '../../web/us-cities.json' with { type: 'json' }
 import { cityPlace } from '../../web/cities.js'
 import { distance } from '../../web/area.js'
-import { normalize, sameVenue } from '../../web/nyc.js'
+import {
+  candidateSite,
+  fullStreet,
+  officialBranch,
+  sameBranch,
+  siteMatches,
+  conflictingBranch,
+  host,
+} from './regional.mjs'
 import { venuePage } from '../../web/menu-link.js'
 import { publicLinks } from '../../web/reservations.js'
 import { isDiningVenue } from '../../web/venue-filter.js'
 import { structuredMenu } from './menu-html.mjs'
-import { listingSearch, listingPage } from './string.mjs'
+import { listingSearch, listingPage, publicRestaurantSearch } from './string.mjs'
 
 const byId = new Map(rows.map((row) => [row[0], row]))
 const labels = new Map(rows.map((row) => [(row[1] + ', ' + row[2]).toLowerCase(), row]))
@@ -36,19 +44,29 @@ export function parseListing(html, city, slug) {
     } catch {
       continue
     }
-    if (data?.['@type'] !== 'Restaurant' || listing(data.acceptsReservations) !== slug) continue
+    if (data?.['@type'] !== 'Restaurant') continue
+    const book = venuePage(data.url?.replace?.(/^http:/, 'https:'))
     const name = field(data.name, 60)
     const { streetAddress, addressLocality, addressRegion, addressCountry } = data.address || {}
     const street = field(streetAddress, 80),
       locality = field(addressLocality, 55)
     const lat = data.geo?.latitude,
       lon = data.geo?.longitude
+    // Off-network restaurants may still match on Bilt. Require their
+    // canonical listing, name, street, locality and a matching public site.
+    const baseName = name.split(/\s+[-–]\s+/)[0]
+    const site = book && siteMatches(baseName, book, city) ? book : undefined
+    if (
+      listing(data.acceptsReservations) !== slug &&
+      !(data.acceptsReservations === false && listing(data['@id']) === slug && site)
+    )
+      continue
     if (
       !isDiningVenue(name, data.servesCuisine, data.description) ||
       /permanently closed|\bbakery\b/i.test(name) ||
       addressCountry !== 'US' ||
       addressRegion !== city.state ||
-      !street ||
+      !fullStreet(street) ||
       !locality ||
       !Number.isFinite(lat) ||
       !Number.isFinite(lon) ||
@@ -57,7 +75,7 @@ export function parseListing(html, city, slug) {
     )
       continue
     const miles = distance(city, { lat, lon })
-    if (miles > (normalize(locality) === normalize(city.name) ? 50 : 12)) continue
+    if (miles > 12) continue
     const photos = []
       .concat(data.image || [])
       .flatMap((src) =>
@@ -65,7 +83,6 @@ export function parseListing(html, city, slug) {
           ? src.match(/^https:\/\/resizer\.otstatic\.com\/v4\/photos\/(\d+-\d+)(?:\?|$)/)?.slice(1) || []
           : [],
       )
-    if (!photos.length) continue
     const area = locality + ', ' + city.state
     const address = street + ', ' + area
     const id =
@@ -75,7 +92,6 @@ export function parseListing(html, city, slug) {
         .digest('hex')
         .slice(0, 20)
     const kind = field([].concat(data.servesCuisine)[0], 35).split(',')[0] || 'Restaurant'
-    const book = venuePage(data.url?.replace?.(/^http:/, 'https:'))
     const place = {
       id,
       name,
@@ -96,17 +112,30 @@ export function parseListing(html, city, slug) {
 }
 
 // Previously cached listings included provider URLs. Only publish the restaurant website.
-const publicEntry = entry => ({ ...entry, place: { ...publicLinks(entry.place), reviewed: true } })
+const publicEntry = (entry) => ({ ...entry, place: { ...publicLinks(entry.place), reviewed: true } })
 
 // Share a bounded search across concurrent diners. Persist public branches separately
 // so a later menu tap or meal creation can resolve an ID on a cold server.
-export function cityDirectory(store, search = listingSearch, fetchPage = listingPage) {
+export function cityDirectory(
+  store,
+  search = listingSearch,
+  fetchPage = listingPage,
+  { officialSearch = search === listingSearch ? publicRestaurantSearch : undefined, menuFor } = {},
+) {
   const pending = new Map()
   async function populate(city, send, preview, startSearch) {
     const key = 'city-' + city.cityId
     const saved = await store.read(key).catch(() => null)
     // Older city snapshots can outlive a change to the venue filter.
-    const cached = saved?.entries.filter(({ place }) => isDiningVenue(place.name, place.kind)).map(publicEntry) || []
+    const cached =
+      saved?.entries
+        .filter(
+          ({ place }) =>
+            isDiningVenue(place.name, place.kind) &&
+            fullStreet(place.address?.split(',')[0]) &&
+            (distance(city, place) == null ? place.area === city.label : distance(city, place) <= 12),
+        )
+        .map(publicEntry) || []
     const now = Date.now()
     if (saved?.until > now && (cached.length || !saved.entries.length)) {
       cached.forEach(send)
@@ -119,61 +148,127 @@ export function cityDirectory(store, search = listingSearch, fetchPage = listing
     // Never extend the snapshot's lifetime by copying these into the new results.
     const starters = saved?.until > now - 12 * 3600000 ? cached.slice(0, 2) : []
     starters.forEach(send)
-    const alreadyShown = entry => starters.some(({ place }) => sameVenue(place, entry.place))
+    const alreadyShown = (entry) => starters.some(({ place }) => sameBranch(place, entry.place, city))
     const entries = [],
       tried = new Set(),
       reserved = []
     const signal = AbortSignal.timeout(15000)
-    let failed = false
+    let failed = false,
+      previews = 0
     async function candidates(nearby) {
       const hits = await search(city.label, signal, nearby)
-      return [
-        ...new Set(hits.map((hit) => listing(hit.url)).filter((slug) => slug && !tried.has(slug))),
-      ].slice(0, nearby ? 5 : 10)
+      return [...new Set(hits.map((hit) => listing(hit.url)).filter(Boolean))].map((slug) => ({
+        slug,
+        url: urlFor(slug),
+      }))
     }
-    async function load(slugs) {
-      for (const slug of slugs) tried.add(slug)
+    async function save(entry) {
+      const { place } = entry
+      if (reserved.some((e) => sameBranch(e.place, place, city))) return
+      // Reused stock photos cannot stand in for two branches.
+      const photo = place.photos[0]
+      if (photo && reserved.some((e) => e.place.photos[0] === photo)) place.photos = []
+      reserved.push(entry)
+      if (place.photos.length && previews < 2 && !alreadyShown(entry)) {
+        preview(photo)
+        previews++
+      }
+      await store.write(place.id, entry)
+      entries.push(entry)
+      if (!alreadyShown(entry)) send(entry)
+    }
+    let checkedSites, candidatesBySite
+    const domains = new Set()
+    async function loadPages(tasks, official = false) {
+      const matches = []
       async function worker() {
-        while (slugs.length && !signal.aborted) {
-          const slug = slugs.shift()
+        while (tasks.length && !signal.aborted && tried.size < 20) {
+          const { url, slug } = tasks.shift()
+          if (tried.has(url)) continue
+          tried.add(url)
           try {
-            const raw = await fetchPage(urlFor(slug), signal)
-            const entry = parseListing(raw, city, slug)
-            if (
-              !entry ||
-              reserved.some(
-                (e) => sameVenue(e.place, entry.place) || e.place.photos[0] === entry.place.photos[0],
-              )
-            )
-              continue
-            reserved.push(entry)
-            // Overlap the first image downloads with the durable branch writes.
-            // Menus and dining actions still require a saved public ID.
-            if (reserved.length <= 2 && !alreadyShown(entry)) preview(entry.place.photos[0])
-            await store.write(entry.place.id, entry)
-            entries.push(entry)
-            if (!alreadyShown(entry)) send(entry)
+            const raw = await fetchPage(url, signal)
+            const entry = official ? officialBranch(raw, city, url) : parseListing(raw, city, slug)
+            if (!entry) continue
+            if (official) matches.push(entry)
+            else {
+              // Unrelated restaurant sites should never hold up a photo result.
+              if (entry.place.book && checkedSites) {
+                await candidatesBySite
+                if (
+                  domains.has(host(entry.place.book)) &&
+                  (await checkedSites).some((e) => conflictingBranch(entry.place, e.place, city))
+                )
+                  continue
+              }
+              await save(entry)
+            }
           } catch {
             failed = true
           }
         }
       }
-      await Promise.all(Array.from({ length: 5 }, worker))
+      await Promise.all(Array.from({ length: official ? 3 : 5 }, worker))
+      return matches
     }
-    async function nearby() {
-      if (!signal.aborted) await load(await candidates(true))
-    }
-    try {
-      const slugs = await candidates(false)
-      // With fewer than three URLs the second search is inevitable. Start it
-      // alongside branch checks without increasing the number of searches.
-      if (slugs.length < 3) await Promise.all([load(slugs), nearby().catch(() => { failed = true })])
+    const safely = (task) =>
+      task.catch(() => {
+        failed = true
+        return []
+      })
+    async function directoryPages() {
+      const tasks = (await candidates(false)).slice(0, 10)
+      const more = () => candidates(true).then((list) => loadPages(list.slice(0, 5)))
+      if (tasks.length < 3) await Promise.all([loadPages(tasks), safely(more())])
       else {
-        await load(slugs)
-        if (entries.length < 3) await nearby()
+        await loadPages(tasks)
+        if (entries.length < 3 && !signal.aborted && tried.size < 20) await more()
       }
-    } catch {
-      failed = true
+    }
+    async function officialPages() {
+      const hits = await officialSearch(city.label, signal)
+      const urls = [...new Set(hits.map((hit) => candidateSite(hit.url)).filter(Boolean))]
+      for (const url of urls.slice(0, 10)) domains.add(host(url))
+      return urls.slice(0, 10).map((url) => ({ url }))
+    }
+    // Prefer photo-bearing directory records. A matching official page can
+    // complete a menu without adding a duplicate branch to the feed.
+    if (officialSearch) {
+      candidatesBySite = safely(officialPages())
+      checkedSites = safely(candidatesBySite.then((tasks) => loadPages(tasks, true)))
+    }
+    const [, official] = await Promise.all([safely(directoryPages()), checkedSites || []])
+    async function enrich(entry, menu) {
+      const updated = { place: entry.place, menu }
+      await store.write(entry.place.id, updated)
+      entry.menu = menu
+      send({ ...updated, menuFor: entry.place.id })
+    }
+    for (const entry of official) {
+      const match = entries.find((e) => sameBranch(e.place, entry.place, city))
+      if (!match) await safely(save(entry))
+      else if (!match.menu && entry.menu) {
+        match.place.book ||= entry.place.book
+        await safely(enrich(match, entry.menu))
+      }
+    }
+    if (menuFor && !signal.aborted) {
+      const miles = (e) => distance(city, e.place) ?? Infinity
+      const nearest = entries
+        .filter((e) => !e.menu && e.place.book)
+        .sort((a, b) => miles(a) - miles(b))
+        .slice(0, 3)
+      // Share the ordinary preview cache and in-flight requests. Enrichment
+      // failures must never erase a valid branch or hold up the stream.
+      const budget = AbortSignal.any([signal, AbortSignal.timeout(6000)])
+      const timeout = new Promise((resolve) => budget.addEventListener('abort', resolve, { once: true }))
+      await Promise.allSettled(
+        nearest.map(async (entry) => {
+          const menu = await Promise.race([menuFor(entry.place, true), timeout])
+          if (!menu?.sections?.length) return
+          await enrich(entry, menu)
+        }),
+      )
     }
     if (!entries.length && cached.length) return cached.slice(starters.length).forEach(send)
     if (!entries.length && (failed || signal.aborted)) throw Error('Search unavailable')
@@ -185,13 +280,20 @@ export function cityDirectory(store, search = listingSearch, fetchPage = listing
     if (!row) throw Error('Unknown city')
     let lookup = pending.get(id)
     if (!lookup) {
-      const entries = [], listeners = new Set(), previews = new Set()
-      const done = populate(cityPlace(row), (entry) => {
-        entries.push(entry)
-        for (const send of listeners) send(entry)
-      }, (token) => {
-        for (const hint of previews) hint(token)
-      }, startSearch).finally(() => pending.delete(id))
+      const entries = [],
+        listeners = new Set(),
+        previews = new Set()
+      const done = populate(
+        cityPlace(row),
+        (entry) => {
+          entries.push(entry)
+          for (const send of listeners) send(entry)
+        },
+        (token) => {
+          for (const hint of previews) hint(token)
+        },
+        startSearch,
+      ).finally(() => pending.delete(id))
       lookup = { entries, listeners, previews, done }
       pending.set(id, lookup)
     }

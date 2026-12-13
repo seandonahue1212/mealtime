@@ -1,4 +1,4 @@
-import { evaluate, incompatible } from './terms.mjs'
+import { evaluate, incompatible, pages } from './terms.mjs'
 import { orderTiedSeats } from './dining-order.mjs'
 import { allergens } from '../../web/allergens.js'
 import { futureSeating, futureMessage, seatingInstant } from '../../web/meal-time.js'
@@ -177,7 +177,34 @@ export const people = (m) => Object.values(m.members).filter((a) => !a.declined 
 // All surfaces use the same service, party and dedicated price check. Only
 // restaurant terms and freshness metadata are sent to clients.
 export function termsFor(place, date, time, count) {
-  return evaluate(place, date, time, count, Date.now(), !!cachedPolicy(place.id).policyReview)
+  // Older plans can have inventory but no discovery record yet. Hold
+  // commitments during the first asynchronous check, including on a restart.
+  const pending = !place.termsData && !place.termsPending && process.env.STRING_API_KEY?.trim()
+  return evaluate(pending ? { ...place, termsPending:true } : place,
+    date, time, count, Date.now(), !!cachedPolicy(place.id).policyReview)
+}
+// A cancellation window or a dietary rule alone cannot establish the
+// compulsory spend or the size of ordinary tables at a discovered branch.
+const confirmationKey = (m,p,time) => hash(JSON.stringify([
+  p.id, m.plan, m.date, time, m.roster, partyKey(m), p.checked, p.termsData?.checkedAt,
+]))
+export function seatTerms(m, p, time, group = people(m)) {
+  const info = termsFor(p, m.date, time, group.length)
+  if (info.uncertain || info.problem || !p.termsData?.sources?.length || Object.hasOwn(pages,p.id)) return info
+  // The same question appears for every shared party, regardless of which
+  // diners entered a private limit. Solo hosts know their own preferences.
+  const missingSpend = info.each == null && info.minimum == null && (group.length > 1 || group[0]?.budget)
+  const missingSize = group.length >= 7 && info.max == null && !info.contact && !info.privateFrom
+  const report = p.directTerms?.[time]
+  if (report && report.key === confirmationKey(m,p,time)) {
+    const each = Math.max(info.each || 0, Math.ceil((info.minimum || 0)*100/group.length)/100, report.cents / 100)
+    const cost = each ? '$' + each + ' minimum per person' : 'no minimum spend'
+    return { ...info, each, state:'reported', detail:[info.detail,
+      'Host confirmed with the restaurant for ' + group.length + ' diners, ' + cost + '.'].filter(Boolean).join(' · ') }
+  }
+  if (!missingSpend && !missingSize) return info
+  return { ...info, uncertain:true, state:'incomplete', detail:[info.detail,
+    'Confirm the party size and any required spend with the restaurant.'].filter(Boolean).join(' · ') }
 }
 export function policyStatus({ status, mode, checkedAt }) {
   return { status, mode, checkedAt }
@@ -250,15 +277,17 @@ export function possibleDuringWindow(m, p, window) {
 }
 export function match(m, { includeExpired = false, window } = {}) {
   const group = people(m),
+    uncertain = new Set(),
     open = [],
     recoverable = [],
     asks = [],
     statuses = {}
   for (const p of m.places) {
     const times = slots(m, p)
-    const eligible = (t, info = termsFor(p,m.date,t,group.length)) => {
+    const eligible = (t, info = seatTerms(m,p,t,group)) => {
       if (info.problem || incompatible(info,group)) return 'terms'
-      if (group.some(u=>u.budget && Math.max(info.each||0,(info.minimum||0)/group.length)>u.budget)) return 'review'
+      if (group.some(u=>u.budget && Math.max(info.each||0,(info.minimum||0)/group.length)>u.budget))
+        return info.state === 'reported' && group.length > 1 ? 'terms' : 'review'
       return ''
     }
     statuses[p.id] = times === null ? 'unknown' : times.length ? 'conflict' : 'sold'
@@ -273,11 +302,15 @@ export function match(m, { includeExpired = false, window } = {}) {
     if (!candidates || !candidates.length) {
       // A restaurant taking larger groups by phone can have no online
       // inventory. Preserve the direct path without manufacturing a seat.
-      const info = termsFor(p,m.date,m.time,group.length)
+      const info = seatTerms(m,p,m.time,group)
       statuses[p.id] = eligible(m.time, info) || (info.contact ? 'contact' : statuses[p.id])
       continue
     }
-    const options = candidates.filter(t=>!eligible(t))
+    const options = candidates.filter(t => {
+      const info = seatTerms(m,p,t,group)
+      if (info.uncertain) uncertain.add(p.id + '/' + t)
+      return !eligible(t, info)
+    })
     if(!options.length) statuses[p.id]=eligible(candidates[0])
     for (const t of options) {
       const k = slotKey(m, p, t),
@@ -315,11 +348,16 @@ export function match(m, { includeExpired = false, window } = {}) {
     }
   }
   const rank = (a, b) => Math.abs(a.time - m.time) - Math.abs(b.time - m.time) || b.pref - a.pref
+  // Keep a host's explicit proposal. Otherwise prefer seats whose terms
+  // don't require another check, including when choosing a private request.
+  const needsCheck = s => Number(uncertain.has((s.pid ?? s.requests[0].pid) + '/' + s.time))
+  const byTerms = (a, b) => needsCheck(a) - needsCheck(b)
   open.sort(rank)
   orderTiedSeats(open, m, venues)
+  if (uncertain.size) open.sort(byTerms)
   const chosen = open.findIndex(o=>o.pid===m.proposal?.pid && o.time===m.proposal.time)
   if(chosen>0) open.unshift(...open.splice(chosen,1))
-  asks.sort((a,b)=>a.requests.length-b.requests.length || a.peak-b.peak || a.total-b.total || rank(a,b))
+  asks.sort((a,b)=>byTerms(a,b) || a.requests.length-b.requests.length || a.peak-b.peak || a.total-b.total || rank(a,b))
   const requests = open.length || m.booked || m.reserving || m.rechecking?.until>Date.now() ? [] : (asks[0]?.requests || [])
   return { open, ask: requests[0] ?? null, requests, statuses, recoverable }
 }
@@ -347,11 +385,35 @@ export function mealTiming(m, { open, ask }) {
       ? Math.min(expiresAt(place), seatingInstant(m.date, option.time, m.timeZone)) : null,
   }
 }
-function recoveryView(m, statuses) {
+const checksEnded = 'Automatic checks ended. Reconnect Bilt or enter times directly.'
+// Earlier workers cleared the pending flag and left this message only
+// when they retired unfinished work. Restore that intent on the next edit.
+const pendingCheck = m => !!m.recoverNeeded || (!m.autoCheck && m.checkError === checksEnded)
+// Discard partial rows so a new opt-in always checks the current party.
+export function pauseChecks(m) {
+  if (m.autoUntil <= Date.now()) m.autoEnded = true
+  delete m.autoGrant
+  delete m.autoLocal
+  delete m.autoUntil
+  m.autoCheck = false
+  if (m.rechecking?.auto) {
+    delete m.rechecking
+    m.recoverNeeded = true
+  }
+  if (m.recoverNeeded) m.checkError = checksEnded
+}
+export function decisionTerms(m, place, { open, ask }) {
+  const seat = [m.booked, ask].find(s => s?.pid === place.id) ?? open.find(s => s.pid === place.id)
+  return seatTerms(m, place, seat?.time ?? m.time)
+}
+function recoveryView(m, statuses, decisions) {
   const job = m.rechecking
   const interrupted = job && job.until <= Date.now()
   const retry = interrupted && job.retries === 0 && (!job.auto || m.autoCheck)
-  const background = m.autoCheck && m.autoGrant && m.autoUntil > Date.now()
+  const background = m.autoCheck && (m.autoGrant || m.autoLocal) && m.autoUntil > Date.now()
+  const pending = pendingCheck(m)
+  const paused = m.autoCheck && !background ? (m.autoUntil <= Date.now() ? 'expired' : 'enable') :
+    !m.autoCheck && (pending || m.autoEnded) ? 'expired' : undefined
   const progress = { checked: 0, failed: 0, pending: 0, total: m.places.length, remaining: 0 }
   for (const p of m.places) {
     const received = !interrupted && job?.rows?.some(row => row.pid === p.id && row.data)
@@ -359,13 +421,15 @@ function recoveryView(m, statuses) {
     else if (p.checkFailed) progress.failed++
     else if (slots(m, p)) progress.checked++
     else if (statuses[p.id] === 'unknown' || m.checkResult?.remaining?.includes(p.id)) progress.remaining++
-    if (p.termsPending) progress.pending++
+    if (decisions.get(p).uncertain) progress.pending++
   }
   return {
     progress,
-    ...(background && { autoUntil:m.autoUntil }),
-    preferBilt: !!m.preferBilt, autoCheck: !!m.autoCheck, recoverNeeded: !!(m.recoverNeeded || retry),
-    checkError: interrupted && retry && job.auto && background ? 'Check interrupted. Automatic retry pending.'
+    ...(background && { autoUntil:m.autoUntil }), autoPaused:paused,
+    preferBilt: !!m.preferBilt, autoCheck: !!background, recoverNeeded: !!(pending || retry || (paused && job?.auto)),
+    checkError: paused && (pending || job?.auto) ? (paused === 'enable' ?
+      'Enable background checks to resume or enter times directly.' : checksEnded)
+      : interrupted && retry && job.auto && background ? 'Check interrupted. Automatic retry pending.'
       : interrupted ? retry ? 'Check interrupted. Reconnect Bilt to resume or enter times directly.'
       : 'Check interrupted. Check tables again or enter times directly.' : m.checkError,
     confirmation: m.confirmation,
@@ -425,6 +489,7 @@ export function getView(m, key, code) {
     includeExpired: host && !booked && !m.reserving,
   })
   const menu = menuAgreement(m, booked ?? open[0] ?? null)
+  const decisions = new Map(m.places.map(place => [place, decisionTerms(m, place, { open, ask })]))
   const menuRequired = !!menu.quote?.required && (booked ?? open[0])?.pid === 'gran' && !m.reserving
   return {
     ...meta,
@@ -432,7 +497,7 @@ export function getView(m, key, code) {
     timing: u.needsReply && booked ? undefined : mealTiming(m, { open, ask }),
     proposal: !booked && !m.reserving && open[0] ? {pid:open[0].pid,time:open[0].time} : undefined,
     checking:!!(m.rechecking?.until>Date.now()),
-    ...(host && recoveryView(m, statuses)),
+    ...(host && recoveryView(m, statuses, decisions)),
     me: { ...u, menu: menu.participants.includes(u) },
     version: [m.plan, m.booked?.at || 0, m.reopened?.at || 0,
       ...(booked && menuRequired ? [menu.quote.version, menu.pending, m.menuRound || 0] : [])].join('-'),
@@ -443,18 +508,18 @@ export function getView(m, key, code) {
     acceptedTimes: m.accept.filter(a => a.id === u.id && a.plan === m.plan).map(a => a.time),
     reopened: !m.booked && m.reopened,
     reserving: m.reserving,
-    ...(host && m.staging ? { checkout: { partyChanged: !!m.staging.party && m.staging.party !== menuParty(m) || !!m.staging.quote && m.staging.quote!==quoteKey(m), handedOff:m.staging.handedOff, access:m.staging.access, status:m.staging.status, count:m.staging.count, date:m.staging.date, verifiedAt:m.staging.verifiedAt, webhookVerified:m.staging.webhookVerified, partialRefund:m.staging.webhookVerified && m.staging.notice?.refund==='PARTIAL', expiresAt:m.staging.expiresAt } } : {}),
+    ...(host && m.staging ? { checkout: { partyChanged: !!m.staging.party && m.staging.party !== menuParty(m) || !!m.staging.quote && m.staging.quote!==quoteKey(m), handedOff:m.staging.handedOff, access:m.staging.access, status:m.staging.status, count:m.staging.count, date:m.staging.date, verifiedAt:m.staging.verifiedAt, webhookVerified:m.staging.webhookVerified, pendingProof:m.staging.pendingProof, partialRefund:m.staging.webhookVerified && m.staging.notice?.refund==='PARTIAL', expiresAt:m.staging.expiresAt } } : {}),
     places: m.places.map(place => {
       // Check freshness before stripping private provider data. Only the host
       // needs the remaining inventory and provider-specific booking options.
       const times = slots(m, place)
-      const { biltId, routes, termsData, ...v } = place
+      const { biltId, routes, termsData, directTerms, ...v } = place
       const visible = publicLinks(v)
       const site = venues.find(p => p.id === v.id)?.book || menuLocation(v.id)?.url
       if (site) visible.book = site
-      const detailAt = t=>termsFor(place,m.date,t,guests.length)
+      const detailAt = t=>seatTerms(m,place,t)
       const { policy, policyReview } = cachedPolicy(v.id)
-      const terms=detailAt(booked?.pid === v.id ? booked.time : ask?.pid === v.id ? ask.time : open.find(s=>s.pid===v.id)?.time ?? m.time)
+      const terms = decisions.get(place)
       const byTime = host && times && times.map(time => [time, detailAt(time)])
       return {
         ...visible,
@@ -463,10 +528,12 @@ export function getView(m, key, code) {
         ...(policy && { policy:policyStatus(policy) }),
         ...(policyReview && { policyReview }),
         terms:terms.detail,
+        termsState:terms.state,
         ...(terms.contact && {contactRequired:true}),
         termsUnclear:!!(terms.uncertain || v.termsPending),
         ...(byTime && {
           slotTerms:Object.fromEntries(byTime.map(([time, terms]) => [time, terms.detail])),
+          slotStates:Object.fromEntries(byTime.map(([time, terms]) => [time, terms.state])),
           slotUnclear:byTime.filter(([, terms]) => terms.uncertain).map(([time]) => time),
         }),
         times: host || !times ? times : open.filter(s => s.pid === v.id).map(s => s.time),
@@ -491,6 +558,7 @@ export function getView(m, key, code) {
   }
 }
 export function mutate(m, key, x, verified) {
+  if (pendingCheck(m)) m.recoverNeeded = true
   const before=partyKey(m), priorSize=people(m).length
   const leader=m.autoCheck && ['join','reply','proceed','permit'].includes(x.action) && match(m).open[0]?.pid
   const me = hash(key),
@@ -559,7 +627,7 @@ export function mutate(m, key, x, verified) {
     }
     if (m.booked)
       check(['message', 'menu', 'checkout'].includes(a), 'This meal has already been confirmed.')
-    if (['settings', 'permit', 'remove', 'slots', 'confirm', 'checkout', 'edit'].includes(a))
+    if (['settings', 'permit', 'remove', 'slots', 'confirmTerms', 'confirm', 'checkout', 'edit'].includes(a))
       check(host, 'Host only.')
     if (u.declined || u.needsReply) check(a === 'reply', 'Please confirm attendance first.')
     const p = m.places.find((z) => z.id === x.pid)
@@ -666,11 +734,38 @@ export function mutate(m, key, x, verified) {
         m.preferBilt = x.enabled
         return
       case 'autoCheck':
-        check(host)
-        m.autoCheck=x.enabled===true
-        if (!m.autoCheck && m.rechecking?.auto) delete m.rechecking
-        delete m.recoverNeeded
+        check(host && typeof x.enabled === 'boolean')
+        delete m.autoEnded
+        if (m.rechecking?.auto) {
+          delete m.rechecking
+          m.recoverNeeded = true
+        }
+        if (m.recoverNeeded) delete m.checkError
+        if (!x.enabled) {
+          delete m.recoverNeeded
+          delete m.autoGrant
+          delete m.autoLocal
+          delete m.autoUntil
+        }
+        m.autoCheck = x.enabled
         return
+      case 'confirmTerms': {
+        const count = people(m).length
+        check(p && !m.rechecking && x.rev === bookingRevision(m) && x.count === count &&
+          x.date === m.date && x.checked === p.checked &&
+          match(m).open.some(s => s.pid === p.id && s.time === x.time),
+          'The table changed. Check availability and review it again.')
+        const info = seatTerms(m,p,x.time)
+        check(info.state === 'incomplete' && x.confirmed === true,
+          'Confirm the party size and required spend directly with the restaurant.')
+        check(Number.isSafeInteger(x.cents) && x.cents >= 0 && x.cents <= 10000000 &&
+          x.cents >= Math.round((info.each || 0)*100) && x.cents * count >= Math.round((info.minimum || 0)*100),
+          'Enter the full minimum per person, including the published requirement.')
+        ;(p.directTerms ??= {})[x.time] = {key:confirmationKey(m,p,x.time),cents:x.cents,at:Date.now()}
+        if (m.proposal?.pid === p.id && m.proposal.time === x.time &&
+            !match(m).open.some(s => s.pid === p.id && s.time === x.time)) delete m.proposal
+        return
+      }
       case 'propose':
         check(host && x.rev===bookingRevision(m) && match(m).open.some(s=>s.pid===x.pid&&s.time===x.time),
           'The table changed. Review the latest options.')
@@ -686,6 +781,7 @@ export function mutate(m, key, x, verified) {
         for (const votes of Object.values(m.votes)) delete votes[p.id]
         break
       case 'slots':
+        delete m.autoEnded
         delete m.rechecking
         delete m.recoverNeeded
         delete m.checkError
@@ -779,7 +875,7 @@ export function mutate(m, key, x, verified) {
     delete m.checkResult
     delete m.checkError
   }
-  if(m.autoCheck && (before!==partyKey(m)||a==='add'||a==='edit'||a==='proceed')) m.recoverNeeded=true
+  if((m.autoCheck || m.autoEnded) && (before!==partyKey(m)||a==='add'||a==='edit'||a==='proceed')) m.recoverNeeded=true
   if(m.proposal && !match(m).open.some(s=>s.pid===m.proposal.pid && s.time===m.proposal.time)) delete m.proposal
   // A compromise applies to this time and day. Adding another venue or
   // refreshing inventory must not make someone consent to the same shift twice.

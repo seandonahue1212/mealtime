@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
-import { check, id, hash, awaitingReplies, bookingRevision } from './meal.mjs'
+import { check, id, hash, awaitingReplies, bookingRevision, pauseChecks } from './meal.mjs'
 import { dinerKey } from './accounts.mjs'
 import { purpose, resumeMember, snapshot } from './member.mjs'
 import { beginCheck, checkpoint, finishCheck, gather, retryWrite, settleLostCheck } from './recovery.mjs'
@@ -67,18 +67,21 @@ export function availabilityWorker({ read, save, remove, queued, notify, list, k
   async function retire(ref, grant) {
     await update(grant.mid,async(m,etag)=>{
       if (!active(m,ref)) return
-      delete m.autoGrant
-      delete m.autoUntil
-      m.autoCheck = false
-      if (m.recoverNeeded || m.rechecking?.auto) {
-        if (m.rechecking?.auto) delete m.rechecking
-        delete m.recoverNeeded
-        m.checkError = 'Automatic checks ended. Reconnect Bilt or enter times directly.'
-      }
+      pauseChecks(m)
       await save(m.id,m,etag,'checkpoint')
       await notify(m,false)
     })
     await revoke(ref)
+  }
+  // Revoke only the issuing session's boxes. Account revocation is saved
+  // first, so a failed cleanup cannot restore the worker's permission.
+  async function disconnect(auth, refs = []) {
+    await Promise.allSettled(refs.filter(validRef).map(async ref => {
+      const record = await read(grantPrefix + ref)
+      if (!record) return
+      const grant = open(ref,record.data.box)
+      if (grant.store === auth.store && grant.token === hash(auth.token)) await retire(ref,grant)
+    }))
   }
   async function run(ref, deadline = Date.now()+27000) {
     if (!secret || !validRef(ref)) return
@@ -109,7 +112,8 @@ export function availabilityWorker({ read, save, remove, queued, notify, list, k
         await notify(m,true)
       return
     }
-    if (deadline-Date.now()<3000 || Math.max(row.biltRetryAt || 0, grant.member.retryAt || 0)>Date.now()) return
+    if (Math.min(deadline,grant.until)-Date.now()<3000 ||
+        Math.max(row.biltRetryAt || 0, grant.member.retryAt || 0)>Date.now()) return
     const claimed = await update(mid,async(current,etag)=>{
       if (!active(current,ref) || !pending(current)) return
       if (current.rechecking?.id !== m.rechecking?.id) return
@@ -159,10 +163,12 @@ export function availabilityWorker({ read, save, remove, queued, notify, list, k
       await save(store,account,etag)
     })
     const completed = await update(mid,async(current,etag)=>{
-      if (!active(current,ref) || !finishCheck(current,job,results,retryAt)) return
-      if (!job.deferred && retryAt > Date.now() && retryAt < grant.until &&
+      if (!active(current,ref) || !authorized(current,(await read(store))?.data,grant) ||
+          !finishCheck(current,job,results,retryAt)) return
+      if (!job.deferred && retryAt > Date.now() &&
           current.checkResult.failed && current.checkResult.failed === job.ids.length) {
-        current.recoverNeeded = current.checkResult.retryQueued = true
+        current.recoverNeeded = true
+        if (retryAt < grant.until) current.checkResult.retryQueued = true
       }
       await save(mid,current,etag)
       return current
@@ -183,5 +189,5 @@ export function availabilityWorker({ read, save, remove, queued, notify, list, k
     }
     await Promise.all(Array.from({length:4},drain))
   }
-  return { issue, revoke, run, tick }
+  return { issue, revoke, disconnect, run, tick }
 }

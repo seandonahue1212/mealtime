@@ -151,7 +151,7 @@ test('checkout verifies raw Ed25519 deliveries and ignores duplicate or reordere
   assert.equal(acceptCheckout(cart,event),false)
   assert.throws(()=>acceptCheckout(cart,{...event,id:'other',sessionId:'other'}))
   assert.ok(acceptCheckout(cart,{...event,id:'refund',refund:'FULL',status:'REVERSED'}))
-  assert.ok(acceptCheckout(cart,{...event,id:'late'}))
+  assert.equal(acceptCheckout(cart,{...event,id:'late'}),false)
   assert.equal(cart.notice.status,'REVERSED')
   const amounts = {subtotalCents:9500,currency:'USD'}
   assert.equal(verifySession({...data,amounts,paymentStatus:'AUTHORIZED'},{...cart,count:1}),'AUTHORIZED')
@@ -254,4 +254,26 @@ test('provider tool errors are redacted without confusing missing cards with emp
   }}))
   assert.deepEqual(await checkMemberDining(member,venues),{history:'noCard',offers:'skipped'})
   assert.equal(mock.mock.callCount(),1)
+})
+
+test('a matched private check sends no history to discovery, ranking, logs or the saved session',async t => {
+  const requests = [], logs = []
+  for (const level of ['log','warn','error','info','debug'])
+    t.mock.method(console,level,(...args)=>logs.push(args))
+  t.mock.method(globalThis,'fetch',async (url,{body}) => {
+    const call = JSON.parse(body)
+    requests.push({url,call})
+    const data = call.params.name === history ? {transactions:[purchase]} : {offers:[benefit]}
+    return Response.json({result:{structuredContent:{data}}})
+  })
+  const member = await resumeMember({access_token:'dummy',tools,until:Date.now()+120000})
+  assert.equal(exploreOrder(venues,member.dining,''),undefined)
+  assert.equal(requests.length,0)
+  const report = await checkMemberDining(member,venues)
+  assert.deepEqual(report,{history:'matched',offers:'matched'})
+  assert.deepEqual(requests.map(r=>r.call.params.name),[history,'get_offers'])
+  assert.ok(requests.every(r=>r.url === 'https://mcp.bilt.com/mcp'))
+  assert.equal(exploreOrder(venues,member.dining,''),undefined)
+  assert.doesNotMatch(JSON.stringify({requests,logs,report,session:snapshot(member)}),
+    /Private offer|Pepolino|merchant_address|amount_cents|transaction_category|281 W Broadway/)
 })

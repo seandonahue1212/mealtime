@@ -1,4 +1,4 @@
-import { check, hash, id, partyKey, match, bookingRevision, awaitingReplies, possibleDuringWindow } from './meal.mjs'
+import { check, hash, id, partyKey, match, menuAgreement, people, decisionTerms, bookingRevision, awaitingReplies, possibleDuringWindow } from './meal.mjs'
 import { localWindow } from './tables.mjs'
 import { lookup, applyLookup } from './bilt.mjs'
 import { discoverTerms, checkPolicy } from './string.mjs'
@@ -66,6 +66,12 @@ export async function recoveryPolicy(p, discover = discoverTerms, verify = check
     return { version:termsVersion, rules:[], checkedAt:result.checkedAt, mode:result.mode, dedicated:true }
 }
 
+const incomplete = rule => rule.type === 'unresolved' || rule.type === 'ambiguous'
+export function termsRefreshDue(data, now = Date.now()) {
+  // Retry partial reads when the shorter discovery cache expires.
+  return !currentTerms(data, now) || (now - data.checkedAt >= 600000 && data.rules.some(incomplete))
+}
+
 // Resumed jobs and background refreshes can finish out of order. A current
 // extraction supersedes an older parser, even if both read the page at once.
 export function applyTerms(place, facts) {
@@ -73,9 +79,30 @@ export function applyTerms(place, facts) {
   const previous = place.termsData
   if (facts.dedicated && previous?.rules?.length) return false
   if (currentTerms(previous) && (facts.checkedAt <= previous.checkedAt ||
-      (previous.rules.length && !facts.rules.length))) return false
+      (previous.rules.some(r => r.type !== 'unresolved') && !facts.rules.length))) return false
   place.termsData = facts
   delete place.termsPending
+  return true
+}
+
+// A request finishing is not evidence. Reuse a current check if one won
+// the race, otherwise keep the table visible with a direct-check warning.
+export function recordTermsCheck(place, facts, meal) {
+  if (applyTerms(place, facts)) {
+    // A revised amount can later revert. Never resurrect an approval
+    // invalidated by an intervening change, or reuse its checkout.
+    if (meal && place.id === 'gran' && people(meal).some(u => u.menu)) {
+      const { quote, participants } = menuAgreement(meal)
+      const invalid = people(meal).filter(u => u.menu && !participants.includes(u))
+      if (quote && invalid.length) {
+        for (const diner of invalid) delete diner.menu
+        meal.menuRound = (meal.menuRound || 0) + 1
+      }
+    }
+    return true
+  }
+  if (currentTerms(place.termsData) || place.termsPending) return false
+  place.termsPending = true
   return true
 }
 
@@ -95,7 +122,7 @@ export async function gather(job, m, member, find = lookup, policy = recoveryPol
   // Leave enough time for application of the result before its freshness limit.
   for (const row of results) {
     if (row.data && job.until - row.data.checked >= 120000) delete row.data
-    if (row.terms && !currentTerms(row.terms, job.until)) {
+    if (!currentTerms(row.terms, job.until)) {
       delete row.terms
       delete row.policyDone
     }
@@ -107,13 +134,12 @@ export async function gather(job, m, member, find = lookup, policy = recoveryPol
     async function worker() {
       while (!closed && index < results.length && Date.now() < deadline) {
         const i = index++, row = results[i]
-        if (row[field] || (field === 'terms' && row.policyDone)) continue
+        if (row[field]) continue
         if (field === 'data' && member?.retryAt > Date.now()) return
         let value
         try { value = await fetch(job.places[i]) } catch { continue }
         if (closed || Date.now() >= deadline) return
         const part = { pid: row.pid, [field]: value }
-        if (field === 'terms') part.policyDone = !!value || !process.env.STRING_API_KEY?.trim()
         Object.assign(row, part)
         try { await saveResult(part) } catch { /* The final write also carries all completed rows. */ }
       }
@@ -134,19 +160,15 @@ export async function gather(job, m, member, find = lookup, policy = recoveryPol
 export function finishCheck(m, job, results, retryAt) {
   if (!current(m, job) || m.rechecking.until <= Date.now()) return false
   delete m.rechecking
-  let failed = 0, pending = 0
+  let failed = 0
   for (const { id } of job.places) {
     const p = m.places.find((p) => p.id === id)
     const row = results.find((r) => r.pid === id)
-    applyTerms(p, row?.terms)
+    recordTermsCheck(p, row?.terms, m)
     if (row?.data?.pid === id) {
       try {
         applyLookup(m, row.data)
         delete p.checkFailed
-        if (!currentTerms(p.termsData) && (!row.policyDone || row.terms || p.termsData)) {
-          p.termsPending = true
-          pending++
-        } else delete p.termsPending
         continue
       } catch {}
     }
@@ -160,9 +182,11 @@ export function finishCheck(m, job, results, retryAt) {
     m.checkError = failed + ' ' + (failed === 1 ? 'place needs' : 'places need') + ' a direct check.'
   if (failed && retryAt > Date.now()) m.checkError = 'Bilt paused checks. Try again in ' +
     Math.ceil((retryAt - Date.now()) / 1000) + ' seconds or check directly.'
+  const selection = match(m)
+  const pending = m.places.filter(p => job.ids.includes(p.id) && !p.checkFailed && decisionTerms(m,p,selection).uncertain).length
   m.checkResult = { at: Date.now(), retries: job.retries, failed, pending, remaining: job.remaining,
     status: !job.places.length || failed === job.places.length ? 'failed' : failed || pending ? 'partial' : 'complete' }
-  if (m.proposal && !match(m).open.some((s) => s.pid === m.proposal.pid && s.time === m.proposal.time))
+  if (m.proposal && !selection.open.some((s) => s.pid === m.proposal.pid && s.time === m.proposal.time))
     delete m.proposal
   return true
 }

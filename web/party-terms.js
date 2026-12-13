@@ -1,3 +1,16 @@
+// Availability alone does not establish a price or group requirement.
+export function termsAdvice(state) {
+  switch (state) {
+    case 'none': return 'No matching rule found on the restaurant page. Confirm group pricing directly.'
+    case 'unchecked': return 'Group pricing hasn’t been checked. Ask the restaurant.'
+    case 'expired': return 'The policy check expired. Recheck or contact the restaurant.'
+    case 'incomplete': return 'Check the party size and minimum spend with the restaurant.'
+    case 'conflict': return 'Published requirements disagree. Confirm the terms directly.'
+    case 'unresolved': return 'Group terms are unverified. Confirm costs and requirements directly.'
+    default: return ''
+  }
+}
+
 // Show the same rule on the shortlist and the reservation page. Only the
 // restaurant's minimum is binding. Rounding the split up keeps it covered.
 export function partyPricing(place, count, quote) {
@@ -34,7 +47,8 @@ export function policyExpiry(result, now = Date.now()) {
 
 // A policy may expire or be disputed without a new meal revision.
 export function policyChanged(previous, place) {
-  return !!previous?.termsUnclear !== !!place.termsUnclear ||
+  return previous?.termsState !== place.termsState ||
+    !!previous?.termsUnclear !== !!place.termsUnclear ||
     !!previous?.policyReview !== !!place.policyReview ||
     previous?.policy?.status !== place.policy?.status ||
     previous?.policy?.mode !== place.policy?.mode ||

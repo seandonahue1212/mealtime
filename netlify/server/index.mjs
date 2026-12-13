@@ -6,10 +6,9 @@ import { directoryVenue } from './nyc.mjs'
 import { sealBilt, mergeBiltCalls, restoreBilt, diningSignals, biltConfig, authorize, memberState, liveMember, finishLogin, disconnectBilt,
   availability, lookup, applyLookup, previewBooking, reserve, cartFor } from './bilt.mjs'
 import { alerts, notices } from './alerts.mjs'
-import { discoverTerms } from './string.mjs'
 import { currentTerms } from './terms.mjs'
-import { applyTerms, recoveryPolicy, beginCheck, gather, finishCheck, checkpoint, retryWrite, settleLostCheck } from './recovery.mjs'
-import { id, match, partyKey, hash, advanceRevision, bookingRevision, awaitingReplies } from './meal.mjs'
+import { recordTermsCheck, termsRefreshDue, recoveryPolicy, beginCheck, gather, finishCheck, checkpoint, retryWrite, settleLostCheck } from './recovery.mjs'
+import { id, match, partyKey, hash, advanceRevision, bookingRevision, awaitingReplies, pauseChecks } from './meal.mjs'
 import {discovery, mapVenue} from './discover.mjs'
 import { createServer } from 'node:http'
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises'
@@ -27,7 +26,8 @@ import { cityDirectory } from './cities.mjs'
 import { menuStore } from './menu-cache.mjs'
 const cloud = !!process.env.PORT && !process.env.MEAL_LOCAL
 const menuFor = menuService(undefined, Date.now, menuStore(cloud))
-const cities = cityDirectory(menuStore(cloud,'.data/cities',{name:'city-listings-v1',consistency:'strong'}))
+const cities = cityDirectory(menuStore(cloud,'.data/cities',{name:'city-listings-v1',consistency:'strong'}),
+  undefined, undefined, {menuFor})
 const openingCatalog = JSON.stringify({
   places: venues,
   menus: Object.fromEntries([...sources.keys()].map(id => [id, savedMenu(id)])),
@@ -89,7 +89,7 @@ const backgroundTables = cloud && availabilityWorker({
   enabled: () => biltConfig.member,
   remove: key => getStore({ name:'meals', consistency:'strong' }).delete(key),
 })
-const push=alerts({read,save,queued})
+const push=alerts({read,save,queued,durable:cloud})
 const watchers=new Map()
 const pendingNotices=new Map()
 // Rebuild the current recipients from the shared meal after a worker loss.
@@ -160,13 +160,14 @@ async function queued(k, run) {
 }
 
 async function refreshRules(mid,places){
+  if (!process.env.STRING_API_KEY?.trim()) return
   const evidence=new Map()
   const remaining=places.slice()
   async function collect(){
     while(remaining.length){
       const p=remaining.shift()
-      const data=await (p.termsPending ? recoveryPolicy(p) : discoverTerms(p))
-      if(data) evidence.set(p.id,data)
+      const data=await recoveryPolicy(p).catch(()=>undefined)
+      evidence.set(p.id,data)
     }
   }
   await Promise.all([collect(),collect()])
@@ -177,7 +178,7 @@ async function refreshRules(mid,places){
     let changed=false
     for(const place of m.places){
       if(m.booked && m.booked.pid !== place.id) continue
-      if(applyTerms(place,evidence.get(place.id))) changed=true
+      if(evidence.has(place.id) && recordTermsCheck(place,evidence.get(place.id),m)) changed=true
     }
     if(changed){
       await save(mid,m,snap.etag)
@@ -202,12 +203,21 @@ async function batch(mid,auth,rev,pid,auto=false,options={}){
   const {job,snapshot,key}=await updateCheck(mid,async(m,etag)=>{
     const key=dinerKey(account,m)
     check(hash(key)===m.host && (!auto||(m.autoCheck && (m.recoverNeeded||options.resume))),'Host only.')
+    if (auto) check(!cloud && m.autoUntil>Date.now() && m.autoLocal===hash(customer.connection),
+      'Enable automatic checks on this connection.')
     const job=beginCheck(m,auto||options.resume?bookingRevision(m):rev,pid,auto,{...options,owner:workerId})
     await save(mid,m,etag)
     notify(m,false)
     return {job,snapshot:m,key}
   })
-  const results=await gather(job,snapshot,customer,lookup,recoveryPolicy,
+  const reader=auto ? {
+    tools:customer.tools, get retryAt(){return customer.retryAt},
+    read(name,args) {
+      check(liveMember(auth.token)===customer && Date.now()<snapshot.autoUntil,'Automatic check ended.')
+      return customer.read(name,args)
+    },
+  } : customer
+  const results=await gather(job,snapshot,reader,lookup,recoveryPolicy,
     part=>updateCheck(mid,async(m,etag)=>{
       if(checkpoint(m,job,part)) await save(mid,m,etag,'checkpoint')
     }))
@@ -226,6 +236,31 @@ async function batch(mid,auth,rev,pid,auto=false,options={}){
 function watch(mid,auth){
   clearTimeout(watchers.get(mid)?.timer)
   watchers.set(mid,{auth,until:memberState(auth.token).until||Date.now()})
+}
+async function enableChecks(m,auth,account,snap){
+  const customer=liveMember(auth.token)
+  // Bind pre-migration sessions to their current connection, then keep a
+  // per-session index for immediate cleanup on disconnect or sign-out.
+  const row=account.sessions.find(s=>s.token===auth.token)
+  if(!customer.connection) customer.connection=id()
+  if(!row.biltConnection) sealBilt(auth,account)
+  if (backgroundTables) await backgroundTables.issue(m,auth,account,customer)
+  else {
+    m.autoUntil=Math.min(customer.until,Date.now()+900000)
+    m.autoLocal=hash(customer.connection)
+  }
+  ;(row.biltGrants??={})[m.id]=m.autoGrant || m.autoLocal
+  snap.etag=await save(auth.store,account,snap.etag)
+}
+async function stopChecks(auth,grants={}){
+  for(const [mid,w] of watchers) if(w.auth.token===auth.token) watchers.delete(mid)
+  if (backgroundTables) return backgroundTables.disconnect(auth,Object.values(grants))
+  await Promise.allSettled(Object.entries(grants).map(([mid,ref])=>updateCheck(mid,async(m,etag)=>{
+    if (!ref || m.autoLocal!==ref) return
+    pauseChecks(m)
+    await save(mid,m,etag,'checkpoint')
+    notify(m,false)
+  })))
 }
 // A guest can write on a different instance. The authorized worker polls only
 // its active meals, and never copies the session key into a shared job.
@@ -257,6 +292,9 @@ function recover(m){
   const job=m.rechecking
   const resume=job?.retries===0 && (!job.auto || m.autoCheck) && job.id
   if(!resume && !(m.recoverNeeded && m.autoCheck)) return
+  // Legacy opt-ins require fresh consent. Never silently fall back to a
+  // host session when a cloud grant is missing or expired.
+  if ((!resume || job.auto) && (!(m.autoUntil>Date.now()) || (cloud && !m.autoGrant))) return
   const state=memberState(w.auth.token)
   if(!state.tables || state.retryAt>Date.now()) return
   w.timer=setTimeout(()=>{
@@ -360,7 +398,7 @@ async function api(x, req, res, ip) {
       for (const row of account.sessions) {
         if (row.biltGroup?.until <= Date.now()) { delete row.biltGroup; expired = true }
         if (row.biltUntil <= Date.now()) {
-          for (const field of ['bilt','biltUntil','biltRetryAt','biltTablesUntil','biltConnection']) delete row[field]
+          for (const field of ['bilt','biltUntil','biltRetryAt','biltTablesUntil','biltConnection','biltGrants']) delete row[field]
           expired = true
         }
       }
@@ -402,9 +440,11 @@ async function api(x, req, res, ip) {
     }
     if (x.action === 'signout') {
       if (account) {
+        const grants=account.sessions.find(s=>s.token===auth.token)?.biltGrants
         disconnectBilt(auth.token)
         account.sessions = account.sessions.filter(s => s.token !== auth.token)
         await save(store, account, snap.etag)
+        await stopChecks(auth,grants)
         if (previousMeal) await contribution(previousMeal).catch(() => {})
       }
       setSession(res, cloud)
@@ -420,7 +460,7 @@ async function api(x, req, res, ip) {
       return {ok:true}
     }
     if (x.action === 'biltState') return memberState(auth.token, account)
-    if (x.action === 'biltStart') return saveBilt(authorize(auth.token, x.mid))
+    if (x.action === 'biltStart') return saveBilt(authorize(auth.token, x.mid, null, x.resumeChecks))
     if (x.action === 'biltDiningCheck') {
       check(x.consent === true, 'Approve the one-time Bilt dining check first.')
       const customer = liveMember(auth.token)
@@ -450,9 +490,12 @@ async function api(x, req, res, ip) {
       return { bilt:memberState(auth.token,account), feed:accountFeed(account,auth), meal }
     }
     if (x.action === 'biltDisconnect') {
+      const row=account.sessions.find(s=>s.token===auth.token)
+      const grants=row.biltGrants
+      delete row.biltGrants
       disconnectBilt(auth.token)
-      for(const [mid,w] of watchers) if(w.auth.token===auth.token) watchers.delete(mid)
       await saveBilt()
+      await stopChecks(auth,grants)
       if (previousMeal) await contribution(previousMeal).catch(() => {})
       return memberState(auth.token, account)
     }
@@ -489,6 +532,7 @@ async function api(x, req, res, ip) {
           .filter(([key,u])=>key!==prior.host&&!u.declined&&!u.needsReply).map(([key])=>[key,true]))
       }
       await remember(m.id)
+      if (process.env.STRING_API_KEY?.trim()) for (const p of m.places) p.termsPending = true
       await save(m.id, m)
       if (m.places.length) menuFor.recordShortlist()
       if(m.reinvited) await inviteAgain(m)
@@ -553,7 +597,7 @@ async function api(x, req, res, ip) {
         // Active meals can predate the parser, including branches where the
         // old parser found nothing. Recheck off the read and write queues.
         if (view.me && !view.me.declined && !m.reserving && process.env.STRING_API_KEY?.trim()) {
-          const stale = m.places.filter(p => (!m.booked || p.id === m.booked.pid) && !currentTerms(p.termsData))
+          const stale = m.places.filter(p => (!m.booked || p.id === m.booked.pid) && termsRefreshDue(p.termsData))
           if (stale.length) void refreshRules(m.id, stale).catch(() => {})
         }
         if(view.me && !view.me.declined) {
@@ -582,7 +626,11 @@ async function api(x, req, res, ip) {
         if (found) {
           check(bookingRevision(m) === x.rev, 'The meal changed. Refresh and check again.')
           applyLookup(m, found)
+          const place = m.places.find(p => p.id === found.pid)
+          const checkTerms = process.env.STRING_API_KEY?.trim() && !currentTerms(place.termsData)
+          if (checkTerms) place.termsPending = true
           await persist()
+          if (checkTerms) void refreshRules(m.id, [place]).catch(()=>{})
         } else if (x.action === 'biltPreview') {
           const preview = await previewBooking(liveMember(auth.token),auth.token,m,x)
             .catch(async error => {
@@ -634,17 +682,8 @@ async function api(x, req, res, ip) {
       const previous=partyKey(m)
       const oldGrant = m.autoGrant
       const extra = mutate(m, key, { ...x, name: account.profile.name }, verified)
-      if (x.action==='autoCheck' && backgroundTables) {
-        if (m.autoCheck) {
-          const customer = liveMember(auth.token)
-          // Existing sign-ins may predate the server-side connection identifier.
-          if (!account.sessions.find(s=>s.token===auth.token)?.biltConnection) await saveBilt()
-          await backgroundTables.issue(m,auth,account,customer)
-        } else {
-          delete m.autoGrant
-          delete m.autoUntil
-        }
-      }
+      if (x.action === 'add' && process.env.STRING_API_KEY?.trim()) m.places.at(-1).termsPending = true
+      if (x.action==='autoCheck' && m.autoCheck) await enableChecks(m,auth,account,snap)
       const view = getView(m, key, x.code)
       if (rename && account.meals.includes(m.id)) await save(store,account,snap.etag)
       if (x.action === 'join') await remember(m.id)
@@ -655,7 +694,7 @@ async function api(x, req, res, ip) {
       if(guest) setSession(res,cloud,account,visitor.token)
       if(x.action==='autoCheck'){
         if (oldGrant && backgroundTables) await backgroundTables.revoke(oldGrant).catch(()=>{})
-        if(m.autoCheck) watch(m.id,auth)
+        if(m.autoCheck) { watch(m.id,auth); recover(m) }
         else watchers.delete(m.id)
       }
       if(previous!==partyKey(m)||['add','edit','proceed','reopen'].includes(x.action)) recover(m)
@@ -726,7 +765,10 @@ const server = createServer(async (req, res) => {
       let event
       try { event = signedCheckout(req.headers,Buffer.concat(chunks),key) } catch {}
       if (!event) return res.writeHead(400).end()
-      await checkoutJobs.receive(event)
+      try { await checkoutJobs.receive(event) } catch (error) {
+        if (error.code === 'CHECKOUT_CONFLICT') return res.writeHead(409).end()
+        throw error
+      }
       return res.writeHead(204).end()
     }
     if (path === '/auth/bilt/callback' && req.method === 'GET') {
@@ -736,9 +778,26 @@ const server = createServer(async (req, res) => {
         const snap = auth && await read(auth.store)
         if (!authenticated(snap?.data, auth)) return '/#bilt-error'
         await restoreBilt(auth, snap.data)
-        const result = await finishLogin(auth.token, url.searchParams)
+        let resume
+        const result = await finishLogin(auth.token, url.searchParams,mid=>{resume=mid})
         sealBilt(auth, snap.data)
-        await save(auth.store, snap.data, snap.etag)
+        snap.etag=await save(auth.store, snap.data, snap.etag)
+        // Only the encrypted, state-validated login can carry an explicit
+        // reconnect request. A return URL alone never enables a check.
+        if (resume && memberState(auth.token).tables) await queued(resume,async()=>{
+          const meal=await read(resume), m=meal?.data
+          if (!m || m.booked || m.reserving) return
+          const key=dinerKey(snap.data,m)
+          if (hash(key)!==m.host || !getView(m,key).autoPaused) return
+          const oldGrant=m.autoGrant
+          mutate(m,key,{action:'autoCheck',enabled:true})
+          await enableChecks(m,auth,snap.data,snap)
+          await save(m.id,m,meal.etag,'autoCheck')
+          if (oldGrant && backgroundTables) await backgroundTables.revoke(oldGrant).catch(()=>{})
+          watch(m.id,auth)
+          recover(m)
+          notify(m,false)
+        }).catch(()=>{}) // Keep the successful sign-in and offer manual enable on conflict.
         return result
       }).catch(() => '/#bilt-error')
       res.writeHead(303, { Location: dest })

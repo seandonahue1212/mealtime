@@ -195,3 +195,171 @@ test('a pending manual job is never claimed by the scheduled worker',async t=>{
   assert.equal(meal.rechecking.id,job.id)
   assert.deepEqual(calls,[])
 })
+
+test('expiry keeps intent across a new encrypted grant and checks the current party once',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:Date.now()})
+  const {io,meal,current,auth,host,guest,customer,account,objects,key}=await setup()
+  const calls=transport(t)
+  const lost=beginCheck(meal,bookingRevision(meal),null,true)
+  const service=availabilityWorker(io)
+  t.mock.timers.tick(900001)
+  assert.equal(getView(meal,host).autoPaused,'expired')
+  assert.equal(getView(meal,host).recoverNeeded,true)
+  await service.tick()
+  const m=current()
+  assert(!objects.has(key) && !m.rechecking && !m.autoCheck)
+  assert.equal(getView(m,host).autoPaused,'expired')
+  assert.equal(getView(m,guest).autoPaused,undefined)
+  assert.equal(getView(m,guest).recoverNeeded,undefined)
+  assert(m.recoverNeeded)
+  assert.deepEqual(calls,[])
+  assert.throws(()=>mutate(m,guest,{action:'autoCheck',enabled:true}))
+  const renewed = await resumeMember({...snapshot(customer),until:Date.now()+86400000})
+  renewed.connection=id()
+  Object.assign(account.sessions[0],{biltConnection:renewed.connection,biltTablesUntil:renewed.until})
+  mutate(m,host,{action:'autoCheck',enabled:true})
+  await service.issue(m,auth,account,renewed)
+  assert.equal(m.autoUntil,Date.now()+900000)
+  assert(m.recoverNeeded && !m.checkError && !m.rechecking && !m.checkResult)
+  assert.notEqual(m.autoGrant,key.slice(grantPrefix.length))
+  await Promise.all([service.tick(),availabilityWorker(io).tick()])
+  assert.deepEqual(calls,['search_restaurants','get_restaurant_availability'])
+  assert.equal(current().checkResult.retries,0)
+  assert(!current().recoverNeeded)
+  assert(!JSON.stringify(current()).includes(lost.id))
+  assert.equal(current().places[0].count,2)
+})
+
+test('legacy opt-in needs one enable action, explicit withdrawal and manual entry clear intent',async t=>{
+  const {io,meal,current,auth,host,guest,customer,account}=await setup()
+  const calls=transport(t)
+  delete meal.autoGrant
+  delete meal.autoUntil
+  const view=getView(meal,host)
+  assert.equal(view.autoPaused,'enable')
+  assert(!view.autoCheck && view.recoverNeeded)
+  assert(!getView(meal,guest).autoPaused)
+  await availabilityWorker(io).tick()
+  assert.deepEqual(calls,[])
+  const manual=structuredClone(current())
+  mutate(manual,host,{action:'slots',pid:'gran',date:manual.date,count:2,times:[1185]})
+  assert(!manual.recoverNeeded)
+  mutate(meal,host,{action:'autoCheck',enabled:true})
+  await availabilityWorker(io).issue(meal,auth,account,customer)
+  assert.equal(getView(meal,host).autoCheck,true)
+  assert(meal.recoverNeeded)
+  mutate(meal,host,{action:'autoCheck',enabled:false})
+  assert(!meal.autoGrant && !meal.autoUntil && !meal.recoverNeeded && !meal.autoCheck)
+  await availabilityWorker(io).tick()
+  assert.deepEqual(calls,[])
+})
+
+test('disconnect removes only grants bound to the signed-in session and keeps manual recovery',async t=>{
+  const {io,meal,auth,account,objects,key,current,host}=await setup()
+  const service=availabilityWorker(io)
+  const calls=transport(t)
+  const refs=[meal.autoGrant]
+  await service.disconnect({...auth,token:id()},refs)
+  assert(objects.has(key))
+  beginCheck(meal,bookingRevision(meal),null,true)
+  delete account.sessions[0].bilt
+  await service.disconnect(auth,refs)
+  assert(!objects.has(key))
+  const m=current()
+  assert(m.recoverNeeded && !m.rechecking && !m.autoCheck)
+  mutate(m,host,{action:'slots',pid:'gran',date:m.date,count:2,times:[1185]})
+  assert(!getView(m,host).autoPaused && !m.recoverNeeded && !m.checkError)
+  assert.deepEqual(calls,[])
+})
+
+test('only a successful state-bound reconnect can request background resume after a cold login',async t=>{
+  const bilt=await import('../netlify/server/bilt.mjs')
+  const {auth,account,meal}=await setup()
+  const before=bilt.biltConfig.member
+  bilt.biltConfig.member=true
+  t.after(()=>{bilt.disconnectBilt(auth.token);bilt.biltConfig.member=before})
+  t.mock.method(globalThis,'fetch',async(url,req)=>{
+    if(String(url).endsWith('/token')) return Response.json({access_token:'mock-bearer',expires_in:600})
+    const {method}=JSON.parse(req.body)
+    return Response.json({result:method==='tools/list' ? {tools:[{name:'search_restaurants'},{name:'get_restaurant_availability'}]} :
+      {protocolVersion:'2025-06-18'}})
+  })
+  const resumed=[]
+  for(const enabled of [false,true]){
+    const state=new URL(bilt.authorize(auth.token,meal.id,null,enabled).url).searchParams.get('state')
+    bilt.sealBilt(auth,account)
+    assert(!JSON.stringify(account).includes('resumeChecks'))
+    bilt.disconnectBilt(auth.token)
+    await bilt.restoreBilt(auth,account)
+    for(const nonce of ['invalid',state,state])
+      await bilt.finishLogin(auth.token,new URLSearchParams({state:nonce,code:'fake',resumeChecks:'true'}),mid=>resumed.push(mid))
+    assert.deepEqual(resumed,enabled?[meal.id]:[])
+  }
+})
+
+test('near expiry and a provider pause longer than the grant both keep work for reconnection',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:Date.now()})
+  let calls=0
+  t.mock.method(globalThis,'fetch',async()=>{
+    calls++
+    return new Response('',{status:429,headers:{'Retry-After':'120'}})
+  })
+  for (const remaining of [500,60000]) {
+    const {io,current,host}=await setup()
+    t.mock.timers.tick(900000-remaining)
+    await availabilityWorker(io).tick()
+    assert.equal(calls,remaining===500?0:1)
+    assert(current().recoverNeeded)
+    t.mock.timers.tick(remaining+1)
+    await availabilityWorker(io).tick()
+    assert(current().recoverNeeded)
+    assert.equal(getView(current(),host).autoPaused,'expired')
+    assert(!current().autoGrant)
+  }
+})
+
+test('retired grants from the previous release recover only a known unfinished check',async()=>{
+  const {meal,host}=await setup()
+  delete meal.autoGrant
+  delete meal.autoUntil
+  delete meal.recoverNeeded
+  meal.autoCheck=false
+  meal.checkError='Check interrupted. Check tables again or enter times directly.'
+  assert(!getView(meal,host).recoverNeeded)
+  meal.checkError='Automatic checks ended. Reconnect Bilt or enter times directly.'
+  assert.equal(getView(meal,host).autoPaused,'expired')
+  assert.equal(getView(meal,host).recoverNeeded,true)
+  mutate(meal,host,{action:'autoCheck',enabled:true})
+  assert(meal.recoverNeeded && !meal.checkError)
+})
+
+test('a provider response arriving after the lease cannot reintroduce an old party',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:Date.now()})
+  const {io,current,meal,host,guest}=await setup()
+  let release,called
+  const ready=new Promise(resolve=>{called=resolve})
+  const delayed=new Promise(resolve=>{release=resolve})
+  io.find=async(_,m,pid)=>{
+    called()
+    await delayed
+    return {pid,times:[1185],checked:Date.now(),count:2,plan:m.plan,date:m.date}
+  }
+  const first=availabilityWorker(io).tick()
+  await ready
+  const m=current()
+  mutate(m,guest,{action:'reply',declined:true,start:1150,end:1200})
+  const {etag}=await io.read(meal.id)
+  await io.save(meal.id,m,etag)
+  t.mock.timers.tick(30000)
+  release()
+  await first
+  assert(!getView(current(),host).proposal)
+  assert(!current().checkResult && current().recoverNeeded)
+  io.find=async(_,m,pid)=>({pid,times:[],checked:Date.now(),count:1,plan:m.plan,date:m.date})
+  await availabilityWorker(io).tick()
+  const result=getView(current(),host)
+  assert(!result.proposal)
+  assert.equal(result.progress.checked,1)
+  assert.equal(result.progress.failed,0)
+  assert.equal(result.statuses.gran,'sold')
+})

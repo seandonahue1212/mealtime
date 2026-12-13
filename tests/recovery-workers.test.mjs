@@ -192,3 +192,59 @@ test('a resumed check reuses inventory but refreshes rules from a superseded par
   assert.equal(getView(m,'h').open.length,1)
   assert.equal(m.places[0].termsData.version,termsVersion)
 })
+
+test('failed pushes survive restart without a grant, leaking the question, or repeating a successful device',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:Date.now()})
+  const m=dinner(['gran'])
+  m.autoCheck=false
+  join(m)
+  mutate(m,'h',{action:'slots',pid:'gran',date,count:2,times:[1065]})
+  const key=hash('g'), event=notices(m).get(key)
+  const attempts=[], store=new Map()
+  const io={
+    read:async k=>structuredClone(store.get(k)),
+    save:async(k,data,etag)=>{
+      if(store.get(k)?.etag!==etag) throw Object.assign(Error('conflict'),{code:'MEAL_CONFLICT'})
+      store.set(k,{data:structuredClone(data),etag:(etag||0)+1})
+    },
+    queued:(_,run)=>run(), schedule:()=>{}, // No timers survive the original worker.
+    list:async prefix=>[...store.keys()].filter(k=>k.startsWith(prefix)),
+    remove:async k=>store.delete(k),
+    send:async(sub,body)=>{
+      assert.deepEqual(JSON.parse(body),{mid:m.id,question:true})
+      attempts.push(sub.endpoint.at(-1))
+      if(attempts.length===1 || attempts.length===4) throw Object.assign(Error('offline'),{statusCode:503})
+    },
+  }
+  await io.save(m.id,m)
+  const first=alerts(io)
+  await io.save('account',{sessions:['a','b'].map(token=>({token,until:Date.now()+900000}))})
+  for(const token of ['a','b']) await first.subscribe(key,{token,store:'account'},{
+    endpoint:'https://fcm.googleapis.com/fcm/send/'+token,keys:{auth:'a'.repeat(22),p256dh:'x'.repeat(87)}})
+  await first.deliver(key,m.id,event)
+  assert.deepEqual(attempts,['a','b'])
+  const markers=()=>io.list('push-retry-')
+  const [k]=await markers()
+  assert.match(k,/^push-retry-v1-[a-f0-9]{64}$/)
+  assert.deepEqual(Object.keys(store.get(k).data).sort(),['expires','mid','rev'])
+  assert(!JSON.stringify([k,store.get(k)]).includes(key))
+  await alerts(io).retry()
+  assert.deepEqual(attempts,['a','b'])
+  t.mock.timers.tick(60000)
+  await Promise.all([alerts(io).retry(),alerts(io).retry()])
+  await alerts(io).retry()
+  assert.deepEqual(attempts,['a','b','a'])
+  assert.deepEqual(await markers(),[])
+  const returning=getView((await io.read(m.id)).data,'g')
+  assert.equal(returning.ask.key,getView(m,'g').ask.key)
+  mutate(m,'h',{action:'slots',pid:'gran',date,count:2,times:[1070]})
+  await io.save(m.id,m,1)
+  await alerts(io).deliver(key,m.id,notices(m).get(key))
+  assert.equal((await markers()).length,1)
+  mutate(m,'g',{action:'respond',keyReply:getView(m,'g').ask.key,yes:false})
+  await io.save(m.id,m,2)
+  t.mock.timers.tick(60000)
+  await alerts(io).retry()
+  assert.deepEqual(attempts,['a','b','a','a','b'])
+  assert.deepEqual(await markers(),[])
+})

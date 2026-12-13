@@ -67,7 +67,7 @@ test('city pages keep the original results and finish the nearest towns before w
   assert.equal(ids().at(-1), 'us-8')
   for (let i = 0; i < 10 && !feed.atBoundary; i++) await feed.more(center)
   assert.equal(feed.atBoundary, true)
-  assert.equal(feed.hasMore, true)
+  assert.equal(feed.hasMore, false)
   assert.equal(calls.length, 10)
   assert.equal(new Set(calls).size, calls.length)
   assert.equal(feed.localCount, 3)
@@ -158,21 +158,26 @@ test('Carrollwood continues past 19 nearby towns, reusing more distant photos be
   const ids = () => feed.places.map(p => p.id)
   for (let i = 0; i < 20 && !feed.atBoundary; i++) await feed.more(center)
   assert.equal(calls.length, 20)
-  assert.equal(feed.hasMore, true)
+  assert.equal(feed.hasMore, false)
   assert.deepEqual(ids(), ['us-fl-1','us-fl-2'])
   await feed.more(center)
+  assert.equal(calls.length, 20)
+  assert.equal(feed.radius, 12)
+  assert.deepEqual(ids(), ['us-fl-1','us-fl-2'])
+  await feed.widen()
+  assert.equal(feed.radius, 18)
   assert.equal(calls.length, 20)
   assert.deepEqual(ids(), ['us-fl-1','us-fl-2','us-fl-3'])
   await feed.more(center)
   assert.equal(calls.at(-1), palmRiver.cityId)
   assert.deepEqual(ids(), ['us-fl-1','us-fl-2','us-fl-3','us-fl-4'])
-  for (let i = 0; i < 3000 && feed.hasMore; i++) await feed.more(center)
-  assert.equal(feed.hasMore, false)
-  assert.ok(calls.includes(savannah.cityId))
+  while (feed.hasMore) await feed.more()
+  assert.equal(feed.radius, 18)
+  assert.ok(!calls.includes(savannah.cityId))
   assert.ok(!calls.includes(outside.cityId))
   assert.equal(new Set(calls).size, calls.length)
   assert.equal(feed.localCount, 1)
-  assert.deepEqual(ids(), ['us-fl-1','us-fl-2','us-fl-3','us-fl-4','us-fl-5','us-fl-6'])
+  assert.deepEqual(ids(), ['us-fl-1','us-fl-2','us-fl-3','us-fl-4'])
 })
 
 test('switching cities can reuse an exact locality while new results are pending', async t => {
@@ -209,4 +214,36 @@ test('switching cities can reuse an exact locality while new results are pending
   gate.resolve()
   await feed.ready
   assert.equal(feed.localCount, 1)
+})
+
+test('Marfa filters the original city by distance and keeps eligible addresses after missing or failed photos', async t => {
+  const center = cityForArea('Marfa, TX')
+  const places = ['No photo','Broken photo','Far away','Missing coordinates','Other town'].map((name,i) => ({
+    id:'us-marfa-'+i, cityId:center.cityId, name, kind:'Italian', reviewed:true,
+    address:i+' Main St', area:i === 4 ? 'Alpine, TX' : center.label,
+    lat:i >= 3 ? null : center.lat + [0.002,0.05,0.3][i], lon:center.lon,
+    photos:i ? [i+'-1'] : [],
+  }))
+  const photos = []
+  globalThis.document = {querySelector:() => true}
+  globalThis.Image = class {
+    async decode() { photos.push(this.src); throw Error('missing') }
+  }
+  t.after(() => { delete globalThis.document; delete globalThis.Image })
+  let calls = 0
+  t.mock.method(globalThis, 'fetch', async () => {
+    calls++
+    const updates = places.map(place => ({menuFor:place.id, place, menu:{sections:[{title:'Dinner'}]}}))
+    return new Response([...places.map(place => ({place})),...updates,{done:true}].map(v => JSON.stringify(v)).join('\n')+'\n')
+  })
+  const enriched = []
+  const feed = cityFeed(center, place => enriched.push(place.name))
+  const pin = cityFeed({...center, radius:1}, () => {})
+  await Promise.all([feed.ready,pin.ready])
+  assert.equal(calls,1)
+  assert.deepEqual(feed.listings.map(p => p.name), ['No photo','Broken photo','Missing coordinates'])
+  assert.deepEqual(enriched, ['No photo','Broken photo','Missing coordinates'])
+  assert.deepEqual(pin.listings.map(p => p.name), ['No photo'])
+  assert.equal(feed.places.length,0)
+  assert.equal(photos.length,1)
 })

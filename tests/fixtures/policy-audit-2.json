@@ -1,0 +1,652 @@
+[
+  {
+    "id": "herplace",
+    "name": "Her Place Supper Club",
+    "address": "1740 Sansom Street, Philadelphia, PA",
+    "city": "Philadelphia",
+    "state": "PA",
+    "url": "https://www.herplacephilly.com/faq/",
+    "policy": "The sole dinner menu costs $110. The optional wine pairing is separate.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "18:00",
+      "partySize": 4,
+      "budgetPerPerson": 85,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 110
+      }
+    },
+    "region": "independent",
+    "sha256": "bdeea092dfb24fbe36548a7fa6af13fca07ec027db0911dbc8848ffae456f205"
+  },
+  {
+    "id": "hanare",
+    "name": "Sushi Hana re",
+    "address": "2930 Bristol Street, Costa Mesa, CA",
+    "city": "Costa Mesa",
+    "state": "CA",
+    "url": "https://www.hanaresushi.com/omakase",
+    "policy": "Both table and counter seating require the $250 omakase.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "17:30",
+      "partySize": 2,
+      "budgetPerPerson": 200,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 250
+      }
+    },
+    "region": "independent",
+    "sha256": "e0f7d236d9d1c3e5a01fafa2c43a59322f7fa339eb4cf131420e721b4855a3bb"
+  },
+  {
+    "id": "shia",
+    "name": "SHIA",
+    "address": "1252 4th Street NE, Washington, DC",
+    "city": "Washington",
+    "state": "DC",
+    "url": "https://shiarestaurant.org/shia-faq/",
+    "policy": "Even the lower priced lounge menu costs $112. The dining room costs $197 and late changes cost $85.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "18:30",
+      "partySize": 2,
+      "budgetPerPerson": 90,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 112
+      }
+    },
+    "region": "independent",
+    "sha256": "defc6d3d3caeddc48cb63c3dc225401d7416f6944efa4a54b9f108f096d04542"
+  },
+  {
+    "id": "lazy",
+    "name": "Lazy Bear",
+    "address": "3416 19th Street, San Francisco, CA",
+    "city": "San Francisco",
+    "state": "CA",
+    "url": "https://www.lazybearsf.com/tickets/",
+    "policy": "Each diner needs a $320 tasting menu ticket before tax and service.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 4,
+      "budgetPerPerson": 230,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 320
+      }
+    },
+    "region": "independent",
+    "sha256": "19e26f3f492ea2f84306c5b5523fec270687b1bb46e0d0fcbe89a361224274b1"
+  },
+  {
+    "id": "mush",
+    "name": "Alder Wood Bistro",
+    "address": "139 West Alder Street, Sequim, WA",
+    "city": "Sequim",
+    "state": "WA",
+    "url": "https://www.alderwoodbistro.com/about-5",
+    "policy": "Ten in the summer garden require a $45 minimum each. The late seating starts at seven.",
+    "input": {
+      "date": "2027-07-16",
+      "time": "19:00",
+      "partySize": 10,
+      "budgetPerPerson": 35,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 45
+      }
+    },
+    "region": "independent",
+    "sha256": "3676326ddaa4b50e4803a6d0b9f421f619938631ed17ca5234f28faac37fda93"
+  },
+  {
+    "id": "terlingua",
+    "name": "Terlingua",
+    "address": "40 Washington Avenue, Portland, ME",
+    "city": "Portland",
+    "state": "ME",
+    "url": "https://www.terlingua.me/faqs",
+    "policy": "Family style barbecue is optional for smaller groups but required at ten. The published price is $55 per person.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "17:30",
+      "partySize": 10,
+      "budgetPerPerson": 40,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "minimum_price",
+      "fact": {
+        "type": "minPrice",
+        "value": 55
+      }
+    },
+    "region": "independent",
+    "sha256": "58f41dde61d287895fbfdf876a4c33a141bf9aba4487cc803e908f10e88eab33"
+  },
+  {
+    "id": "swan",
+    "name": "Swan Coach House",
+    "address": "3130 Slaton Drive NW, Atlanta, GA",
+    "city": "Atlanta",
+    "state": "GA",
+    "url": "https://www.swancoachhouse.com/reservations",
+    "policy": "Regular lunch bookings stop at twelve. The private party option is separate.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "12:00",
+      "partySize": 13,
+      "budgetPerPerson": 120,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "party_size",
+      "fact": {
+        "type": "max",
+        "value": 12
+      }
+    },
+    "region": "independent",
+    "sha256": "6493039d2ac4e8cee70ce9fc861c9cc3595470561d1d708e7a505cba82df0484"
+  },
+  {
+    "id": "goat",
+    "name": "The Goat and Vine",
+    "address": "41923 2nd Street, Suite 103, Temecula, CA",
+    "city": "Temecula",
+    "state": "CA",
+    "url": "https://www.thegoatandvine.com/faq/",
+    "policy": "Groups can call about seven or eight seats. Nine exceeds the limit.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 9,
+      "budgetPerPerson": 150,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "party_size",
+      "fact": {
+        "type": "max",
+        "value": 8
+      }
+    },
+    "region": "independent",
+    "sha256": "07b8a1430414f0bad6d2351f820b89d31d4a413c2fc880ee8e916d20a68390e8"
+  },
+  {
+    "id": "wives",
+    "name": "The Good Wives",
+    "address": "2161 Eastridge Center, Eau Claire, WI",
+    "city": "Eau Claire",
+    "state": "WI",
+    "url": "https://www.thegoodwivesrestaurant.com/reserveation",
+    "policy": "The usual phone option above six excludes Sunday when the firm cap is six.",
+    "input": {
+      "date": "2027-01-24",
+      "time": "11:00",
+      "partySize": 7,
+      "budgetPerPerson": 90,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "party_size",
+      "fact": {
+        "type": "max",
+        "value": 6
+      }
+    },
+    "region": "independent",
+    "sha256": "6c8aaecca828ea2c2aeece06f1290234196ec94c156e060743db89b58ff20855"
+  },
+  {
+    "id": "state",
+    "name": "State Road Restaurant",
+    "address": "688 State Road, West Tisbury, MA",
+    "city": "West Tisbury",
+    "state": "MA",
+    "url": "https://stateroadrestaurant.com/reservations/",
+    "policy": "Six through eight book by phone. Nine cannot book and tables cannot be combined.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 9,
+      "budgetPerPerson": 175,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "party_size",
+      "fact": {
+        "type": "max",
+        "value": 8
+      }
+    },
+    "region": "independent",
+    "sha256": "1d3ce0fbb6750200b5b661aa6bb697dea9e6dd44fa3baeddcc800ecba2fcf4c6"
+  },
+  {
+    "id": "iron",
+    "name": "Protégé",
+    "address": "250 California Avenue, Palo Alto, CA",
+    "city": "Palo Alto",
+    "state": "CA",
+    "url": "https://www.protegepaloalto.com/reservations",
+    "policy": "Both the lounge and dining room take at most four. Larger groups are directed to private dining.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 5,
+      "budgetPerPerson": 450,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "party_size",
+      "fact": {
+        "type": "max",
+        "value": 4
+      }
+    },
+    "region": "independent",
+    "sha256": "fe3f29cec9060b97fcee721737b84ebc8220ee7e3e924f55af11465b485a0851"
+  },
+  {
+    "id": "broadcloth",
+    "name": "Broadcloth",
+    "address": "1837 Broadway Street, Charlottesville, VA",
+    "city": "Charlottesville",
+    "state": "VA",
+    "url": "https://www.broadclothrestaurant.com/faqs",
+    "policy": "The dining room explicitly excludes groups over six. The separate private room is outside regular service.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 8,
+      "budgetPerPerson": 185,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "exclude",
+      "reason": "party_size",
+      "fact": {
+        "type": "max",
+        "value": 6
+      }
+    },
+    "region": "independent",
+    "sha256": "3f098857c3b00c19939b7a3f9434267dc751d09b640ae459621f50bdcce77996"
+  },
+  {
+    "id": "basant",
+    "name": "Basant",
+    "address": "1939 W Byron Street, Chicago, IL",
+    "city": "Chicago",
+    "state": "IL",
+    "url": "https://www.basantchicago.com/large-party-reservations",
+    "policy": "At ten on Friday a table minimum applies. Its amount requires contact. The $10 fee concerns cancellation.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "17:30",
+      "partySize": 10,
+      "budgetPerPerson": 150,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 10
+      }
+    },
+    "region": "independent",
+    "sha256": "06f49652b6f10fed755692a9eba4c642329673accba1f5d931a8e08abceb6b84"
+  },
+  {
+    "id": "bella",
+    "name": "Bella",
+    "address": "121 West Broadway Avenue, Maryville, TN",
+    "city": "Maryville",
+    "state": "TN",
+    "url": "https://bellamaryville.com/maryville-downtown-maryville-bella-reservations-page",
+    "policy": "Seven must call because online reservations take up to six.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 7,
+      "budgetPerPerson": 120,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 7
+      }
+    },
+    "region": "independent",
+    "sha256": "640d04e9d8d2dba46076c35990baf6dc309f52013b2e3be423b64f41a0cc3e03"
+  },
+  {
+    "id": "stoney",
+    "name": "Southside Steakhouse",
+    "address": "170 S Main Street, Rutland, VT",
+    "city": "Rutland",
+    "state": "VT",
+    "url": "https://southsidesteakhouse.com/contact-us/",
+    "policy": "Ordinary large party reservations start at six and require a telephone request. Holiday exceptions do not apply.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 8,
+      "budgetPerPerson": 170,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 6
+      }
+    },
+    "region": "independent",
+    "sha256": "20adc08f96a5da46422a16ccc08aa8962de78b26c170c03e27447b011113bda1"
+  },
+  {
+    "id": "paper",
+    "name": "Paper Dosa",
+    "address": "551 W Cordova Road, Santa Fe, NM",
+    "city": "Santa Fe",
+    "state": "NM",
+    "url": "https://www.paper-dosa.com/reservations",
+    "policy": "Five or more may request selected seatings by phone. Walk-ins are also accepted.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:30",
+      "partySize": 6,
+      "budgetPerPerson": 110,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 5
+      }
+    },
+    "region": "independent",
+    "sha256": "1e72983f63770ebc6ee5d931358558fdc8e97adbcb7a99164f43b5b1004033b8"
+  },
+  {
+    "id": "rosticceria",
+    "name": "Rosticceria Evelina",
+    "address": "455 Myrtle Avenue, Brooklyn, NY",
+    "city": "Brooklyn",
+    "state": "NY",
+    "url": "https://www.rosticceriaevelina.com/reservations",
+    "policy": "A request form is needed above six. A buyout is only one of the event options.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 8,
+      "budgetPerPerson": 160,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 7
+      }
+    },
+    "region": "independent",
+    "sha256": "6949560ecacd6d44cfe5204040705787c89f1de604af6d47016c4bd0dd46740f"
+  },
+  {
+    "id": "bloodsand",
+    "name": "Blood & Sand",
+    "address": "1500 Saint Charles Street, St. Louis, MO",
+    "city": "St. Louis",
+    "state": "MO",
+    "url": "https://www.bloodandsandstl.com/reservations",
+    "policy": "Six or more must contact the restaurant. The credited $25 deposit is refundable with notice.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 8,
+      "budgetPerPerson": 210,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "clarify",
+      "reason": "party_size",
+      "fact": {
+        "type": "contactFrom",
+        "value": 6
+      }
+    },
+    "region": "independent",
+    "sha256": "6c1c2fa841fa8f87b890b0a877a533effdd5bb19d32433829bea5a2df6669a8e"
+  },
+  {
+    "id": "hof",
+    "name": "Hofbräuhaus Buffalo",
+    "address": "190 Scott Street, Buffalo, NY",
+    "city": "Buffalo",
+    "state": "NY",
+    "url": "https://www.hofbrauhausbuffalo.com/reservation/",
+    "policy": "Twenty need a card hold, but ordinary reservations extend through thirty-nine. The $20 fee is conditional.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 20,
+      "budgetPerPerson": 150,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "none",
+      "fact": {
+        "type": "max",
+        "value": 39
+      }
+    },
+    "region": "independent",
+    "sha256": "021ce457b1f90dd40f4f67b8b01e6eee1c9ae5814d0b450e164aab6a606c057f"
+  },
+  {
+    "id": "bearcat",
+    "name": "Bearcat CBD",
+    "address": "845 Carondelet Street, New Orleans, LA",
+    "city": "New Orleans",
+    "state": "LA",
+    "url": "https://cbd.bearcatcafe.com/new-orleans-la-central-business-district-downtown-new-orleans-bearcat-cbd-faq",
+    "policy": "Eight fit without splitting on the waitlist. Larger split groups have no promise of adjacent seating.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "11:00",
+      "partySize": 8,
+      "budgetPerPerson": 90,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "none",
+      "fact": {
+        "type": "max",
+        "value": 8
+      }
+    },
+    "region": "independent",
+    "sha256": "392ecae762edebf8ef448351b4d9a72017d7143e65d8e7a23c05fef82bf47844"
+  },
+  {
+    "id": "tujague",
+    "name": "Tujague’s",
+    "address": "429 Decatur Street, New Orleans, LA",
+    "city": "New Orleans",
+    "state": "LA",
+    "url": "https://tujaguesrestaurant.com/contact/",
+    "policy": "Automatic gratuity of 20% starts at six, within ordinary dining capacity.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 6,
+      "budgetPerPerson": 180,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "conditional_fee",
+      "fact": {
+        "type": "gratuityPct",
+        "value": 20
+      }
+    },
+    "region": "independent",
+    "sha256": "d6a2a80eb1714b8dc69f9e4aa8cdea1d39f29daae42966f852966cce7d0c3143"
+  },
+  {
+    "id": "tatemo",
+    "name": "Tatemó",
+    "address": "4740 Dacoma Street, Suite F, Houston, TX",
+    "city": "Houston",
+    "state": "TX",
+    "url": "https://www.tatemohtx.com/contact",
+    "policy": "Four fit the standard reservation cap. No outside bottle or multiple-table arrangement is requested.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 4,
+      "budgetPerPerson": 375,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "none",
+      "fact": {
+        "type": "max",
+        "value": 4
+      }
+    },
+    "region": "independent",
+    "sha256": "047b6973a975cbe1cca641ec12660c9ebfe4c287d22b859c0d7a74e4f9e64324"
+  },
+  {
+    "id": "vero",
+    "name": "VERDAD True Modern Mexican",
+    "address": "2701 Perseverance Drive, Austin, TX",
+    "city": "Austin",
+    "state": "TX",
+    "url": "https://www.verdadtruemodernmexican.com/faq/",
+    "policy": "Six incur 18% group gratuity. The 15% handling charge applies to takeaway.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "19:00",
+      "partySize": 6,
+      "budgetPerPerson": 160,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "conditional_fee",
+      "fact": {
+        "type": "gratuityPct",
+        "value": 18
+      }
+    },
+    "region": "independent",
+    "sha256": "f7096e8a88cfc4d87099ec831b107bbca107d67e5e3e47267bef9c2d1bb17549"
+  },
+  {
+    "id": "gass",
+    "name": "Gass & Main",
+    "address": "7 Kings Court, Haddonfield, NJ",
+    "city": "Haddonfield",
+    "state": "NJ",
+    "url": "https://gassandmain.com/",
+    "policy": "Four are below the regular menu limit. Larger groups may need a special arrangement.",
+    "input": {
+      "date": "2027-01-21",
+      "time": "12:30",
+      "partySize": 4,
+      "budgetPerPerson": 160,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "none",
+      "fact": {
+        "type": "max",
+        "value": 6
+      }
+    },
+    "region": "independent",
+    "sha256": "49ccaf588ddbdf93b98e6160396ba5c23880154c93374519eb59745bee6ffe75"
+  },
+  {
+    "id": "bluebird",
+    "name": "The Bluebird Cocktail Room",
+    "address": "3600 Hickory Avenue, Baltimore, MD",
+    "city": "Baltimore",
+    "state": "MD",
+    "url": "https://www.thebluebirdbaltimore.com/reservations",
+    "policy": "Six fit the reservation limit. The larger walk-in limit is a separate rule.",
+    "input": {
+      "date": "2027-01-22",
+      "time": "19:00",
+      "partySize": 6,
+      "budgetPerPerson": 150,
+      "wineBottles": 0
+    },
+    "expected": {
+      "decision": "keep",
+      "reason": "none",
+      "fact": {
+        "type": "max",
+        "value": 6
+      }
+    },
+    "region": "independent",
+    "sha256": "c339b30e2844e814f8315af7ff58d71147957f5f24cccbc6d4468132f1da0444"
+  }
+]

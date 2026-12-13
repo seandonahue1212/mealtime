@@ -1,5 +1,5 @@
 // Scheduled functions do not depend on a running Netlify Server or any
-// browser session. All work is discovered from short-lived, opt-in grants.
+// browser session. Table grants and failed pushes expire independently.
 import { getStore } from '@netlify/blobs'
 import { availabilityWorker } from '../server/availability-worker.mjs'
 import { syncPolicies } from '../server/string.mjs'
@@ -9,7 +9,6 @@ import { alerts, notices } from '../server/alerts.mjs'
 export const config = { schedule: '* * * * *' }
 
 export default async function recoverDinner() {
-  if (!process.env.MEAL_RECOVERY_KEY) return
   const store = getStore({ name:'meals', consistency:'strong' })
   const io = {
     read: key => store.getWithMetadata(key,{ type:'json' }),
@@ -22,6 +21,8 @@ export default async function recoverDinner() {
       return result.etag
     },
     queued: (_,run) => run(),
+    list: async prefix => (await store.list({prefix})).blobs.map(b=>b.key),
+    remove: key => store.delete(key),
   }
   const push = alerts(io)
   const worker = availabilityWorker({
@@ -33,11 +34,10 @@ export default async function recoverDinner() {
       if (blobs.length) await syncPolicies(getStore({name:'venue-policies-v1', consistency:'strong'}),true)
       return blobs.map(b=>b.key)
     },
-    remove: key => store.delete(key),
     async notify(m,announce) {
       if (!announce) return
       await Promise.allSettled([...notices(m)].map(([key,event]) => push.deliver(key,m.id,event)))
     },
   })
-  await worker.tick()
+  await Promise.all([worker.tick(),push.retry().catch(()=>console.warn('Dinner notification queue unavailable.'))])
 }

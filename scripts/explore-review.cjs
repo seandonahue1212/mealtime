@@ -439,9 +439,9 @@ async function run() {
       const id = new URL(route.request().url()).searchParams.get('city')
       searches.push(id)
       if (id !== '2507000') await slowCity.promise
-      const places = id==='2507000' ? ['Kitchen','No photo'].map((name,i)=>({
+      const places = id==='2507000' ? ['Kitchen','Broken photo','No photo'].map((name,i)=>({
         place:{cityId:id,id:'us-'+i,name,kind:'Italian',area:'Boston, MA',address:'1 Main St, Boston, MA',
-          lat:42.36,lon:-71.06,reviewed:true,photos:[(100+i)+'-1']},
+          lat:42.36,lon:-71.06,reviewed:true,photos:i === 2 ? [] : [(100+i)+'-1']},
         menu:{sections:[{title:'Pasta',items:[{name:'Gnocchi',price:'$22'}]}],updatedAt:Date.now()},
       })) : []
       const hints = places.map(({place})=>({photo:place.photos[0]}))
@@ -498,7 +498,14 @@ async function run() {
     assert.equal(await location.innerText(),'Boston')
     await tap('browse')
     await page.getByText('Kitchen',{exact:true}).first().waitFor()
-    assert.equal(await page.locator('main .branch').count(),1)
+    assert.equal(await page.locator('main .branch').count(),3)
+    const withoutPhoto = page.locator('main .branch', {hasText:'No photo'})
+    assert.match(await withoutPhoto.innerText(), /Boston, MA.* mi/)
+    assert.equal(await withoutPhoto.locator('img').count(),0)
+    await withoutPhoto.click()
+    assert.equal(await page.locator('main .hero-photo').count(), 0)
+    await tap('planPick')
+    await page.locator('main .picked-place', {hasText:'No photo'}).waitFor()
     slowPhoto.resolve()
     await tap('explore')
     await tap('around')
@@ -551,7 +558,7 @@ async function run() {
     await page.locator('main #custom').waitFor()
     await tap('explore')
     // A three-card city expands without a second tap. Skip duplicates and
-    // empty pages while keeping the first cards stable beyond 70 miles.
+    // empty pages while stopping at the requested radius.
     const texas = {
       '4815796': [1, 2, 3], // Cockrell Hill
       '4821628': [2, 6, 800], // Duncanville, including a branch beyond 500 miles
@@ -607,12 +614,15 @@ async function run() {
     await checkGingham(0)
     await shot('nearby-pan')
     nextCity.resolve()
-    await rows.nth(15).waitFor({state:'attached'})
+    await rows.nth(9).waitFor({state:'attached'})
     await pan.waitFor({state:'detached'})
     await noFooter()
     const expanded = await namesInFeed()
     assert.deepEqual(expanded.slice(0,10), [...initial,'Table 10'])
-    assert.deepEqual(expanded.slice(10).sort(), ['Table 11','Table 12','Table 13','Table 14','Table 15','Table 16'])
+    assert.equal(expanded.length, 10)
+    assert.ok(!requests.includes('4880296'))
+    assert.equal(await page.locator('main .search-radius span').innerText(), 'Within 12 mi')
+    assert.match(await rows.nth(3).innerText(), /Dallas, TX.* mi/)
     assert.equal(await page.locator('main .nearby-label').count(), 1)
     assert.equal(await page.locator('main .nearby-label + button strong').innerText(), initial[3])
     assert.equal(await location.innerText(),'Cockrell Hill')
@@ -640,7 +650,13 @@ async function run() {
     assert.equal(local.length, 44)
     assert.equal(florida.length, 20)
     await scroll(100000)
+    const widen = page.locator('main .feed-status [data-a=widen]')
+    await widen.waitFor()
+    assert.equal(await widen.innerText(), 'Widen to 18 mi')
+    assert.equal(florida.length,20)
+    await widen.click()
     await rows.nth(45).waitFor({state:'attached'})
+    assert.equal(await page.locator('main .search-radius span').innerText(), 'Within 18 mi')
     assert.equal(florida[20], '1254387')
     assert.deepEqual((await namesInFeed()).slice(0,44), local)
     assert.equal(await page.locator('main .nearby-label').count(), 1)

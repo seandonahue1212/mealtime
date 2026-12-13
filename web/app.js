@@ -546,6 +546,15 @@ function go(s) {
   if (screen !== s) pages.unwind(s)
   showPage(s)
 }
+function returnWithPlace(destination) {
+  go(destination)
+  // The server appends the saved venue, but the table sorts rows by availability.
+  const addedPlace = destination === 'create' ? $('.picked-place:last-child') :
+    $('.choice [data-a="detail:' + CSS.escape(m.places.at(-1).id) + '"]')?.closest('.choice')
+  // Position the list before the outgoing screen fades, even with reduced motion.
+  addedPlace?.scrollIntoView({block:'nearest', behavior:'instant'})
+  return { addedPlace }
+}
 function showPage(s) {
   clearTimeout(cartTimer)
   const fromCalendar = screen === 'home' && s === 'explore'
@@ -2823,7 +2832,7 @@ async function action(cmd, source) {
       if (meal !== mid || rev !== m?.bookingRev) return
       await change('add', { place:{id:pick.id}, backupRev:rev })
       if (!m.autoCheck && connected() && biltState.tables) return checkTables(pick.id)
-      return go('table')
+      return returnWithPlace('table')
     }
     case 'add':
       if (screen === 'pick' || screen === 'cityMap') return go('add')
@@ -2887,10 +2896,10 @@ async function action(cmd, source) {
         if (draft.places.length >= 20) throw Error('A meal can have up to 20 places.')
         if (!draft.area.trim() && !draft.zone && p.area) draft.area = p.area
         draft.places.push(p)
-        return go('create')
+        return returnWithPlace('create')
       }
       await change('add', { place: p.cityId ? {id:p.id,picture:p.picture} : p })
-      return go('table')
+      return returnWithPlace('table')
     }
     case 'editplan':
       draft = { ...m }
@@ -3292,8 +3301,8 @@ async function run(f, button) {
       if (button.isConnected) restore = pending(button)
     }, 240)
   try {
-    await f()
-    transition?.()
+    const result = await f()
+    transition?.(result?.addedPlace)
   } catch (err) {
     if (/Connect Bilt again/i.test(err.message)) {
       biltState = {...biltState,connected:false}

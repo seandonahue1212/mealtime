@@ -96,6 +96,8 @@ const messages = {
   settingsSave: 'Saving settings…',
   custom: 'Adding place…',
   addid: 'Adding place…',
+  addBranch: 'Adding place…',
+  addFavorite: 'Adding place…',
   removePlace: 'Removing place…',
   removeMeal: 'Hiding meal…',
   message: 'Sending message…',
@@ -252,7 +254,7 @@ export function nextVote(card, direction = 0) {
 
 // The next primary action takes the place of the one just pressed. Keep the
 // page itself stationary so fixed controls and scroll offsets stay intact.
-export function animatePrimaryAction(page, start, origin, action) {
+export function animatePrimaryAction(page, start, origin, button, addedPlace) {
   const animations = []
   const easing = 'cubic-bezier(.22,.76,.24,1)'
   function enter(el, distance, delay) {
@@ -262,7 +264,7 @@ export function animatePrimaryAction(page, start, origin, action) {
     ], { delay, duration:285, easing, fill:'backwards' }))
   }
   // Keep the gingham card above the outgoing table as it opens from either button.
-  const qrCard = action === 'share' && page.querySelector('.qr')
+  const qrCard = button.dataset.a === 'share' && page.querySelector('.qr')
   if (qrCard) {
     const to = qrCard.getBoundingClientRect()
     const dx = start.x - to.x + (start.width - to.width) / 2
@@ -298,8 +300,8 @@ export function animatePrimaryAction(page, start, origin, action) {
     }
     return animations
   }
-  const photo = origin.querySelector('.pick-photo img')
-  const thumb = page.querySelector('.picked-place:last-child img')
+  const photo = origin.querySelector('.pick-photo img') || (addedPlace && button.querySelector('img'))
+  const thumb = addedPlace ? addedPlace.querySelector('img') : page.querySelector('.picked-place:last-child img')
   const title = origin.querySelector('.title-field input')
   const heading = page.querySelector('.mid h1')
   const visible = box => box.top >= 0 && box.bottom <= innerHeight && box.width > 0
@@ -312,6 +314,11 @@ export function animatePrimaryAction(page, start, origin, action) {
       image.src = photo.src
       image.alt = ''
       image.className = 'planning-photo'
+      // Keep the landing point attached to the list if the diner scrolls mid-flight.
+      if (addedPlace) {
+        image.style.position = 'absolute'
+        image.style.top = scrollY + 'px'
+      }
       document.body.append(image)
       const crop = (box, el) => ({
         transform:`translate(${box.x}px,${box.y}px)`,
@@ -323,8 +330,19 @@ export function animatePrimaryAction(page, start, origin, action) {
       })
       const remove = () => image.remove()
       flight.finished.then(remove, remove)
-      animations.push(flight, photo.animate({opacity:[0,0]}, 160), thumb.animate({opacity:[0,0]}, 410))
+      animations.push(flight, photo.animate({opacity:[0,0]}, 160), thumb.animate({opacity:[0,0]}, 415))
     }
+  }
+  if (addedPlace) {
+    // Reserve the final space immediately. Only the new venue moves as the list returns.
+    animations.push(addedPlace.animate([
+      { opacity:0, transform:'translateY(-28px) scale(.97)' },
+      { opacity:1, offset:.62 },
+      { opacity:1, transform:'none' },
+    ], { delay:85, duration:365, easing:'cubic-bezier(.2,.75,.25,1.06)', fill:'backwards' }))
+    const terms = addedPlace.nextElementSibling
+    if (terms?.matches('.party-rule')) enter(terms, -6, 150)
+    return animations
   }
   const carryTitle = title && heading && title.value.trim() === heading.textContent &&
     visible(title.getBoundingClientRect())

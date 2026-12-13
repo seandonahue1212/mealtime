@@ -4,7 +4,7 @@ import { cityFeed } from './city-feed.js'
 import { sautePan } from './saute-pan.js'
 import { reservation, bookable } from './reservations.js'
 import { neighborhood } from './districts.js'
-import { menuGuide, pricedItems, entreeTier } from './menu-guide.js'
+import { pricedItems, entreeTier } from './menu-guide.js'
 import { seatingInstant, futureSeating, futureMessage, nyClock, mealSummary } from './meal-time.js'
 import { bookingSummary } from './meal-location.js'
 import { agendaWatch } from './agenda.js'
@@ -288,7 +288,7 @@ function draw(html, css = '') {
   if (previous !== pageName) {
     const fromMasthead = ['home', 'explore'].includes(previous) &&
       ['home', 'explore', 'profile', 'login'].includes(pageName)
-    if (previous && !fromMasthead && !['pick', 'around', 'detail'].includes(pageName) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (previous && !fromMasthead && !['pick', 'around', 'detail', 'browse'].includes(pageName) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       app.firstElementChild.animate([{ opacity: 0.76 }, { opacity: 1 }], {
         duration: 115,
         easing: 'ease-out',
@@ -633,9 +633,8 @@ const previewMisses = new Set()
 const menuPanel = '<div class="venue-menu trim" role="region" aria-label="Menu"></div>'
 function menuSections(menu, opened = []) {
   if (!menu?.sections?.length) return ''
-  const guide = menuGuide(menu, m?.me || account)
   const note = menu.shared ? '<p class=sm>Brand menu · Branch details can vary</p>' : ''
-  return note + (guide ? '<p class=soft>' + e(guide) + '</p>' : '') + menu.sections.map(({ title, items, perPerson }, index) =>
+  return note + menu.sections.map(({ title, items, perPerson }, index) =>
     `<details class=menu-section ${(opened[index] ?? index === 0) ? 'open' : ''}>
       <summary>${e(menuSectionTitle(title))}${ic('ChevronDown', 16)}</summary>
       ${perPerson ? `<p class=copy><strong>${e(perPerson)} per person</strong></p>` : ''}
@@ -1249,12 +1248,18 @@ function cityMapPage() {
 }
 const districts = new WeakMap()
 function browsePage() {
-  draw(bar('explore','<b>Find restaurants</b>',null) + `<div class=pad>
-    <div class="row restaurant-search">${ic('Search',19)}<input id=restaurant-query type=search
-      aria-label="Restaurant or address" placeholder="Restaurant or address" autocomplete=off></div>
+  draw(`<h1 class=visually-hidden>Restaurant search</h1>
+    <div class="top search-top">${ball('explore','ChevronLeft',null,true)}
+      <div class="row restaurant-search">${ic('Search',19)}<input id=restaurant-query type=search
+        aria-label="Restaurant or address" placeholder=" " autocomplete=off>
+        <span class=search-hint aria-hidden=true><span>Search</span><span> by name or address</span></span></div>
+    </div><div class=pad>
     <div class="stack filters">
-      ${input('kind','Cuisine','','search','placeholder="Any cuisine"')}
-      ${input('district','Area','','search','placeholder="Neighborhood or borough"')}
+      <div class=cuisine-row>Cuisine<details>
+        <summary><span>Any cuisine</span>${ic('ChevronDown',16)}</summary>
+        <div class=pref-list role=group aria-label="Cuisines"></div>
+      </details></div>
+      ${input('district','City/Neighborhood','','text',`placeholder="Hell's Kitchen, Tampa, Raleigh..."`)}
       ${input('limit','Price per item','','number','min=1 max=100000 placeholder="Max ($)"')}
     </div>
     <p class="sm price-hint" hidden>Only restaurants with a listed menu item at or below this price.</p>
@@ -1264,12 +1269,72 @@ function browsePage() {
     <div id=restaurant-results aria-live=polite></div></div>`)
   restaurantSearch({ places: [], zone: explore.center() }, explore.city() && explore.center())
 }
+function cuisinePicker(row, change) {
+  const picker = row.querySelector('details')
+  const summary = picker.querySelector('summary')
+  const list = picker.querySelector('.pref-list')
+  const selected = new Set()
+  const section = row.closest('section')
+  function update() {
+    const text = [...selected].join(', ') || 'Any cuisine'
+    summary.firstElementChild.textContent = text
+    summary.setAttribute('aria-label', 'Cuisine, ' + text)
+    for (const option of list.children)
+      option.setAttribute('aria-pressed', selected.has(option.textContent))
+  }
+  update()
+  list.onclick = event => {
+    const option = event.target.closest('button')
+    if (!option) return
+    option.focus({preventScroll:true})
+    const kind = option.textContent
+    if (!selected.delete(kind)) selected.add(kind)
+    update()
+    change()
+  }
+  function dismiss(event) {
+    if (!picker.contains(event.target)) picker.open = false
+  }
+  section.addEventListener('click', dismiss)
+  section.addEventListener('focusin', dismiss)
+  picker.onkeydown = event => {
+    if (picker.open && event.key === 'Escape') {
+      picker.open = false
+      summary.focus()
+    }
+  }
+  // City listings arrive in batches. Keep existing buttons and scroll position
+  // intact while inserting newly available cuisines in alphabetical order.
+  const known = new Set()
+  return {
+    selected,
+    clear() {
+      selected.clear()
+      update()
+    },
+    populate(places) {
+      for (const {kind} of places) {
+        if (!kind || known.has(kind) || /^(other|restaurant)$/i.test(kind)) continue
+        known.add(kind)
+        const option = document.createElement('button')
+        option.type = 'button'
+        option.textContent = kind
+        option.setAttribute('aria-label', kind)
+        option.setAttribute('aria-pressed', 'false')
+        const next = [...list.children].find(el => kind.localeCompare(el.textContent, 'en') < 0)
+        list.insertBefore(option, next || null)
+      }
+    },
+  }
+}
 function restaurantSearch(plan, city) {
   const input = $('#restaurant-query'), target = $('#restaurant-results')
   const page = pageState
   const filters = screen === 'browse' ? [...app.querySelectorAll('.stack input')] : []
+  const cuisine = filters.length && cuisinePicker($('.cuisine-row'), () => input.oninput())
   const reset = $('.results-head button'), count = $('.results-head p'), hint = $('.price-hint')
   if (reset) reset.onclick = () => {
+    cuisine.clear()
     for (const field of [input, ...filters]) field.value = ''
     input.oninput()
     input.focus()
@@ -1296,8 +1361,8 @@ function restaurantSearch(plan, city) {
   }
   async function search() {
     const query = input.value, id = generation
-    const [kind, area, max] = filters.map(el => el.value.trim().toLowerCase())
-    if (!city && !query.trim() && !kind && !area && !max && !filters.length) {
+    const [area, max] = filters.map(el => el.value.trim().toLowerCase())
+    if (!city && !query.trim() && !filters.length) {
       input.value = ''
       target.replaceChildren()
       return
@@ -1308,9 +1373,10 @@ function restaurantSearch(plan, city) {
       const all = bookable(source ? source.listings : await directory(catalog))
       const places = plan.zone?.radius ? nearby(all, plan.zone) : all
       if (!input.isConnected || generation !== id) return
+      if (cuisine) cuisine.populate(places)
       const candidates = query.trim() ? searchCity(places, query, plan.zone) : places
       const matches = !filters.length ? candidates : candidates.filter(p => {
-        if (kind && !p.kind.toLowerCase().includes(kind)) return false
+        if (cuisine.selected.size && !cuisine.selected.has(p.kind)) return false
         if (area && ![p.area,p.address].join(' ').toLowerCase().includes(area)) {
           if (!districts.has(p)) districts.set(p, neighborhood(p) || '')
           if (!districts.get(p).toLowerCase().includes(area)) return false
@@ -1354,8 +1420,8 @@ function restaurantSearch(plan, city) {
     page.previews?.clear()
     if (!filters.length) restaurantQuery = input.value.trim() ? input.value : ''
     if (reset) {
-      reset.hidden = ![input, ...filters].some(field => field.value)
-      hint.hidden = !filters[2].value
+      reset.hidden = !cuisine.selected.size && ![input, ...filters].some(field => field.value)
+      hint.hidden = !filters[1].value
     }
     // Keep the list in place during typing, but never accept a stale selection.
     if (!filters.length && !input.value.trim()) {

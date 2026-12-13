@@ -147,6 +147,37 @@ export async function settlePlate(button) {
   await new Promise(requestAnimationFrame)
 }
 
+export function animateSearch(page, button) {
+  const field = page.querySelector('.restaurant-search')
+  const hint = field.querySelector('.search-hint')
+  const timing = { duration: 340, easing: 'cubic-bezier(.25,.68,.25,1)' }
+  // The saved Explore layer retains the original scroll offset. Measure both
+  // parts separately so changes in icon size and spacing land precisely.
+  function move(source, target) {
+    const from = source.getBoundingClientRect()
+    const to = target.getBoundingClientRect()
+    const dx = from.x - to.x + (from.width - to.width) / 2
+    const dy = from.y - to.y + (from.height - to.height) / 2
+    const style = getComputedStyle(source)
+    return target.animate([
+      { transform: `translate(${dx}px,${dy}px) scale(${from.width / to.width})`,
+        color: style.color, fontWeight: style.fontWeight },
+      { transform: 'none', color: getComputedStyle(target).color, fontWeight: getComputedStyle(target).fontWeight },
+    ], timing)
+  }
+  const motion = [
+    button.animate({ opacity: [0, 0] }, { duration: 145, fill: 'forwards' }),
+    page.animate({ backgroundColor: ['transparent', 'var(--paper)'], zIndex: [6, 6] }, 160),
+    field.animate({ backgroundColor: ['transparent', 'var(--field)'] }, 240),
+    move(button.querySelector('svg'), field.querySelector('svg')),
+    move(button.querySelector('span'), hint.firstElementChild),
+    hint.lastElementChild.animate({ opacity: [0, 1] }, { delay: 190, duration: 150, fill: 'backwards' }),
+  ]
+  for (const el of page.querySelectorAll('.search-top .ball, .search-top + .pad'))
+    motion.push(el.animate({ opacity: [0, 1] }, { delay: 95, duration: 185, fill: 'backwards' }))
+  return motion
+}
+
 export function animateMasthead(page, start, origin) {
   const motion = []
   const easing = 'cubic-bezier(.22,.76,.24,1)'

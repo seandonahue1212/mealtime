@@ -498,7 +498,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
         ) +
         '</h1><div class="ctr explore-tools">' +
         b('cityMap',ic('Map',18)+'Map','link city-link','aria-label="' + e(city ? center.label : 'NYC') + ' restaurant map"') +
-        b('browse', ic('Search', 18) + 'Search', 'link city-link', 'aria-label="Search restaurants"') + '</div>' +
+        b('browse', ic('Search', 18) + '<span>Search</span>', 'link city-link', 'aria-label="Search restaurants"') + '</div>' +
         '</header>' +
         '<div class=feed-list></div><div class="feed-status sm" role=status></div></div>' +
         '<div class="explore-dock pad">' +

@@ -421,13 +421,13 @@ test('Votes preserve reviewed terms, RSVP changes invalidate them', async () => 
   assert.notEqual(bookingRevision(m),rev)
 })
 
-test('Calendar instants and branch-only menu guidance handle uncertainty', async () => {
+test('Calendar instants and branch-only menu prices handle uncertainty', async () => {
   const {seatingInstant} = await import('../web/meal-time.js')
-  const {menuGuide,pricedItems} = await import('../web/menu-guide.js')
+  const {pricedItems} = await import('../web/menu-guide.js')
   assert.equal(new Date(seatingInstant('2026-12-19',1170)).toISOString(),'2026-12-20T00:30:00.000Z')
   assert.equal(new Date(seatingInstant('2026-07-19',1170)).toISOString(),'2026-07-19T23:30:00.000Z')
   const menu = {sections:[{title:'Lunch',items:[{name:'Vegan noodles',price:'$12'}, {name:'Pizza',price:'$10–30'}]}]}
   assert.equal(pricedItems(menu).length,1)
   assert.deepEqual(pricedItems({...menu,shared:true}),[])
-  assert.match(menuGuide(menu,{budget:15,diet:'Vegan, Egg allergy'}),/Vegan noodles.*unverified/)
+  assert.equal(pricedItems(menu)[0].amount,12)
 })

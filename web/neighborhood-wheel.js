@@ -284,7 +284,7 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm) {
     else if (button.offsetTop + button.offsetHeight > results.scrollTop + results.clientHeight)
       results.scrollTop = button.offsetTop + button.offsetHeight - results.clientHeight
     input.setAttribute('aria-activedescendant',button.id)
-    warmTimer = setTimeout(()=>warm(matches[i]),260)
+    warmTimer = setTimeout(()=>warm(matches[i]),100)
   }
   function positionResults() {
     if (!form.classList.contains('typing') || !window.visualViewport) return
@@ -312,6 +312,7 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm) {
     input.oninput()
   }
   input.oninput = async () => {
+    const previous = matches[0]
     clearResults()
     startSearch()
     const query = input.value.trim()
@@ -338,17 +339,24 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm) {
       name.textContent = place.name || place.label
       state.textContent = place.state || 'NYC'
       button.append(name,state)
-      button.onpointerdown = event => { if (event.pointerType==='mouse') event.preventDefault() }
+      button.onpointerdown = event => {
+        if (event.pointerType==='mouse') event.preventDefault()
+        if (place.cityId && event.isPrimary) warm(place)
+      }
       button.onclick = () => apply(place)
       results.append(button)
     }
     results.scrollTop = 0
     const best = matches[0]
-    if (query.length >= 3 && (matches.length === 1 ||
-        [best.label,best.name].some(v=>v?.toLowerCase()===query.toLowerCase()) ||
-        (query.length >= 4 && best.name?.toLowerCase() !== matches[1]?.name?.toLowerCase()))) {
-      warmTimer = setTimeout(()=>warm(best),350)
-    }
+    if (query.length < 3) return
+    // Start on a confident match while the diner is still typing. Repeated
+    // prefixes and the final tap share the same cityFeed request.
+    const exact = [best.label,best.name].some(v=>v?.toLowerCase()===query.toLowerCase())
+    if (matches.length === 1 || exact) warm(best)
+    else if (query.length >= 4 && best.cityId && best.cityId === previous?.cityId)
+      warmTimer = setTimeout(()=>warm(best),80)
+    else if (query.length >= 4 && best.name !== matches[1]?.name)
+      warmTimer = setTimeout(()=>warm(best),180)
   }
   page.addEventListener('keydown', event => {
     if (event.isComposing) return

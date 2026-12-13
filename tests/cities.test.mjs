@@ -135,6 +135,18 @@ test('overlapping city requests share work, retry sparse results and resolve onl
   mutate(meal, 'key', { action: 'edit', title: 'Dinner', ...plan, area: 'Seattle, WA' })
   assert.equal(getView(meal, 'key').timeZone, 'America/Los_Angeles')
 })
+
+test('photo hints precede persistence but only saved branches become selectable', async () => {
+  const events = []
+  const directory = cityDirectory({
+    async read() {},
+    async write(key) {
+      if (key.startsWith('us-')) events.push('saved')
+    },
+  }, async () => [{url}], async () => page())
+  await directory.stream(boston.cityId, () => events.push('ready'), token => events.push(token))
+  assert.deepEqual(events, ['1234-1', 'saved', 'ready'])
+})
 test('reservations and calendar exports follow city local time across daylight saving changes', () => {
   const local = (label, date, time) => seatingInstant(date, time, cityForArea(label).timeZone)
   assert.equal(local('Seattle, WA', '2027-03-14', 150), false)

@@ -99,7 +99,7 @@ export function parseListing(html, city, slug) {
 // so a later menu tap or meal creation can resolve an ID on a cold server.
 export function cityDirectory(store, search = listingSearch, fetchPage = listingPage) {
   const pending = new Map()
-  async function populate(city, send) {
+  async function populate(city, send, preview) {
     const key = 'city-' + city.cityId
     const saved = await store.read(key).catch(() => null)
     if (saved?.until > Date.now()) {
@@ -131,6 +131,9 @@ export function cityDirectory(store, search = listingSearch, fetchPage = listing
             )
               continue
             reserved.push(entry)
+            // Overlap the first image downloads with the durable branch writes.
+            // Menus and dining actions still require a saved public ID.
+            if (reserved.length <= 2) preview(entry.place.photos[0])
             await store.write(entry.place.id, entry)
             entries.push(entry)
             send(entry)
@@ -152,22 +155,24 @@ export function cityDirectory(store, search = listingSearch, fetchPage = listing
     const until = Date.now() + (entries.length && !failed ? 12 * 3600000 : 5 * 60000)
     await store.write(key, { until, entries }).catch(() => {})
   }
-  async function stream(id, receive) {
+  async function stream(id, receive, preview) {
     const row = byId.get(id)
     if (!row) throw Error('Unknown city')
     let lookup = pending.get(id)
     if (!lookup) {
-      const entries = [],
-        listeners = new Set()
+      const entries = [], listeners = new Set(), previews = new Set()
       const done = populate(cityPlace(row), (entry) => {
         entries.push(entry)
         for (const send of listeners) send(entry)
+      }, (token) => {
+        for (const hint of previews) hint(token)
       }).finally(() => pending.delete(id))
-      lookup = { entries, listeners, done }
+      lookup = { entries, listeners, previews, done }
       pending.set(id, lookup)
     }
     lookup.entries.forEach(receive)
     lookup.listeners.add(receive)
+    if (preview) lookup.previews.add(preview)
     await lookup.done
   }
   async function read(id) {

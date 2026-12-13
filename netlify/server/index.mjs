@@ -594,9 +594,15 @@ const server = createServer(async (req, res) => {
       rate.set(bucket, count+1)
       rate.set('city', (rate.get('city') || 0)+1)
       res.setHeader('Content-Type','application/x-ndjson')
-      const send = row => { if (!res.destroyed) res.write(JSON.stringify(row)+'\n') }
+      const send = row => {
+        if (res.destroyed) return
+        // Let the browser reuse a ready city after reload. Never cache a miss.
+        if (!res.headersSent && row.place) res.setHeader('Cache-Control','private, max-age=600')
+        res.write(JSON.stringify(row)+'\n')
+      }
       try {
-        await cities.stream(id,send)
+        const preview = url.searchParams.get('preview') === '1' ? token => send({photo:token}) : undefined
+        await cities.stream(id,send,preview)
         send({done:true})
       } catch { send({error:true}) }
       return res.end()

@@ -404,15 +404,18 @@ async function run() {
     await page.locator('.feed-location', { hasText: 'SoHo' }).waitFor()
     await tap('around')
     const searches = []
-    await page.route('**/city-restaurants?*', route => {
+    const slowCity = Promise.withResolvers()
+    await page.route('**/city-restaurants?*', async route => {
       const id = new URL(route.request().url()).searchParams.get('city')
       searches.push(id)
+      if (id !== '2507000') await slowCity.promise
       const places = id==='2507000' ? ['Kitchen','No photo'].map((name,i)=>({
         place:{cityId:id,id:'us-'+i,name,kind:'Italian',area:'Boston, MA',address:'1 Main St, Boston, MA',
           lat:42.36,lon:-71.06,reservation:'https://www.opentable.com/r/kitchen',photos:[(100+i)+'-1']},
         menu:{sections:[{title:'Pasta',items:[{name:'Gnocchi',price:'$22'}]}],updatedAt:Date.now()},
       })) : []
-      return route.fulfill({body:[...places,{done:true}].map(v=>JSON.stringify(v)).join('\n')+'\n'})
+      const hints = places.map(({place})=>({photo:place.photos[0]}))
+      return route.fulfill({body:[...hints,...places,{done:true}].map(v=>JSON.stringify(v)).join('\n')+'\n'})
     })
     await page.route('https://resizer.otstatic.com/**',route=>route.request().url().includes('100-1')
       ? route.fulfill({path:'web/venue-gran.webp'}) : route.abort())
@@ -436,6 +439,8 @@ async function run() {
     await page.getByRole('option',{name:/Boston MA/}).click()
     await ready()
     assert.deepEqual(searches,['2507000'])
+    const pan = page.locator('main .saute-pan')
+    assert.equal(await pan.count(),0)
     assert.equal(await rows.count(),1)
     assert.equal(await location.innerText(),'Boston, MA')
     await rows.first().click()
@@ -452,7 +457,24 @@ async function run() {
     await tap('around')
     await input.fill('Juneau, AK')
     await input.press('Enter')
+    await pan.waitFor()
+    assert.equal(await page.locator('main .feed-status').innerText(),'')
+    assert.equal(await pan.evaluate(el=>getComputedStyle(el).opacity),'0')
+    await pan.evaluate(el=>el.getAnimations()[0]?.finished)
+    assert.equal(await pan.evaluate(el=>getComputedStyle(el).opacity),'1')
+    assert.equal(await pan.evaluate(el=>el.querySelector('.saute-skillet').getAnimations().length),0)
+    await page.emulateMedia({reducedMotion:'no-preference'})
+    await page.waitForFunction(()=>document.querySelector('main .saute-skillet').getAnimations().length>0)
+    await pan.evaluate(el=>{
+      for (const anim of el.getAnimations({subtree:true})) {
+        anim.pause()
+        anim.currentTime = 920
+      }
+    })
+    await shot('saute')
+    slowCity.resolve()
     await page.getByText('No reservable restaurants with photos nearby. Try another city.').waitFor()
+    assert.equal(await pan.count(),0)
     assert.equal(await page.locator('.venue-row').count(), 0)
     await page.getByRole('button', { name: 'Choose area' }).waitFor()
     await noFooter(2)

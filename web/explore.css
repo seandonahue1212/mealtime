@@ -359,6 +359,7 @@ body {
   touch-action: none;
 }
 .wheel-names button.current {
+  cursor: default;
   width: 100%;
 }
 [data-screen='around'] #area-search input {
@@ -382,7 +383,7 @@ body {
 }
 .wheel-line {
   position: absolute;
-  top: 60%;
+  top: calc(60% - 8px);
   left: 0;
   width: 100%;
   transform-origin: left;

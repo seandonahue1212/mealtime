@@ -280,11 +280,11 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     draw(
       '<div class="between pad wheel-actions">' +
         '<button type=button class=ball aria-label="Close">' + ic('X') + '</button>' +
-        '<button type=button class="link city-search">' + ic('Search',18) + 'Search US cities</button>' +
+        '<button type=button class="link city-search">' + ic('Search',18) + 'Search</button>' +
         '<button class=link type=submit form=area-search hidden>Find</button></div>' +
-      '<form id=area-search><div class=area-phrase><h1>' + e(prefix) + '</h1>' +
+      '<form id=area-search><div class=area-phrase><h1 tabindex=-1>' + e(prefix) + '</h1>' +
         '<div class=area-wheel><div class=wheel-names></div>' +
-        '<input aria-label="City or area" role=combobox aria-controls=city-options aria-expanded=false aria-autocomplete=list placeholder="' + e(current || 'City or area') + '" name=q value="' + e(current) +
+        '<input disabled aria-label="City or area" role=combobox aria-controls=city-options aria-expanded=false aria-autocomplete=list placeholder="' + e(current || 'City or area') + '" name=q value="' + e(current) +
         '" autocomplete=off spellcheck=false required maxlength=120 enterkeyhint=search></div></div>' +
         '<div class=area-results id=city-options role=listbox aria-label="Cities and neighborhoods" aria-live=polite></div></form>' +
       b('locate', ic('Navigation', 18) + 'Use my location', 'link wheel-gps'),

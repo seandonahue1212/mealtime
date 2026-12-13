@@ -76,8 +76,7 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm, edi
     button.tabIndex = -1
     button.setAttribute('aria-hidden', 'true')
     button.onclick = () => {
-      if (i === index) input.focus({ preventScroll:true })
-      else apply(cycle[i % n])
+      if (i !== index) apply(cycle[i % n])
     }
     strip.append(button)
     return button
@@ -145,7 +144,7 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm, edi
   function begin() {
     clearTimeout(timer)
     if (wheel.classList.contains('moving')) return
-    input.blur()
+    prefix.focus({preventScroll:true})
     clearResults()
     wheel.classList.remove('editing', 'opening')
     wheel.classList.add('moving')
@@ -332,12 +331,14 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm, edi
     positionResults()
   }
   search.onclick = () => {
+    input.disabled = false
     input.focus({preventScroll:true})
     input.select()
     startSearch()
     find.hidden = !input.value
   }
   input.oninput = async () => {
+    if (input.disabled) return
     const previous = matches[0]
     clearResults()
     startSearch()
@@ -387,10 +388,7 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm, edi
   page.addEventListener('keydown', event => {
     if (event.isComposing) return
     if (event.key === 'Escape') return apply(cycle[0])
-    if (event.target === prefix && event.key.length === 1 && !event.ctrlKey && !event.metaKey) {
-      input.focus({preventScroll:true})
-      return
-    }
+    if (input.disabled && event.target === prefix && event.key === 'Enter') return apply(cycle[index % n])
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
     event.preventDefault()
     const direction = event.key === 'ArrowDown' ? 1 : -1
@@ -400,9 +398,8 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm, edi
     }
     stop()
     checkedPosition = true
-    input.focus({preventScroll:true})
+    prefix.focus({preventScroll:true})
     settle(Math.round(position) + direction)
-    input.select()
   })
   function currentChoice() {
     stop()

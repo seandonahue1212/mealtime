@@ -1,4 +1,4 @@
-import { animateMasthead, animatePrimaryAction, animateSearch } from './feedback.js'
+import { animateMasthead, animatePrimaryAction, animateSearch, animateTableTool } from './feedback.js'
 
 // Keep the original sections laid out at their own scroll positions. Only the
 // foreground belongs to #app, so delegated actions always target the live page.
@@ -95,7 +95,7 @@ export function installPageSwipes(app, busy, restore) {
   // Capture the origin before navigation, but only animate a successful page
   // change. A validation error or a pending request keeps its original controls.
   function buttonTransition(button) {
-    if (reduced.matches || !button?.matches('.masthead button, .city-link[data-a=browse], .btn, [data-nav], [data-a="preview"], [data-a="share"], [data-screen=add] .place')) return
+    if (reduced.matches || !button?.matches('.tools button, .masthead button, .city-link[data-a=browse], .btn, [data-nav], [data-a="preview"], [data-a="share"], [data-screen=add] .place')) return
     finishMotion?.()
     const origin = app.firstElementChild
     const y = scrollY
@@ -120,7 +120,9 @@ export function installPageSwipes(app, busy, restore) {
         incoming.push(page.animate([{opacity:0}, {opacity:1}], {delay:105, duration:175, fill:'backwards'}))
       } else {
         exit = layer.animate([{opacity:1}, {opacity:0}], {duration:145, easing:'ease-out', fill:'forwards'})
-        if (page.dataset.screen === 'browse' && button.matches('.city-link'))
+        if (button.closest('.tools'))
+          incoming = animateTableTool(page, start)
+        else if (page.dataset.screen === 'browse' && button.matches('.city-link'))
           incoming = animateSearch(page, button)
         else incoming = kind === 'masthead' ? animateMasthead(page, start, origin) : animatePrimaryAction(page, start, origin, button, addedPlace)
       }

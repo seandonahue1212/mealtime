@@ -229,6 +229,52 @@ export function animateMasthead(page, start, origin) {
   return motion
 }
 
+// Bring the content in from the tapped tool, keeping the back button stationary.
+export function animateTableTool(page, start) {
+  const motion = []
+  const dx = Math.round((start.x + start.width / 2 - innerWidth / 2) * .06)
+  function enter(selector, delay, dy, stagger = 0) {
+    page.querySelectorAll(selector).forEach((el, i) => {
+      // Full-width regions stay inside the viewport, including the live map.
+      const x = el.parentElement === page ? 0 : dx
+      motion.push(el.animate([
+        { opacity:0, transform:`translate(${x}px, ${dy}px)` },
+        { opacity:1, transform:'none' },
+      ], {
+        delay:delay + Math.min(i, 3) * stagger, duration:295,
+        easing:'cubic-bezier(.22,.76,.24,1)', fill:'backwards',
+      }))
+    })
+  }
+  enter('.bar-title', 55, 5)
+  switch (page.dataset.screen) {
+    case 'rsvp':
+      enter('.pad > :is(h1, #reply-time, .soft)', 65, 9)
+      enter('#reply', 90, 12)
+      break
+    case 'chat':
+      enter('.chat-plan', 65, 8)
+      enter('.conversation', 90, 10)
+      break
+    case 'map':
+      enter(':scope > .area-canvas, :scope > .mid', 65, 8)
+      enter('.area-details', 110, 12)
+      break
+    case 'vote':
+      // Leave the card's own transform free for swiping immediately.
+      enter(':scope > .pad', 70, 12)
+      break
+    case 'options':
+      enter('.pad > h1', 60, 9)
+      enter('.pad > .copy', 76, 10)
+      enter('.pad > button.line', 94, 12, 10)
+      enter('.pad > h2, .pad > div.line', 136, 12)
+      break
+  }
+  enter('.foot > *', 115, 8)
+  return motion
+}
+
 export function settleSelection(element) {
   if (!element || reduced.matches) return
   element.animate(

@@ -29,6 +29,7 @@ async function review(engine, reducedMotion) {
       if (reducedMotion === 'reduce') {
         await ready(screen)
         assert.equal(await page.locator('.leaving-page, main.sliding').count(), 0)
+        if (kind === 'tool') assert.equal(await page.locator('main .bar-title').evaluate(el => el.getAnimations().length), 0)
         return
       }
       const motion = kind === 'swipe' ? 'main.sliding' : '.leaving-page'
@@ -36,6 +37,10 @@ async function review(engine, reducedMotion) {
         const layer = document.querySelector(selector)
         if (!layer) return false
         const style = getComputedStyle(layer)
+        if (kind === 'tool') {
+          const content = document.querySelector('main :is(#reply, .conversation, .area-details, [data-screen=vote] > .pad, [data-screen=options] button.line)')
+          return +style.opacity < 1 && content?.getAnimations().some(a => a.effect.getKeyframes().some(k => k.transform?.includes('translate')))
+        }
         if (kind === 'forward') return +style.opacity < 1 && document.querySelector('main .foot .btn').getAnimations().length > 0
         if (kind === 'preview' || kind === 'invite') {
           const card = document.querySelector('main .gingham')
@@ -44,7 +49,10 @@ async function review(engine, reducedMotion) {
         const matrix = new DOMMatrix(style.transform)
         return kind === 'close' ? matrix.m42 > 0 && +style.opacity < 1 : matrix.m41 > 0
       }, [motion,kind])
-      if (process.env.OUT) await page.screenshot({path:process.env.OUT + '/' + engine.name() + '-' + screen + '-' + kind + '.png'})
+      if (process.env.OUT) {
+        if (kind === 'tool') await page.waitForTimeout(160)
+        await page.screenshot({path:process.env.OUT + '/' + engine.name() + '-' + screen + '-' + kind + '.png'})
+      }
       await ready(screen)
       await settled()
       assert.equal(await page.locator('.planning-photo').count(), 0)
@@ -209,6 +217,20 @@ async function review(engine, reducedMotion) {
       await page.locator('main .qr img').evaluate(img => img.decode())
       await navigate(page.locator('main .top [data-nav=back]'), 'table', 'swipe')
     }
+    for (const [tool, screen] of Object.entries({in:'rsvp', chat:'chat', map:'map', vote:'vote', options:'options'})) {
+      const button = page.locator('main .tools [data-a=' + tool + ']')
+      await button.scrollIntoViewIfNeeded()
+      const y = await page.evaluate(() => scrollY)
+      await navigate(button, screen, 'tool')
+      await navigate(page.locator('main .top [data-nav=back]'), 'table', 'swipe')
+      assert.equal(await page.evaluate(() => scrollY), y)
+    }
+    // Reverse direction while the toolbar transition is still running.
+    await page.locator('main .tools [data-a=chat]').tap()
+    await page.locator('main .top [data-nav=back]').tap()
+    await ready('table')
+    await settled()
+    assert.equal(await page.locator('.leaving-page, .back-layer.revealing').count(), 0)
     await action('options').tap()
     await action('settings').tap()
     await action('editplan').tap()

@@ -161,6 +161,12 @@ button[aria-busy='true']:not(.btn) {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .tools button {
+    transition: color 160ms ease-out, background-color 160ms ease-out;
+  }
+  .tools button[data-contact] {
+    transition-duration: 55ms;
+  }
   .btn::before,
   .btn-label,
   .reactions button::before,

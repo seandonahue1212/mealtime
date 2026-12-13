@@ -108,10 +108,10 @@
   margin: 0;
   font-size: clamp(46px, 13.6vw, 64px);
 }
-.calendar .trim {
+.datebook .trim {
   margin-top: 14px;
 }
-.calendar .trim::before {
+.datebook .trim::before {
   --check: 6px;
 }
 .calendar-head {
@@ -273,13 +273,13 @@
   .masthead {
     --header-gap: 4px;
   }
-  .calendar .agenda-heading {
+  .datebook .agenda-heading {
     margin-top: 4px;
   }
   .calendar-head {
     margin-block: 1px;
   }
-  .calendar .trim {
+  .datebook .trim {
     margin-top: 6px;
   }
   .day {
@@ -876,7 +876,7 @@ details[open] > summary svg:last-child {
   overflow-wrap: anywhere;
 }
 /* Keep the actions visible without covering dishes or focused headings. */
-@media (max-width: 840px) and (min-height: 480px) and (max-height: 640px) {
+@media (min-height: 480px) and (max-height: 640px) {
   section:not([data-screen='pick']):has(.venue-menu) {
     height: calc(100dvh - env(safe-area-inset-top));
   }

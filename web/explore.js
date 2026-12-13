@@ -85,13 +85,9 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     entry.target.parentElement.style.setProperty('--header-height', entry.borderBoxSize[0].blockSize + 'px')
   })
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-  const wide = matchMedia('(min-width: 841px)')
-  wide.addEventListener('change', () => expandPhoto())
   const introDistance = 180
   let revealed = false
   function expandPhoto(y = window.scrollY) {
-    // The desktop grid scrolls normally, without the mobile opening reveal.
-    if (wide.matches) return
     const list = state?.list
     if (!list || !app.contains(list)) return
     const first = list.querySelector('.venue-row')
@@ -299,12 +295,8 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     const label = district || (center.gps ? 'me' : center.label.split(',')[0])
     const heading = prefix + ' ' + label
     draw(
-      '<div class=explore-content><header class="pad explore-head"><div class="between masthead nav-trim"><span class=word>mealtime</span><div class=row>' +
+      '<div class=explore-content><header class="pad explore-head"><div class="between masthead"><span class=word>mealtime</span><div class=row>' +
         b('home', ic('CalendarDays', 23), 'ball', 'aria-label="My meals"') +
-        '<div class="explore-dock pad">' +
-        b('joinLink', ic('Link', 18) + 'Join a table', 'btn pill ghost') +
-        b('new', ic('Plus', 19) + 'Create a table', 'btn pill') +
-        '</div>' +
         accountButton() +
         '</div></div>' +
         '<div class="agenda-alert" aria-live="polite"></div><h1>' +
@@ -318,7 +310,11 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
         '</h1><div class="ctr explore-tools">' +
         b('cityMap',ic('Map',18)+'Map','link city-link','aria-label="NYC restaurant map"') +
         b('browse', ic('Search', 18) + 'Search', 'link city-link', 'aria-label="Search restaurants"') + '</div></header>' +
-        '<div class=feed-list></div><div class="feed-status sm" role=status></div></div>',
+        '<div class=feed-list></div><div class="feed-status sm" role=status></div></div>' +
+        '<div class="explore-dock pad">' +
+        b('joinLink', ic('Link', 18) + 'Join a table', 'btn pill ghost') +
+        b('new', ic('Plus', 19) + 'Create a table', 'btn pill') +
+        '</div>',
       '--intro-distance:' + (revealed ? 0 : introDistance) + 'px',
     )
     if (revealed && s.pinned && !reduced.matches) s.scroll = Math.max(0, s.scroll - introDistance)

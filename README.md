@@ -2,11 +2,11 @@
 
 Pick a restaurant and a time that work for your group.
 
-Mealtime is a web app for planning group meals on desktop and mobile. The host picks a time and an area. Restaurants can come later. Friends reply privately. If moving dinner by 15 minutes would make room for everyone, only the person who needs to shift gets asked.
+Mealtime is a mobile group meal planner. The host picks a time and an area. Restaurants can come later. Friends reply privately. If moving dinner by 15 minutes would make room for everyone, only the person who needs to shift gets asked.
 
 [Open Mealtime](https://mealtime-supper.netlify.app/) · [Slides and three-minute demo](https://mealtime-supper.netlify.app/show/) · [Solo presentation guide](PRESENT.md)
 
-See [ten screens from the mobile app](output/Mealtime-mobile.png) and the [design study](DESIGN-STUDY.md) behind the invitation, calendar and shared table. The study covers 29 iPhone apps.
+See [ten screens from the live app](output/Mealtime-mobile.png) and the [design study](DESIGN-STUDY.md) behind the invitation, calendar and shared table. The study covers 29 iPhone apps.
 
 <img src="output/screens/invitation.png" width="28%" alt="Gingham dinner invitation"> <img src="output/screens/shift.png" width="28%" alt="Private request for 7:45"> <img src="output/screens/done.png" width="28%" alt="Confirmed meal details">
 
@@ -31,10 +31,6 @@ See [ten screens from the mobile app](output/Mealtime-mobile.png) and the [desig
 | Whop | Browser sign-in uses OAuth with PKCE. On the public site, a guest signed in via Whop, returned to the same invitation, reloaded before replying, joined and reopened the saved meal. The iPhone wrapper accepts password login or a one-time code from a signed-in Whop profile. The code expires after two minutes and grants a new Mealtime session. Keep it private. No Whop commerce or payouts. |
 
 **Confirm real reservation** can make a binding booking. Use simulated tests during a demo. Checkout uses Bilt staging only and never sends an order to a restaurant. Restaurant policies can change. [Gran Morsi](https://www.granmorsi.com/menu) and [One White Street](https://onewhitestreetnyc.com/faqs) are the sources for the price comparison.
-
-## Web layout
-
-The desktop and mobile layouts share screens, actions and data. At 841 CSS pixels and wider, [desktop.css](web/desktop.css) places Join and Create in the header, displays restaurants in a grid and pairs maps with their results. Smaller windows retain the phone layout and its bottom actions. The iOS wrapper loads the same site.
 
 ## Run locally
 
@@ -104,7 +100,7 @@ Only staging Checkout needs BILT_CLIENT_ID and BILT_CLIENT_SECRET in a local, un
 - With Playwright installed, `node scripts/dining-review.cjs` checks Bilt consent, ranking, benefit expiry, live-style inventory and reservation review with synthetic data. `node scripts/whop-review.cjs` checks cancellation, sign-in, joining, admission and reopening with simulated Whop responses. Both start isolated local servers.
 - `node scripts/netlify-review.cjs` checks the QR destination, guest admission, private replies, revision-only WebSockets, reload, polling and reconnect. It uses localhost by default. `NETLIFY_REVIEW=1 URL=https://mealtime-supper.netlify.app node scripts/netlify-review.cjs` creates six disposable accounts and two meals on the deployed revision. No booking or payment is submitted.
 - `STAGING_CART=1 node scripts/sponsor-review.cjs` uses the configured local site and a real, unpaid Bilt staging cart. It checks the published String Browser evidence, the restaurant booking link and the server-verified subtotal. Set URL to the production origin to repeat on Netlify.
-- With Playwright, Chromium, WebKit and axe-core installed, start the local app and run `node scripts/floating-review.cjs` to check the desktop header, phone dock and resizing. Then run `node scripts/mobile-review.cjs` for host and guest flows on desktop and mobile. It saves screenshots at four viewport sizes and a layout report under output/playwright. The large phone run includes automated accessibility checks. Use AUDIT_ALL=1 to include the other sizes.
+- With Playwright, Chromium, WebKit and axe-core installed, start the local app and run `node scripts/mobile-review.cjs`. It saves screenshots at four viewport sizes and a layout report under output/playwright. The large phone run includes automated accessibility checks. Use AUDIT_ALL=1 to include the other sizes.
 - With Playwright, Chromium and WebKit installed, run `node scripts/touch-review.cjs` against the local app. It tests contact, cancellation, double taps, keyboard retry, failure recovery, and reduced motion. Network writes and the feedback bridge are simulated for this check.
 - `node scripts/nyc-review.cjs` checks host and guest restaurant selection in local Chrome with Playwright. Set PORT to the running local server port (defaults to 4397).
 - `node scripts/area-review.cjs` checks location-only invitations and shared maps with Playwright and Chromium on localhost. Set `SEARCH=1` to include a live location search.

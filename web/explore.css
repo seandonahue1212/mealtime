@@ -145,7 +145,7 @@ body {
   height: max(240px, 100svh - env(safe-area-inset-top) - var(--header-height, 220px));
   border-radius: calc(22px * var(--intro)) calc(22px * var(--intro)) 0 0;
 }
-.explore-content:has(.venue-row) .explore-dock::before {
+.explore-content:has(.venue-row) + .explore-dock::before {
   content: '';
   position: absolute;
   inset: auto 0 0;

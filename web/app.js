@@ -144,7 +144,7 @@ const bar = (
   icon = 'Share',
   left = 'ChevronLeft',
 ) =>
-  `<div class="top nav-trim">${ball(back, left, null, true)}<div class=bar-title>${title}</div>${action ? ball(action, icon) : '<div></div>'}</div>`
+  `<div class=top>${ball(back, left, null, true)}<div class=bar-title>${title}</div>${action ? ball(action, icon) : '<div></div>'}</div>`
 const foot = (s) => `<div class=foot>${s}</div>`
 const place = (p, a, sub = p.kind, last = '') =>
   b(
@@ -889,7 +889,7 @@ function showPick(){
   const adding = previewBack === 'add' || (previewBack === 'cityMap' && cityBack === 'add')
   const action = adding ? b('addBranch',returnTo === 'create' ? 'Add to meal' : 'Add to shortlist') : b('planPick','Plan a meal here')
   draw(`${bar(previewBack,'<strong>Restaurant</strong>',null)}<div class=pad>
-  <div class=restaurant-intro>${p.id?.startsWith('nyc-') && !hasPhoto(p) ? '' : exploreHero(p)}<h1>${e(p.name)}</h1></div>
+  ${p.id?.startsWith('nyc-') && !hasPhoto(p) ? '' : exploreHero(p)}<h1>${e(p.name)}</h1>
   <div class=pick-details><p class=copy>${e(p.kind)} · ${e(p.address)}</p>
   ${previewBack !== 'cityMap' && ['add','explore','browse'].includes(previewBack) && Number.isFinite(p.lat) && (p.photo || p.id) ? b('branchMap',ic('Map',17) + 'Show on map','link') : ''}
   ${benefit(p,day>=today()?day:today())}
@@ -1011,13 +1011,12 @@ function homePage() {
         `<div class="agenda-day${d === day ? ' selected-day' : ''}"><h2>${dateName(d)}</h2>${rows(list.filter((x) => x.date === d)) || '<p class=copy>No meals planned for this day.</p>'}</div>`,
     )
   draw(`<div class="pad datebook">
-    <div class="between masthead nav-trim"><span class=word>mealtime</span>
+    <div class="between masthead"><span class=word>mealtime</span>
       <div class=row>
         ${b('explore', ic('Map', 23), 'ball', 'aria-label="Explore" title="Explore"')}
         ${accountButton()}
       </div>
     </div>
-    </div><div class=agenda-main><div class="pad calendar">
     <div class="between agenda-heading"><h1>My meals</h1></div>
     <div class="agenda-alert" aria-live="polite"></div>
     <div class="between calendar-head">
@@ -1025,7 +1024,7 @@ function homePage() {
     <div class=row>${ball('day:' + nextDay(-7, day), 'ChevronLeft', 'Previous week')}${ball('day:' + nextDay(7, day), 'ChevronRight', 'Next week')}</div></div>
     <div class=week>${week}</div><div class=trim aria-hidden=true></div></div>
     ${list.length?`<div class="pad agenda">${agenda[0]}</div>`:''}
-    </div>${pickShelf()}
+    ${pickShelf()}
     ${agenda.length>1?`<div class="pad agenda">${agenda.slice(1).join('')}</div>`:''}
     ${b('joinLink', 'Join with an invitation link', 'link mid-link')}
     ${foot(b('new', ic('Plus') + 'Plan a meal', 'btn pill'))}`)
@@ -1045,7 +1044,7 @@ function createPage(edit = false) {
       placeholder="${e(suggestion)}" value="${e(title)}" style="--length:${title.length}">
     <button type=button aria-label="Edit meal title">${ic('PencilLine', 17)}</button>
   </div></div>
-  <div class=plan-settings><div class=plan-fields>
+  <div class=plan-fields>
   <div class="form-line when-line">${ic('CalendarDays', 18)}<span>When</span>
   <label>${when(d.date, { month: 'short', day: 'numeric' })}<input aria-label="Date" name=date type=date value="${d.date}" min="${today()}" required></label>
   <label>${fmt(d.time)}<input aria-label="Start time" name=time type=time value="${hm(d.time)}" required></label></div>
@@ -1085,7 +1084,7 @@ function createPage(edit = false) {
   ${!edit && d.places.length===1?`<div id=chosen-benefit>${benefit(d.places[0],d.date)}</div>`:''}
   ${edit ? '' : `${account ? preference('diet','Dietary needs',d.diet ?? account.diet,'Optional') + sharing(d.diet == null ? account : d) : '<p class=sm>Sign in to review dietary needs before sending invitations.</p>'}
     <div class=guest-permissions>${toggle('invite', 'Guests can invite friends', d.invite)}${toggle('suggest', 'Guests can suggest places', d.suggest)}</div>`}
-  </div></form>${foot(b('saveplan', edit ? 'Update plan' : account ? 'Create invitation' : 'Sign in to continue'))}`)
+  </form>${foot(b('saveplan', edit ? 'Update plan' : account ? 'Create invitation' : 'Sign in to continue'))}`)
   const field = $('#plan [name=title]')
   field.onfocus = () => {
     if (field.value === field.placeholder) setMealTitle(field, '')
@@ -1484,11 +1483,10 @@ function table() {
   const t = currentTime()
   const canShare = m.host || m.invite
   draw(`${bar('home', '', canShare ? 'share' : 'options', canShare ? 'Share' : 'Ellipsis')}<div class="pad">
- <div class=meal-overview><div class=mid><h1>${e(m.title)}</h1><div class="sm table-when">${when(m.date)} · ${fmt(t)} · <strong>${count} ${count === 1 ? 'diner' : 'diners'}</strong></div></div>
+ <div class=mid><h1>${e(m.title)}</h1><div class="sm table-when">${when(m.date)} · ${fmt(t)} · <strong>${count} ${count === 1 ? 'diner' : 'diners'}</strong></div></div>
  ${m.zone || !sorted.length ? b('map', ic('MapPin', 16) + e(areaLabel(m)), 'link mid-link') : ''}
  ${tableArt()}
  <div class=tools>${tool('in', 'PencilLine', 'My reply')}${tool('chat', 'MessageCircle', 'Chat')}${tool('map', 'Map', 'Map')}${sorted.length ? tool('vote', 'Heart', 'Vote') : ''}${tool('options', 'Ellipsis', 'More')}</div>
- </div><div class=meal-options>
  ${m.me.needsReply ? b('in', 'New date · Confirm your availability', 'btn pill') :
    m.awaiting ? '<p class="soft mid">Date changed · Waiting for ' + m.awaiting + (m.awaiting === 1 ? ' reply' : ' replies') + ' before checking tables.</p>' : ''}
  ${m.host && m.awaiting ? b('proceed', 'Continue with ' + count + ' confirmed', 'link') : ''}
@@ -1510,7 +1508,7 @@ function table() {
  <div class="between choice">${place(p, 'detail:' + p.id, status(p))}${fit(p) ? b('select:' + p.id, ic(selected === p.id ? 'CircleCheck' : 'Circle', 24, selected === p.id ? red : '#948d8e'), 'ball', `aria-pressed="${selected === p.id}" aria-label="Choose ${e(p.name)}"`) : ''}</div>${partyTerms(p) ? b('detail:' + p.id, '<span>' + e(partyTerms(p)) + '</span>' + ic('ChevronRight',15), 'party-rule') : ''}`,
    )
    .join('')}
- ${m.host && m.open.length ? privateTie() + '<div class="sm mid">Tap a restaurant for times and menus.</div>' : ''}</div></div>
+ ${m.host && m.open.length ? privateTie() + '<div class="sm mid">Tap a restaurant for times and menus.</div>' : ''}</div>
  ${m.host && !m.awaiting && sorted.length ? foot(m.open.length ? b('review', 'Review plan · ' + fmt(t)) : connected() && biltState.tables && !m.waiting ? b('liveTable','Check tables with Bilt') : b('check', 'Check tables')) : ''}`)
 }
 function ask() {
@@ -1577,7 +1575,7 @@ function options() {
 function detail() {
   const p = find(focused),
     v = fit(p)
-  draw(`${bar('table', '<b>Restaurant</b>', null)}<div class=pad><div class=restaurant-intro>${p.id.startsWith('nyc-') && !hasPhoto(p) ? '' : exploreHero(p)}<h1>${e(p.name)}</h1></div><div class=pick-details><p class=copy>${e(p.kind)} · ${e(p.address || m.area)}</p>
+  draw(`${bar('table', '<b>Restaurant</b>', null)}<div class=pad>${p.id.startsWith('nyc-') && !hasPhoto(p) ? '' : exploreHero(p)}<h1>${e(p.name)}</h1><div class=pick-details><p class=copy>${e(p.kind)} · ${e(p.address || m.area)}</p>
  ${benefit(p,m.date)}<h2>For ${m.guests.length} ${m.guests.length === 1 ? 'diner' : 'diners'}</h2><div class=soft>${e(status(p))}</div>${mealChecks(p)}${notePanel('copy')}
  ${termsPanel}
  ${p.id === 'gran' && !policyDisputed(p) ? b('menu', 'Family-style estimate · $95 each', 'link') : ''}

@@ -383,10 +383,42 @@
   padding: 10px var(--pad);
 }
 [data-screen=browse] .restaurant-search {
+  position: relative;
   margin: 0;
   min-width: 0;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
+}
+/* Reveal the bottom edge, round both ends, then close the gap at the top. */
+@media (prefers-reduced-motion: no-preference) {
+  .search-top .restaurant-search:focus-within { box-shadow: none }
+  .search-top .restaurant-search:focus-within::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border: 2px solid var(--r);
+    border-radius: 17px;
+    pointer-events: none;
+    animation: trace-search 460ms linear;
+  }
+}
+@keyframes trace-search {
+  0% {
+    clip-path: polygon(50% 100%, 50% 50%, 50% 50%, 50% 50%,
+                       50% 50%, 50% 50%, 50% 50%, 50% 100%);
+  }
+  40% {
+    clip-path: polygon(0 100%, 0 70%, 17px 50%, 17px 50%,
+                       calc(100% - 17px) 50%, calc(100% - 17px) 50%, 100% 70%, 100% 100%);
+  }
+  60% {
+    clip-path: polygon(0 100%, 0 0, 17px 0, 17px 50%,
+                       calc(100% - 17px) 50%, calc(100% - 17px) 0, 100% 0, 100% 100%);
+  }
+  100% {
+    clip-path: polygon(0 100%, 0 0, 50% 0, 50% 50%,
+                       50% 50%, 50% 0, 100% 0, 100% 100%);
+  }
 }
 [data-screen=browse] .restaurant-search input,
 .search-hint { grid-area: 1 / 2 }

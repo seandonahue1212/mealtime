@@ -399,7 +399,7 @@
     border: 2px solid var(--r);
     border-radius: 17px;
     pointer-events: none;
-    animation: trace-search 460ms linear;
+    animation: trace-search 280ms linear;
   }
 }
 @keyframes trace-search {

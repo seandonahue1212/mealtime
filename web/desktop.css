@@ -306,3 +306,17 @@ section:has(> .area-canvas) .area-canvas {
 [data-screen='cityMap']:has(> .area-canvas) { padding-bottom: 26px !important }
 [data-screen='areaPicker']:has(> .area-canvas) { grid-template-rows: auto auto auto 1fr }
 [data-screen='areaPicker'] .foot { align-self: start }
+
+/* Netlify adds its badge after the page loads. Keep the last result and
+   sticky actions above it when their columns reach the right edge. */
+body:has(#nl-badge-frame) .city-panel { padding-bottom: 54px }
+body:has(#nl-badge-frame) :is([data-screen='map'], [data-screen='inviteMap']) .foot {
+  padding-bottom: 54px;
+}
+body:has(#nl-badge-frame) section:has(.meal-overview, #plan) > .foot,
+body:has(#nl-badge-frame) :is([data-screen='invitation'], [data-screen='preview']) > .foot {
+  padding-bottom: 80px;
+}
+@media (max-width: 1180px) {
+  body:has(#nl-badge-frame) [data-screen='chat'] > .foot { padding-bottom: 80px }
+}

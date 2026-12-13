@@ -1,47 +1,10 @@
-import { diningProfile, unmatched, merchant, recommend } from '../web/dining.js'
+import { argsFor } from '../netlify/server/member.mjs'
+import { diningProfile, unmatched, merchant, recommend } from '../netlify/server/dining.mjs'
 import { venues as regular } from '../netlify/server/meal.mjs'
 import { featured } from '../web/neighborhoods.js'
 const venues = [...regular, ...featured]
 const preferredTool = { history: 'get_bilt_card_transactions', offers: 'get_offers' }
 
-// Only populate fields which a read-only tool actually advertises.
-function argsFor(tool, now, restaurant = '') {
-  const spec = tool.inputSchema || {},
-    args = {}
-  const date = (days) => {
-    const iso = new Date(now - days * 86400000).toISOString()
-    return tool.name === 'get_bilt_card_transactions' ? iso : iso.slice(0, 10)
-  }
-  for (const [k, p] of Object.entries(spec.properties || {})) {
-    const key = k.replaceAll('_', '').toLowerCase()
-    if (
-      restaurant &&
-      ['query', 'searchquery', 'searchterm', 'restaurantname', 'name'].includes(key)
-    )
-      args[k] = restaurant
-    else if (restaurant && key === 'locationname') args[k] = 'New York'
-    else if (restaurant && key === 'resultlimit') args[k] = Math.min(p.maximum || 5, 5)
-    else if (['startdate', 'fromdate', 'datefrom'].includes(key)) args[k] = date(90)
-    else if (['enddate', 'todate', 'dateto'].includes(key)) args[k] = date(0)
-    else if (['pagesize', 'limit', 'count'].includes(key))
-      args[k] = Math.min(p.maximum || 50, tool.purpose === 'search' ? 12 : 50)
-    else if (p.default != null) args[k] = p.default
-    else if (tool.purpose === 'search') {
-      if (
-        ['city', 'location', 'locationquery', 'neighborhood'].includes(key) &&
-        p.type === 'string'
-      )
-        args[k] = 'Tribeca, New York'
-      if (['latitude', 'lat'].includes(key)) args[k] = 40.717
-      if (['longitude', 'lng', 'lon'].includes(key)) args[k] = -74.007
-      if (['query', 'searchquery', 'searchterm'].includes(key)) args[k] = 'Tribeca, New York'
-    }
-    if (p.enum && !p.enum.includes(args[k])) delete args[k]
-  }
-  if (restaurant && !Object.values(args).includes(restaurant)) return null
-  if ((spec.required || []).some((k) => args[k] === undefined)) return null
-  return args
-}
 // A text-only response or error envelope must not appear as a successful check.
 function checked(value, purpose) {
   if (!value || typeof value !== 'object' || value.error || value.error_code || value.success === false)

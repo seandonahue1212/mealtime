@@ -2,7 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { create, mutate, getView, match, id, member } from '../netlify/server/meal.mjs'
 import { areaLabel, distance, nearby, radiusAtZoomZero } from '../web/area.js'
-import { rank, tied } from '../web/rank.js'
 import { purpose, start } from '../scripts/member.mjs'
 const h = id(),
   g = id(),
@@ -124,19 +123,15 @@ test('requests are automatic up to 30 minutes, including for legacy replies', ()
   member(m, g).end = 1154
   assert.equal(match(m).ask, null)
 })
-test('only group ties use history and only verified matching offers can break a tie', () => {
+test('a vote outranks a table tie and stays private', () => {
   const { m, act, join } = setup()
   join({ end: 1200 })
-  const options = () => tied(match(m).open, m.places, m.time)
-  const h1 = { amount: 123, merchantName: 'Gran Morsi' },
-    h2 = { amount: 79, merchantName: 'Pepolino' }
-  const o = [{ merchantName: 'Pepolino' }]
-  assert.equal(rank(options(), [h1], o, ['pep'])[0].id, 'gran')
-  assert.equal(rank(options(), [h1, h2], o, [])[0].id, 'gran')
-  assert.equal(rank(options(), [h1, h2], o, ['pep'])[0].id, 'pep')
-  assert.equal(rank(options(), [h1, h2], [{ merchantName: 'Other' }], ['pep'])[0].id, 'gran')
-  act(g, 'vote', { vote: 1, pid: 'pep' })
-  assert.equal(options().length, 1)
+  const open = match(m).open
+  assert.equal(open.length, 2)
+  assert.equal(open[0].pref, open[1].pref)
+  const other = open[1].pid
+  act(g, 'vote', { vote: 1, pid: other })
+  assert.equal(match(m).open[0].pid, other)
   assert.deepEqual(getView(m, h).votes, {})
 })
 test('Bilt connector uses S256 and excludes booking and payment actions', () => {

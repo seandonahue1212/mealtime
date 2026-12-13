@@ -1,3 +1,4 @@
+import { orderTiedSeats } from './dining-order.mjs'
 import { allergens } from '../../web/allergens.js'
 import { futureSeating, futureMessage } from '../../web/meal-time.js'
 import { sameVenue } from '../../web/nyc.js'
@@ -261,6 +262,7 @@ export function match(m, { includeExpired = false } = {}) {
   }
   const rank = (a, b) => Math.abs(a.time - m.time) - Math.abs(b.time - m.time) || b.pref - a.pref
   open.sort(rank)
+  orderTiedSeats(open, m, venues)
   asks.sort((a, b) => a.total - b.total || a.peak - b.peak || rank(a, b))
   const requests = open.length ? [] : (asks[0]?.requests || [])
   return { open, ask: requests[0] ?? null, requests, statuses, recoverable }

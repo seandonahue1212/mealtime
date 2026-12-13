@@ -198,7 +198,7 @@
     <footer>
       <div id="pager">
         <button class="arrow" aria-label="Previous" id="prev">←</button
-        ><span id="number" aria-live="polite">1 / 8</span
+        ><span id="number" aria-live="polite">1 / 7</span
         ><button class="arrow" aria-label="Next" id="next">→</button>
       </div>
       <a id="download" hidden download href="Mealtime-demo.mp4">Download MP4</a>
@@ -219,19 +219,18 @@
         "Start with an invitation",
         "Give everyone a say",
         "Find a time that works",
-        "Choose between good options",
         "Check the menu together",
         "Keep one plan up to date",
         "Plan your next meal",
       ];
     let page = 1;
     function draw(n) {
-      page = Math.min(8, Math.max(1, n));
+      page = Math.min(names.length, Math.max(1, n));
       $("slide").src = "slides/" + page + ".png";
       $("slide").alt = names[page - 1];
-      $("number").innerText = page + " / 8";
+      $("number").innerText = page + " / " + names.length;
       $("prev").disabled = page === 1;
-      $("next").disabled = page === 8;
+      $("next").disabled = page === names.length;
     }
     function mode(movie) {
       $("slide").hidden = $("pager").hidden = movie;

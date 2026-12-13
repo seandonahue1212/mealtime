@@ -1,5 +1,6 @@
+import { exploreOrder } from './dining-order.mjs'
 import { directoryVenue } from './nyc.mjs'
-import { sealBilt, restoreBilt, biltConfig, authorize, memberState, liveMember, privateRecommendations, finishLogin, disconnectBilt,
+import { sealBilt, restoreBilt, biltConfig, authorize, memberState, liveMember, finishLogin, disconnectBilt,
   availability, lookup, applyLookup, previewBooking, reserve, cartFor } from './bilt.mjs'
 import { begin, callback, flowCookie, identify, whopConfig } from './whop.mjs'
 import { whopSignIn, deviceCode, redeemDevice } from './accounts.mjs'
@@ -112,6 +113,10 @@ async function queued(k, run) {
   }
 }
 
+function accountFeed(account) {
+  return exploreOrder(venues, hash(account.key), account.profile.cuisine)
+}
+
 async function api(x, req, res, ip) {
   const auth = session(req.headers.cookie)
   const store = accountStore(x, auth)
@@ -122,17 +127,6 @@ async function api(x, req, res, ip) {
     check(count < 15, 'Please wait a minute.')
     rate.set(bucket, count + 1)
   }
-  // This read may wait on Bilt. Keep sign-out, disconnect and saves independent.
-  if (x.action === 'biltRecommendations') {
-    const account = store && (await read(store))?.data
-    if (!account || !authenticated(account, auth) || x.username !== account.username) return {}
-    check(typeof x.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date))
-    await restoreBilt(auth, account)
-    const recommendations = await privateRecommendations(auth.token, x.date, account.profile.cuisine)
-    const current = (await read(store))?.data
-    const box = a => a?.sessions.find(s => s.token === auth.token)?.bilt
-    return authenticated(current, auth) && box(current) === box(account) ? recommendations : {}
-  }
   return queued(store, async () => {
     const snap = store && await read(store)
     if (loggingIn) {
@@ -140,7 +134,7 @@ async function api(x, req, res, ip) {
         redeemDevice(snap?.data, x.device) : await signIn(x, snap?.data)
       await save(store, account, snap?.etag)
       setSession(res, cloud, account, token)
-      return dashboard(account, read)
+      return { ...await dashboard(account, read), feed: accountFeed(account) }
     }
     const account = authenticated(snap?.data, auth) ? snap.data : null
     if (account && (x.action === 'session' || x.action.startsWith('bilt'))) await restoreBilt(auth, account)
@@ -149,7 +143,12 @@ async function api(x, req, res, ip) {
       await save(store, account, snap.etag)
       return result
     }
-    if (x.action === 'session') return { ...(account ? await dashboard(account, read) : { account: null }), whop: !!whop, bilt: account ? memberState(auth.token) : biltConfig }
+    if (x.action === 'session') return {
+      ...(account ? await dashboard(account, read) : { account: null }),
+      ...(x.feed && account ? { feed: accountFeed(account) } : {}),
+      whop: !!whop,
+      bilt: account ? memberState(auth.token) : biltConfig,
+    }
     if (x.action === 'signout') {
       if (account) {
         disconnectBilt(auth.token)
@@ -170,7 +169,7 @@ async function api(x, req, res, ip) {
       return { code }
     }
     if (x.action === 'biltState') return memberState(auth.token)
-    if (x.action === 'biltStart') return saveBilt(authorize(auth.token, x.mid, x.scope))
+    if (x.action === 'biltStart') return saveBilt(authorize(auth.token, x.mid))
     if (x.action === 'biltDisconnect') {
       disconnectBilt(auth.token)
       return saveBilt(memberState(auth.token))
@@ -187,7 +186,7 @@ async function api(x, req, res, ip) {
     if (x.action === 'profile') {
       updateProfile(account, x)
       await save(store, account, snap.etag)
-      return { account: publicProfile(account) }
+      return { account: publicProfile(account), feed: accountFeed(account) }
     }
     // Reserve a dashboard entry before committing a new seat. Reads verify membership.
     async function remember(mid) {

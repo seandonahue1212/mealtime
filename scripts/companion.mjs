@@ -10,6 +10,7 @@ let login,
   owner,
   active = false
 const cartStatus = async () => verifySession(await sessionInfo(cart.sessionId),cart)
+const tableTool = tool => ['search','availability'].includes(tool.purpose)
 const valid = () => member && Date.now() < member.until
 setInterval(() => {
   if (!valid()) member = null
@@ -59,10 +60,6 @@ createServer(async (req, res) => {
       res.setHeader('Content-Type', 'text/html; charset=utf-8')
       return res.end(await readFile(new URL('./host.html', import.meta.url)))
     }
-    if (path === '/rank.js') {
-      res.setHeader('Content-Type', 'text/javascript')
-      return res.end(await readFile(new URL('../web/rank.js', import.meta.url)))
-    }
     // The event allows one loopback callback. Only relay app flows to fixed origins.
     if (path === '/callback') {
       const state = url.searchParams.get('state') || ''
@@ -110,12 +107,10 @@ createServer(async (req, res) => {
       return send({})
     }
     if (path === '/state')
-      return send({ tools: valid() ? member.tools : null, checkout: !!cart })
+      return send({ tools: valid() ? member.tools.filter(tableTool) : null, checkout: !!cart })
     if (path === '/read' && valid()) {
-      const session = member
-      const data = await session.read(x.name, x.args)
-      const purpose = session.tools.find((t) => t.name === x.name)?.purpose
-      if (['history', 'search', 'offers'].includes(purpose)) (session.manual ??= {})[purpose] = data
+      if (!member.tools.some(t => t.name === x.name && tableTool(t))) return send({}, 403)
+      const data = await member.read(x.name, x.args)
       return send({ data })
     }
     if (path === '/checkout' && !active) {

@@ -8,7 +8,7 @@ import { cityTile } from '../netlify/server/nyc.mjs'
 import { venues } from '../netlify/server/meal.mjs'
 import { cell } from '../netlify/server/discover.mjs'
 import { sources } from '../scripts/venue-photos.mjs'
-import { diningProfile } from '../web/dining.js'
+import { diningProfile, recommend } from '../netlify/server/dining.mjs'
 import { entreeTier } from '../web/menu-guide.js'
 import { nearbyCycle, wheelGlide } from '../web/neighborhood-wheel.js'
 
@@ -90,7 +90,9 @@ test('private visit and benefit caps also apply to the opening feed', () => {
     [],
   )
   assert.equal(profile.benefits.length, 4)
-  const result = order(all, areas[0], 13, profile, new Date().toISOString().slice(0, 10), '', 3)
+  const day = new Date().toISOString().slice(0, 10)
+  const ids = recommend(all, profile, day).map(p => p.id || 'featured-' + p.photo)
+  const result = order(all, areas[0], 13, ids, day, '', 3)
   assert.ok(!picks.includes(result[0]))
   assert.ok(result.filter((p) => picks.includes(p)).length <= 1)
   assert.ok(!JSON.stringify(result).includes('Private perk'))

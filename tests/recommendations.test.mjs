@@ -5,6 +5,7 @@ import {
   biltConfig,
   disconnectBilt,
   finishLogin,
+  liveMember,
   memberState,
   privateRecommendations,
 } from '../netlify/server/bilt.mjs'
@@ -86,14 +87,15 @@ test('Bilt consent is bound to one login and only its ranking signals are reused
   }
   const read = () => privateRecommendations(token, '2026-12-12', '')
   await login('tables')
-  assert.equal(memberState(token).personalized, false)
+  assert.equal(liveMember(token).scope, null)
   assert.deepEqual(await read(), {})
   assert.deepEqual(calls, [])
   await login('offers')
   assert.deepEqual(await read(), { sources: { offers: 'checked' } })
   assert.deepEqual(calls, ['get_offers'])
   await login('historyAndOffers')
-  assert.equal(memberState(token).personalized, true)
+  assert.equal(liveMember(token).scope, 'historyAndOffers')
+  assert.ok(!('personalized' in memberState(token)))
   const [result, second] = await Promise.all([read(), read()])
   assert.equal(result.order[0], 'pep')
   assert.deepEqual(result.sources, { history: 'checked', offers: 'checked' })

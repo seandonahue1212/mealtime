@@ -9,6 +9,7 @@ xcuserdata/
 *.xcuserstate
 
 # Private planning notes and local production artifacts
+docs/private/
 MEALTIME-PLAN.md
 output/mockups/
 output/playwright/

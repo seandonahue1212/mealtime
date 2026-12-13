@@ -18,7 +18,7 @@ Friends see an invitation before they sign in. Sam can use Whop in a browser or 
 
 One White Street has a $2,500 minimum at six. Gran Morsi recommends family style for six and requires it for twelve. String Browser checks these rules against the restaurants’ own pages. The group sees the price impact without seeing individual budgets.
 
-Bilt found nine OpenTable seating times for two at Gran Morsi during live testing. For this six-person example we use an illustrative 7:45 seating. With consent, a Bilt member can also use dining history and eligible offers to break a tie. That part has synthetic test coverage.
+Bilt found nine OpenTable seating times for two at Gran Morsi during live testing. For this six-person example we use an illustrative 7:45 seating.
 
 **1:30–2:10 · The private decision**
 
@@ -42,7 +42,7 @@ Friends save the plan to their calendars. Dinner clubs could pay $5 per month th
 
 ## Questions
 
-**What would improve Bilt support?** A shared restaurant ID across transactions, offers and availability, plus an eligibility check for each location. A reservation-linked merchant cart could let people pay their own shares.
+**What would improve Bilt support?** A temporary hold could keep seats available while guests reply. A reservation-linked merchant cart could let people pay their own shares.
 
 **What works today?** Two independent browser sessions share updates through Netlify Server and Blobs. Menus update automatically. Saved selections are labeled. Bilt’s hosted guest checkout showed $95 for one diner and $570 for six in staging. The partner API confirmed the six-person cart was still open and unpaid after review.
 

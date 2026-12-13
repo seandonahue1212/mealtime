@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { diningProfile, benefitFor, recommend, validateProfile } from '../web/dining.js'
+import { diningProfile, benefitFor, recommend, validateProfile } from '../netlify/server/dining.mjs'
 import { seal, unseal } from '../web/transfer.js'
 import { venues, venue } from '../netlify/server/meal.mjs'
 import { collect } from '../scripts/personalize.mjs'

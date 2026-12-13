@@ -5,7 +5,7 @@ import { neighborhood } from './districts.js'
 import { featuredKey, areas, localCatalog, period, serviceScore } from './neighborhoods.js'
 import { distance } from './area.js'
 import { neighborhoodWheel, closeNeighborhoodWheel } from './neighborhood-wheel.js'
-import { recommend } from './dining.js'
+import { defaultOrder } from './dining.js'
 
 const geoOK = (p) =>
   p &&
@@ -45,23 +45,22 @@ function hourAt(p, now) {
     }).format(now),
   )
 }
-export function order(list, center, hour, profile, day, cuisine, limit = 10) {
+export function contextScore(p, center, slot) {
+  return serviceScore(p, slot) - Math.min(10, 2.35 * (distance(center, p) ?? 1.2)) + (p.photo ? 1 : 0)
+}
+export function order(list, center, hour, ids, day, cuisine, limit = 10) {
   const slot = period(hour)[0]
-  // Combine private ranking signals with local distance without sending GPS to Bilt.
-  return recommend(
-    list,
-    profile ? { ...profile, extra: [] } : null,
-    day,
-    Date.now(),
-    cuisine,
-    (p) =>
-      serviceScore(p, slot) - Math.min(10, 2.35 * (distance(center, p) ?? 1.2)) + (p.photo ? 1 : 0),
-    limit,
-  )
+  const ranked = defaultOrder(list, day, cuisine, p => contextScore(p, center, slot), list.length)
+  if (ids?.length) {
+    const positions = new Map(ids.map((id,i) => [id,i]))
+    const pos = p => positions.get(p.id || 'featured-' + p.photo) ?? ids.length
+    ranked.sort((a,b) => pos(a) - pos(b))
+  }
+  return ranked.slice(0,limit)
 }
 // Keep the chosen neighborhood first. Beyond it, prioritize proximity while
 // still ranking restaurants within each half-mile band by dining preferences.
-export function feedOrder(list, center, district, hour, profile, day, cuisine) {
+export function feedOrder(list, center, district, hour, feed, day, cuisine) {
   const bands = new Map()
   for (const place of list) {
     if (!hasPhoto(place)) continue
@@ -74,7 +73,9 @@ export function feedOrder(list, center, district, hour, profile, day, cuisine) {
   }
   return [...bands.keys()].sort((a, b) => a - b).flatMap((band) => {
     const places = bands.get(band)
-    return order(places, center, hour, profile, day, cuisine, places.length)
+    const ids = band === 0 && district && feed?.date === day && feed.slot === period(hour)[0]
+      ? feed.order[district] : null
+    return order(places, center, hour, ids, day, cuisine, places.length)
   })
 }
 export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, watchVenues }) {
@@ -269,7 +270,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
       s.status.innerHTML = '<p>No reservable restaurants with photos nearby. Try another neighborhood.</p>' + b('around','Choose area','link')
     }
   }
-  function show(catalog, profile, day, cuisine, area) {
+  function show(catalog, feed, day, cuisine, area) {
     if (!locationRequest) locate(true)
     const center = selected || saved ||
       areas.find((a) => area?.toLowerCase().includes(a.label.toLowerCase())) || areas[0]
@@ -278,14 +279,13 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
       a.lat === center.lat && a.lon === center.lon)?.label || neighborhood(center)
     const hour = hourAt(center, new Date())
     const slot = period(hour)
-    const key = JSON.stringify([profile?.at, day, cuisine, center.label, center.lat, center.lon, slot[0], locating])
+    const key = JSON.stringify([feed?.order[district], day, cuisine, center.label, center.lat, center.lon, slot[0], locating])
     if (!state || state.key !== key) {
       state = {
         key,
         center,
         district,
-        profile,
-        remaining: feedOrder(bookable(exploreCatalog(catalog)), center, district, hour, profile, day, cuisine),
+        remaining: feedOrder(bookable(exploreCatalog(catalog)), center, district, hour, feed, day, cuisine),
         shown: [],
         scroll: 0,
       }
@@ -351,12 +351,6 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
   return {
     show,
     leave,
-    clearDining() {
-      if (state?.profile) {
-        leave()
-        state = null
-      }
-    },
     locationPage,
     resume() {
       if (!locating && app.querySelector('[data-locating]')) go('explore')

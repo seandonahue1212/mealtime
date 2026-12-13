@@ -74,7 +74,7 @@ for i,(h,b) in enumerate(steps):
  print(i,end)
 rule(503)
 label(38,530,'What the judges can try','Display',20)
-rows=[('Menus','Open a restaurant to see dishes, prices and group policies.'),('Vert  /  UI & UX','Answer privately on one phone and watch the host’s shortlist update on another.'),('Bilt  /  Optional','Break ties with dining history and offers. Review a staging cart.'),('Netlify','Join on a Netlify site and watch Netlify Server sync the table over WebSockets.'),('EEG  /  Grand Prize','Start a meal on a laptop and scan the invitation on a phone.')]
+rows=[('Menus','Open a restaurant to see dishes, prices and group policies.'),('Vert  /  UI & UX','Answer privately on one phone and watch the host’s shortlist update on another.'),('Bilt  /  Optional','Check available tables and review a staging cart.'),('Netlify','Join on a Netlify site and watch Netlify Server sync the table over WebSockets.'),('EEG  /  Grand Prize','Start a meal on a laptop and scan the invitation on a phone.')]
 for i,(a,b) in enumerate(rows):
  y=554+i*21
  label(38,y,a,'Bold',10.3,ink)
@@ -82,7 +82,7 @@ for i,(a,b) in enumerate(rows):
  label(151,y,b,'Main',10.3,muted)
 rule(661)
 label(38,685,'WHAT WOULD MAKE BOOKING EASIER?','Bold',9,accent)
-wrap(38,707,'A shared restaurant ID would connect Bilt transactions, offers and table availability. A temporary hold would protect the table while a guest replies. A reservation-linked cart could let diners pay separately.',535,11.5,15.4)
+wrap(38,707,'A temporary hold would keep the table available while a guest replies. A reservation-linked cart could let diners pay separately.',535,11.5,15.4)
 label(38,756,'The video uses example times. Guests can join without Bilt. The host books directly with the restaurant.','Main',9.4,muted)
 x=38
 for title,url in [('One White Street FAQ','https://onewhitestreetnyc.com/faqs'),('Gran Morsi menu','https://www.granmorsi.com/menu'),('Group booking terms','https://www.opentable.com/r/gran-morsi-new-york')]:

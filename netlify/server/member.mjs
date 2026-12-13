@@ -148,19 +148,9 @@ export async function resumeMember(saved) {
     lastCalls = lastCalls.filter((t) => t > now - 60000)
     if (lastCalls.length >= 50) throw Error('Wait a minute before checking again.')
     lastCalls.push(now)
-    const r = await rpc('tools/call', { name, arguments: args })
-    return (
-      r.structuredContent ??
-      r.content
-        .filter((c) => c.type === 'text')
-        .map((c) => {
-          try {
-            return JSON.parse(c.text)
-          } catch {
-            return c.text
-          }
-        })
-    )
+    const { method, params } = toolRequest(name, args)
+    const r = await rpc(method, params)
+    return decodeToolResult(r)
   }
   const member = {
     tools,
@@ -178,4 +168,57 @@ export async function resumeMember(saved) {
   }
   credentials.set(member, () => ({ access_token, until, session, version, seq, tools, booking, lastCalls }))
   return member
+}
+
+export function toolRequest(name, args) {
+  return { method: 'tools/call', params: { name, arguments: args } }
+}
+
+// Only populate fields which a read-only tool actually advertises.
+export function argsFor(tool, now, restaurant = '') {
+  const spec = tool.inputSchema || {},
+    args = {}
+  const date = (days) => {
+    const iso = new Date(now - days * 86400000).toISOString()
+    return tool.name === 'get_bilt_card_transactions' ? iso : iso.slice(0, 10)
+  }
+  for (const [k, p] of Object.entries(spec.properties || {})) {
+    const key = k.replaceAll('_', '').toLowerCase()
+    if (
+      restaurant &&
+      ['query', 'searchquery', 'searchterm', 'restaurantname', 'name'].includes(key)
+    )
+      args[k] = restaurant
+    else if (restaurant && key === 'locationname') args[k] = 'New York'
+    else if (restaurant && key === 'resultlimit') args[k] = Math.min(p.maximum || 5, 5)
+    else if (['startdate', 'fromdate', 'datefrom'].includes(key)) args[k] = date(90)
+    else if (['enddate', 'todate', 'dateto'].includes(key)) args[k] = date(0)
+    else if (['pagesize', 'limit', 'count'].includes(key))
+      args[k] = Math.min(p.maximum || 50, tool.purpose === 'search' ? 12 : 50)
+    else if (p.default != null) args[k] = p.default
+    else if (tool.purpose === 'search') {
+      if (
+        ['city', 'location', 'locationquery', 'neighborhood'].includes(key) &&
+        p.type === 'string'
+      )
+        args[k] = 'Tribeca, New York'
+      if (['latitude', 'lat'].includes(key)) args[k] = 40.717
+      if (['longitude', 'lng', 'lon'].includes(key)) args[k] = -74.007
+      if (['query', 'searchquery', 'searchterm'].includes(key)) args[k] = 'Tribeca, New York'
+    }
+    if (p.enum && !p.enum.includes(args[k])) delete args[k]
+  }
+  if (restaurant && !Object.values(args).includes(restaurant)) return null
+  if ((spec.required || []).some((k) => args[k] === undefined)) return null
+  return args
+}
+
+// MCP permits structuredContent or JSON serialized in text blocks.
+export function decodeToolResult(r) {
+  if (!r || r.isError) throw Error('Bilt could not run that request.')
+  return r.structuredContent ?? (r.content || [])
+    .filter(c => c.type === 'text')
+    .map(c => {
+      try { return JSON.parse(c.text) } catch { return c.text }
+    })
 }

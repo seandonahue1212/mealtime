@@ -88,7 +88,6 @@ export function memberState(token) {
   return {
     ...biltConfig,
     connected: !!member,
-    personalized: !!member?.scope,
     until: member?.until,
     tables: ['search', 'availability'].every((purpose) =>
       member?.tools.some((t) => t.purpose === purpose),

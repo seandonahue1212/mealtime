@@ -228,7 +228,6 @@
   </main>
 
   <script type="module">
-    import { rank, evidence } from './rank.js'
     const $ = (id) => document.getElementById(id),
       panel = $('panel'),
       status = $('status')
@@ -269,10 +268,7 @@
     if (hash.startsWith('plan=')) sessionStorage.meal = decodeURIComponent(hash.slice(5))
     history.replaceState(null, '', '/')
     let data = JSON.parse(sessionStorage.meal || '{}'),
-      places = data.places || [],
-      historyData = [],
-      offers = [],
-      verified = []
+      places = data.places || []
     const state = await post('state')
     if (data.checkout || returned) {
       $('title').textContent = 'Bilt Checkout'
@@ -324,7 +320,7 @@
       node(
         panel,
         'small',
-        'For personalized recommendations, connect Bilt in Mealtime on this laptop. Leave the companion running during sign-in.',
+        'Leave the companion running while you connect Bilt in Mealtime.',
       )
       if (state.tools?.length === 0)
         status.textContent =
@@ -333,7 +329,7 @@
         node(
           panel,
           'p',
-          'Bilt grants account management access. This companion only reads dining information, transactions and offers. Nothing is booked here.',
+          'Bilt grants account management access. This companion only searches restaurants and checks availability. Nothing is booked here.',
         ).className = 'terms'
         button(panel, 'Connect Bilt', async () => (location.href = (await post('connect')).url))
         if (hash === 'failed')
@@ -343,49 +339,9 @@
           await post('disconnect')
           location.reload()
         })
-        const update = () => {
-          const l = $('list')
-          l.replaceChildren()
-          if (!places.length) return
-          node(l, 'h2', 'Your dining matches')
-          const options = rank(places, historyData, offers, verified)
-          for (const p of options) {
-            const row = node(l, 'article', '')
-            node(row, 'h3', p.name)
-            node(
-              row,
-              'small',
-              p.visits +
-                ' matching ' +
-                (p.visits === 1 ? 'charge' : 'charges') +
-                (p.eligible ? ' · eligible offer' : ''),
-            )
-            const matches = evidence(offers, p, true)
-            if (matches.length) {
-              node(l, 'pre', matches.join('\n').slice(0, 2000))
-              button(
-                row,
-                p.eligible
-                  ? 'Clear eligibility'
-                  : 'I verified location, dates, minimum and card terms',
-                () => {
-                  verified = p.eligible ? verified.filter((id) => id !== p.id) : [...verified, p.id]
-                  update()
-                },
-              )
-            }
-          }
-          node(
-            l,
-            'small',
-            'Exact merchant names only. Check the branch before choosing. If counts and eligibility tie, choose either in the app.',
-          )
-        }
         for (const t of state.tools) {
           const box = node($('tools'), 'details', '')
           const label = {
-            history: 'Past spending',
-            offers: 'Member offers',
             availability: 'Check tables',
             search: 'Find restaurants',
           }[t.purpose]
@@ -445,30 +401,11 @@
                 query[k] = input.type === 'number' ? input.valueAsNumber : input.value
             }
             const v = (await post('read', { name: t.name, args: query })).data
-            if (t.purpose === 'history') historyData = v
-            else if (t.purpose === 'offers') {
-              offers = v
-              verified = []
-            } else {
-              result.replaceChildren()
-              node(result, 'pre', JSON.stringify(v, null, 2).slice(0, 16000))
-            }
-            update()
-            if (t.purpose === 'history' || t.purpose === 'offers') {
-              // A successful MCP transport may still contain a provider error.
-              // Keep the response and all transaction details out of the status.
-              const rows = Array.isArray(v) ? v : [v]
-              const issue = rows.find(r => r?.success === false || r?.error || r?.error_code)
-              status.textContent = issue?.error_code === 'CARD_NOT_FOUND' ?
-                'Bilt couldn’t find a card for this request. You can still check tables.' :
-                issue ? label + ' unavailable.' :
-                !rows.length ? label + ' returned no results.' :
-                rows.every(r => typeof r === 'string') ? label + ' returned text only.' :
-                label + ' checked.' + (places.length ? ' See matching restaurants below.' : '')
-            } else status.textContent = label + ' updated. Check the results below.'
+            result.replaceChildren()
+            node(result, 'pre', JSON.stringify(v, null, 2).slice(0, 16000))
+            status.textContent = label + ' updated. Check the results below.'
           })
         }
-        update()
       }
     }
   </script>

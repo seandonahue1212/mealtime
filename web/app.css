@@ -215,7 +215,7 @@
 #profileForm .btn {
   margin-top: 22px;
 }
-/* Private dining picks */
+/* Places to try */
 .pick-shelf {
   margin-top: clamp(10px, 2dvh, 22px);
 }
@@ -320,10 +320,6 @@
   margin-top: 10px;
   color: var(--b);
   user-select: all;
-}
-#diningImport input {
-  text-transform: uppercase;
-  letter-spacing: 1px;
 }
 [data-screen='pick'] .link {
   width: 100%;

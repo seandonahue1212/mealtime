@@ -291,7 +291,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     if (s.city) {
       s.status.textContent = ''
       if (s.city.loading) {
-        if (!s.shown.length) s.status.textContent = 'Finding restaurants with photos…'
+        if (!s.shown.length) s.status.textContent = 'Finding restaurants'
         return
       }
       if (s.city.error && !s.list.querySelector('.venue-row')) {

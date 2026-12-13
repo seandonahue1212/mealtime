@@ -4,7 +4,7 @@ import { cityFeed } from '../web/city-feed.js'
 import { cityForArea } from '../netlify/server/cities.mjs'
 import rows from '../web/us-cities.json' with { type: 'json' }
 
-test('city pages keep the original results and finish the nearest towns before widening', async t => {
+test('city pages keep the original results and finish the nearest towns', async t => {
   const center = cityForArea('Cockrell Hill, TX')
   const calls = []
   const listing = (n, photo = n) => ({
@@ -118,7 +118,7 @@ test('Royal Pines follows Asheville addresses, retries limits and reaches beyond
   assert.equal(cityFeed(center, () => {}), feed)
 })
 
-test('Carrollwood continues past 19 nearby towns, reusing more distant photos before fetching new towns', async t => {
+test('Carrollwood stops at the selected boundary even when nearby listings suggest more distant branches', async t => {
   const center = cityForArea('Carrollwood, FL')
   const tampa = cityForArea('Tampa, FL')
   const palmRiver = cityForArea('Palm River-Clair Mel, FL')
@@ -164,20 +164,19 @@ test('Carrollwood continues past 19 nearby towns, reusing more distant photos be
   assert.equal(calls.length, 20)
   assert.equal(feed.radius, 12)
   assert.deepEqual(ids(), ['us-fl-1','us-fl-2'])
-  await feed.widen()
-  assert.equal(feed.radius, 18)
-  assert.equal(calls.length, 20)
-  assert.deepEqual(ids(), ['us-fl-1','us-fl-2','us-fl-3'])
-  await feed.more(center)
-  assert.equal(calls.at(-1), palmRiver.cityId)
-  assert.deepEqual(ids(), ['us-fl-1','us-fl-2','us-fl-3','us-fl-4'])
-  while (feed.hasMore) await feed.more()
-  assert.equal(feed.radius, 18)
+  assert.ok(!calls.includes(palmRiver.cityId))
+  assert.equal(feed.listings.some(p => p.id === outer.id), false)
   assert.ok(!calls.includes(savannah.cityId))
   assert.ok(!calls.includes(outside.cityId))
   assert.equal(new Set(calls).size, calls.length)
   assert.equal(feed.localCount, 1)
-  assert.deepEqual(ids(), ['us-fl-1','us-fl-2','us-fl-3','us-fl-4'])
+  const selected = cityFeed({...center,radius:18}, () => {})
+  await selected.ready
+  while (selected.hasMore) await selected.more()
+  assert.equal(selected.radius,18)
+  assert.ok(calls.includes(palmRiver.cityId))
+  assert.deepEqual(selected.places.map(p=>p.id), ['us-fl-1','us-fl-2','us-fl-3','us-fl-4'])
+  assert.deepEqual(ids(), ['us-fl-1','us-fl-2'])
 })
 
 test('switching cities can reuse an exact locality while new results are pending', async t => {

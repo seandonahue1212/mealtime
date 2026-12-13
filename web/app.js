@@ -2347,9 +2347,6 @@ async function action(cmd, source) {
   switch (a) {
     case 'explore':
       return screen === 'home' ? push('explore') : go('explore')
-    case 'widen':
-      if (screen === 'explore') void explore.city()?.widen()
-      return
     case 'browse':
       return push('browse')
     case 'manual': {

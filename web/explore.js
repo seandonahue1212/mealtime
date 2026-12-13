@@ -423,11 +423,6 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
       void s.city.more()
       return
     }
-    if (s.city) {
-      s.radius.textContent = s.city.radius === 12 ? '' : 'Within ' + s.city.radius + ' mi'
-      s.widen.hidden = !s.city.atBoundary || !s.city.nextRadius || s.city.rejected || s.city.loading
-      if (!s.widen.hidden) s.widen.textContent = 'Widen to ' + s.city.nextRadius + ' mi'
-    }
     if (s.lift) return
     const waiting = s.ready.length || s.city?.loading
     // A fast fling can reach the bottom before the pan mounts. Reserve its
@@ -440,10 +435,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     }
     s.status.textContent = ''
     if (waiting || s.remaining.length || s.ready.length) return
-    if (s.rows.length) {
-      if (s.city && !s.widen.hidden) s.status.innerHTML = b('widen', s.widen.textContent, 'link')
-      return
-    }
+    if (s.rows.length) return
     if (s.city?.listings.length) {
       s.status.innerHTML = '<p>More restaurants are available without photos.</p>' +
         b('browse', 'See restaurants', 'link') + manual
@@ -507,8 +499,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
         '</h1><div class="ctr explore-tools">' +
         b('cityMap',ic('Map',18)+'Map','link city-link','aria-label="' + e(city ? center.label : 'NYC') + ' restaurant map"') +
         b('browse', ic('Search', 18) + 'Search', 'link city-link', 'aria-label="Search restaurants"') + '</div>' +
-        (city ? '<div class="ctr row search-radius"><span class="sm"></span>' +
-          b('widen', '', 'link', 'hidden') + '</div>' : '') + '</header>' +
+        '</header>' +
         '<div class=feed-list></div><div class="feed-status sm" role=status></div></div>' +
         '<div class="explore-dock pad">' +
         b('joinLink', ic('Link', 18) + 'Join a table', 'btn pill ghost') +
@@ -541,8 +532,6 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
       for (const row of s.rows) observeRow(row)
     }
     if (city) {
-      s.radius = app.querySelector('.search-radius span')
-      s.widen = app.querySelector('.search-radius button')
       function append() {
         if (s !== state || !s.list.isConnected) return
         const start = s.received || 0

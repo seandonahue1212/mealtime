@@ -124,50 +124,29 @@ export function cityFeed(city, warmMenu, preferences = () => ({})) {
     link.href = 'https://resizer.otstatic.com'
     document.head.append(link)
   }
-  const listeners = new Set(), previews = new Map(), deferred = []
+  const listeners = new Set(), previews = new Map()
   const update = () => listeners.forEach(fn => fn())
-  let after = -1, neighbors = [], eager = 0
+  let neighbors, eager = 0
   const feed = {
     // Search can use a verified street address immediately. Only restaurants
     // with usable photos are eligible for the visual feed.
     listings: [], places: [], radius: initial,
     loading: true, hasMore: true, atBoundary: false, until: Infinity,
-    get nextRadius() {
-      return feed.radius < maxExploreMiles ? Math.min(maxExploreMiles, feed.radius + 6) : null
-    },
-    async widen() {
-      if (!feed.atBoundary || !feed.nextRadius || feed.loading || feed.rejected) return
-      after = feed.radius
-      feed.radius = feed.nextRadius
-      feed.atBoundary = false
-      feed.hasMore = true
-      return feed.more()
-    },
     async more() {
       if (feed.loading || !feed.hasMore) return
       feed.loading = true
       feed.until = Infinity
       update()
       try {
-        const first = after < 0
-        const pending = []
-        const before = feed.listings.length
-        if (!neighbors.length) {
-          neighbors = (await loadCities()).nearby(city, Infinity, { after, radius:feed.radius })
+        const first = !neighbors
+        if (first) {
+          neighbors = (await loadCities()).nearby(city, Infinity, { radius:feed.radius })
             .filter(p => p.cityId !== cityId)
-          after = feed.radius
-          deferred.sort((a,b) => a.miles - b.miles)
-          while (deferred.length && deferred[0].miles <= feed.radius) {
-            pending.push(add(deferred.shift().entry))
-          }
-        }
-        if (!first) {
+        } else {
           const areas = new Set(feed.listings.map(p => p.area))
           neighbors.sort((a,b) => Number(areas.has(b.label)) - Number(areas.has(a.label)))
         }
-        if (before === feed.listings.length && neighbors.length)
-          pending.push(...neighbors.splice(0, first ? 2 : 1).map(town => collect(town.cityId)))
-        await Promise.all(pending)
+        await Promise.all(neighbors.splice(0, first ? 2 : 1).map(town => collect(town.cityId)))
         feed.atBoundary = !neighbors.length
         feed.hasMore = !feed.rejected && !feed.atBoundary
       } catch {
@@ -219,7 +198,6 @@ export function cityFeed(city, warmMenu, preferences = () => ({})) {
           if (miles == null) {
             if (!city.radius && place.reviewed && place.area === city.label) pending.push(add(entry))
           } else if (miles <= feed.radius) pending.push(add(entry))
-          else if (miles <= maxExploreMiles) deferred.push({entry, miles})
         }
         // The server can enrich a branch later in the same stream. Accept
         // only IDs that have already passed the branch and range checks.
@@ -229,9 +207,6 @@ export function cityFeed(city, warmMenu, preferences = () => ({})) {
           if (branch) {
             warmMenu(branch, menu)
             update()
-          } else {
-            const held = deferred.find(item => item.entry.place.id === menuFor)
-            if (held) held.entry = {...held.entry, menu}
           }
         }
       })

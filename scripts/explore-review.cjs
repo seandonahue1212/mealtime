@@ -621,13 +621,13 @@ async function run() {
     assert.deepEqual(expanded.slice(0,10), [...initial,'Table 10'])
     assert.equal(expanded.length, 10)
     assert.ok(!requests.includes('4880296'))
-    assert.equal(await page.locator('main .search-radius span').isVisible(), false)
+    assert.equal(await page.locator('main .search-radius, main [data-a=widen]').count(), 0)
     assert.doesNotMatch(await page.locator('main').innerText(), /Within 12 mi/)
     assert.match(await rows.nth(3).innerText(), /Dallas, TX.* mi/)
     assert.equal(await page.locator('main .nearby-label').count(), 1)
     assert.equal(await page.locator('main .nearby-label + button strong').innerText(), initial[3])
     assert.equal(await location.innerText(),'Cockrell Hill')
-    // Carrollwood used to stop after the 19 towns within 12 miles.
+    // Scrolling past the last nearby result must not fetch the next town.
     const florida = []
     await page.route('**/city-restaurants?*', async route => {
       const cityId = new URL(route.request().url()).searchParams.get('city')
@@ -651,16 +651,11 @@ async function run() {
     assert.equal(local.length, 44)
     assert.equal(florida.length, 20)
     await scroll(100000)
-    const widen = page.locator('main .feed-status [data-a=widen]')
-    await widen.waitFor()
-    assert.equal(await widen.innerText(), 'Widen to 18 mi')
-    assert.equal(florida.length,20)
-    await widen.click()
-    await rows.nth(45).waitFor({state:'attached'})
-    assert.equal(await page.locator('main .search-radius span').innerText(), 'Within 18 mi')
-    assert.equal(florida[20], '1254387')
-    assert.deepEqual((await namesInFeed()).slice(0,44), local)
-    assert.equal(await page.locator('main .nearby-label').count(), 1)
+    await noFooter()
+    assert.equal(await page.locator('main .search-radius, main [data-a=widen]').count(), 0)
+    assert.doesNotMatch(await page.locator('main').innerText(), /Widen to|Within 12 mi/)
+    assert.equal(florida.length, 20)
+    assert.deepEqual(await namesInFeed(), local)
     assert.equal(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       true,

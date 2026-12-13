@@ -17,7 +17,7 @@ import { WebSocketServer } from 'ws'
 import QR from 'qrcode'
 import { create, check, getView, mutate, venues, member, policyStatus } from './meal.mjs'
 import {
-  session, accountStore, authenticated, signIn, setSession, updateProfile,
+  session, accountStore, authenticated, signIn, setSession, updateProfile, oldAccountStore, verifyOldAccount,
   guestSession, upgradeAccount, publicProfile, dinerKey, dashboard,
 } from './accounts.mjs'
 import { cachedPolicy, checkPolicy, menuService, seedRefresh, syncPolicies } from './string.mjs'
@@ -352,7 +352,7 @@ async function api(x, req, res, ip) {
   }
   const store = accountStore(x, guest?null:auth)
   const loggingIn = x.action === 'signup' || x.action === 'signin'
-  if (loggingIn || guest) {
+  if (loggingIn || guest || x.action === 'linkEmail') {
     const bucket = (guest?'guest:':'login:') + ip
     const count = rate.get(bucket) || 0
     check(count < (guest?45:15), 'Please wait a minute.')
@@ -360,6 +360,43 @@ async function api(x, req, res, ip) {
   }
   return queued(store, async () => {
     const snap = store && await read(store)
+    // Legacy accounts stay at their original key so sessions, push devices
+    // and existing meals survive. Only a password check can bind an address.
+    if (x.action === 'linkEmail') {
+      const old = oldAccountStore(x.oldUsername)
+      return queued(old, async () => {
+        const prior = await read(old)
+        await verifyOldAccount(x, prior?.data)
+        check(!prior.data.emailLogin || prior.data.emailLogin === store, 'This account already has an email.')
+        check(!snap || snap.data.loginFor === old, 'That email is already in use.')
+        // A competing signup can win the email slot. In that case the
+        // owner may try another address without losing their old account.
+        if (!prior.data.emailLogin) {
+          prior.data.emailLogin = store
+          const tag = await save(old, prior.data, prior.etag)
+          try {
+            if (!snap) await save(store, {loginFor:old, rev:0, sessions:[]})
+          } catch (err) {
+            if ((await read(store))?.data.loginFor !== old) {
+              delete prior.data.emailLogin
+              await save(old, prior.data, tag)
+              throw err
+            }
+          }
+        } else if (!snap) await save(store, {loginFor:old, rev:0, sessions:[]})
+        return { linked:true }
+      })
+    }
+    if (x.action === 'signin' && snap?.data.loginFor) {
+      const old = snap.data.loginFor
+      return queued(old, async () => {
+        const prior = await read(old)
+        const {account, token} = await signIn(x, prior?.data)
+        await save(old, account, prior.etag)
+        setSession(res, cloud, account, token)
+        return { ...await dashboard(account, read), feed:null, bilt:memberState(hash(token), account) }
+      })
+    }
     if (loggingIn) {
       const { account, token } = await signIn(x, snap?.data)
       const source = x.action === 'signup' && auth && auth.store !== store

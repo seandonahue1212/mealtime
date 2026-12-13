@@ -28,7 +28,7 @@ async function until(predicate, reason) {
     await wait(50)
   }
 }
-function client(api, username = 'test-' + randomBytes(9).toString('hex')) {
+function client(api, username) {
   return async (action, data = {}) => {
     const r = await api.post(url + '/api', { data: { username, action, ...data }, maxRedirects: 0 })
     check(r.ok(), action + ' returned HTTP ' + r.status())
@@ -36,8 +36,9 @@ function client(api, username = 'test-' + randomBytes(9).toString('hex')) {
   }
 }
 async function account(api, name) {
-  const call = client(api)
-  await call('signup', { name, password: randomBytes(20).toString('hex') })
+  const {account} = await client(api)('signup', { email:randomBytes(9).toString('hex')+'@example.com', password: randomBytes(20).toString('hex') })
+  const call = client(api,account.username)
+  await call('profile',{name})
   return call
 }
 async function device(context) {

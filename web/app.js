@@ -201,6 +201,7 @@ const modalPages = [
   'add',
   'login',
   'signup',
+  'linkEmail',
   'slots',
   'review',
   'share',
@@ -341,6 +342,7 @@ async function api(action, params = {}) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(preview
       ? { action, pid: params.pid, preview }
+      : ['signin','signup','linkEmail'].includes(action) ? { action, ...params }
       : { username: account?.username, mid, code, ...params, action }),
     ...(preview && { priority: 'low' }),
     signal: AbortSignal.timeout(action.startsWith('bilt') ? 65000 : 24000),
@@ -535,7 +537,7 @@ document.addEventListener('visibilitychange', () => {
 // Only forward navigation keeps a page. Saves, redirects and live updates
 // replace the affected screens instead of making them reachable by swiping.
 function push(s) {
-  if (!app.firstElementChild || screen === s || ['login', 'signup'].includes(screen)) return go(s)
+  if (!app.firstElementChild || screen === s || ['login', 'signup', 'linkEmail'].includes(screen)) return go(s)
   pages.push(screen, activeMap, pageState)
   activeMap = null
   showPage(s)
@@ -1454,20 +1456,35 @@ function diningFields(u) {
     preference('diet', 'Dietary needs', u.diet, 'Optional')
 }
 const firstName = (name) => input('display', 'First name', name, 'text', 'required maxlength=22 autocomplete=given-name')
+const emailInput = (autocomplete) => input('email', 'Email', '', 'email',
+  'required maxlength=254 inputmode=email autocapitalize=none autocorrect=off spellcheck=false autocomplete=' + autocomplete)
+
+function linkEmailPage() {
+  const active = account?.needsEmail
+  draw(`${bar(active ? 'profile' : 'login', '', null, '', 'X')}
+    <div class="pad mid"><h1>Link your email</h1>
+    <p class=copy>Keep your meals and current password. Next time, sign in with your email.</p></div>${sp}
+    <form id=emailLink class="pad stack">
+    ${active ? '' : input('oldUsername', 'Previous username', '', 'text', 'required maxlength=32 autocapitalize=none autocorrect=off autocomplete=username')}
+    ${emailInput('email')}
+    ${input('password', 'Current password', '', 'password', 'required minlength=12 maxlength=256 autocomplete=current-password')}
+    <button type=submit data-a=saveEmail class="btn pill">Link email</button>
+    </form>`)
+}
 
 function loginPage() {
   const signup = screen === 'signup'
   const title = signup ? 'Create an account' : 'Sign in'
   draw(`${bar(loginBack, '', null, '', 'X')}
     <div class="pad mid"><div class="toast-art trim"><img src=cheers.svg width=108 alt=""></div>
-    <h1>${title}</h1>${m?.invited ? '<p class="invite-context">' + e(m.title) + ' · ' + when(m.date) + '<br>Continue to your private reply</p>' : ''}${signup ? '<p class=copy>Your first name appears on invitations and replies.</p>' : b('signup', 'Create an account', 'link mid-link')}</div>${sp}
+    <h1>${title}</h1>${m?.invited ? '<p class="invite-context">' + e(m.title) + ' · ' + when(m.date) + '<br>Continue to your private reply</p>' : ''}${signup ? '' : b('signup', 'Create an account', 'link mid-link')}</div>${sp}
     <form id=credentials class="pad stack">
-    ${signup ? firstName(canUpgrade()?account.name:get('name', '')) : ''}
-    ${input('username', 'Username', '', 'text', 'required minlength=3 maxlength=32 autocapitalize=none autocorrect=off autocomplete=username spellcheck=false')}
+    ${emailInput('username')}
     ${input('password', 'Password', '', 'password', 'required minlength=12 maxlength=256 autocomplete=' + (signup ? 'new-password placeholder="At least 12 characters"' : 'current-password'))}
     ${signup && canUpgrade() ? '<p class=sm>Your meals and profile will move to your new account. Sign in again on your other devices.</p>' : signup && get('meals', []).length ? '<p class=sm>Meals saved on this device will move to your new account.</p>' : ''}
     <button type=submit data-a=authenticate class="btn pill"><span class=btn-label>${signup ? 'Create account' : 'Sign in'}</span></button>
     ${signup && !legacySession() ? b('login', 'Already have an account? Sign in', 'link') : ''}
+    ${signup ? '' : b('linkEmail', 'Used a username before? Link your email', 'link')}
     </form>`)
 }
 
@@ -1475,9 +1492,10 @@ function profilePage() {
   draw(`${bar(pageBack, '<b>My profile</b>', null)}
     <div class=pad>
       <div class="between profile-heading">
-        ${plate}<h1>${guestUser()?'Guest':canUpgrade() ? 'My profile' : '@' + e(account.username)}</h1>${b('signout', 'Sign out', 'link')}
+        ${plate}<h1>${guestUser()?'Guest':'My profile'}</h1>${b('signout', 'Sign out', 'link')}
       </div>
       ${canUpgrade()?b('upgrade','Create an account to keep my meals','link'):''}
+      ${account.needsEmail ? b('linkEmail','Link an email for future sign-ins','link') : ''}
       <form id=profileForm>
         ${firstName(account.name)}
         <p class=sm>Friends see this name on invitations and replies.</p>
@@ -2143,6 +2161,8 @@ function render() {
     case 'signup':
     case 'login':
       return loginPage()
+    case 'linkEmail':
+      return linkEmailPage()
     case 'profile':
       return profilePage()
     case 'create':
@@ -2284,11 +2304,11 @@ function loadAccount(data) {
   meals = data.meals || []
 }
 async function authenticate() {
-  const { display, username, password } = form('#credentials')
+  const { email, password } = form('#credentials')
   const signup = screen === 'signup'
-  const details = { username: username.trim(), password }
+  const details = { email: email.trim(), password }
   if (signup) Object.assign(details, {
-    name: display, upgradeFrom: canUpgrade() ? account.username : undefined, legacyKey: get('identity'), meals: get('meals', []).map(v => v.id),
+    upgradeFrom: canUpgrade() ? account.username : undefined, legacyKey: get('identity'), meals: get('meals', []).map(v => v.id),
   })
   const transfer=signup && canUpgrade() && alertsOn()
   loadAccount(await api(signup ? 'signup' : 'signin', details))
@@ -2319,7 +2339,7 @@ async function action(cmd, source) {
   if (screen === 'preview') return pages.backTo('share') || go('share')
   const slideBack = source?.dataset.nav === 'back'
   if ((!i || (a === 'detail' && i === focused)) && pages.backTo(a, slideBack)) return
-  if ((a === 'signup' && screen === 'login') || (a === 'login' && screen === 'signup'))
+  if ((a === 'signup' && screen === 'login') || (a === 'login' && ['signup','linkEmail'].includes(screen)))
     return showPage(a)
   if (!account && a === 'profile') return requireAccount('profile', pageBack, 'login')
   if (!account && a==='connection')
@@ -2409,6 +2429,20 @@ async function action(cmd, source) {
       return
     case 'authenticate':
       return authenticate()
+    case 'saveEmail': {
+      const data = form('#emailLink')
+      if (account?.needsEmail) data.oldUsername = account.username
+      await api('linkEmail', data)
+      if (account?.needsEmail) {
+        delete account.needsEmail
+        pages.clear()
+        go('profile')
+      } else {
+        go('login')
+        $('#credentials [name=email]').value = data.email
+      }
+      return toast('Email linked. Use your current password to sign in.')
+    }
     case 'profile':
       return push('profile')
     case 'profileSave': {
@@ -3090,6 +3124,7 @@ app.addEventListener('submit', (event) => {
   event.preventDefault()
   const a = {
     credentials: 'authenticate',
+    emailLink: 'saveEmail',
     'join-link': 'openLink',
     profileForm: 'profileSave',
     message: 'message',

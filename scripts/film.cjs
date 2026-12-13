@@ -190,12 +190,14 @@ body{margin:0;background:#f7f4ef;font:34px DM,Arial;color:#221f21}aside{position
     await tap('table')
     for (const name of ['Eli','Jo','Bea','Ana']) {
       const ctx = await browser.newContext()
-      const username = 'test-' + randomBytes(8).toString('hex')
+      let username
       const post = async data => {
         const r = await ctx.request.post(origin + '/api',{data:{username,...data}})
         assert(r.ok(), 'Test diner request failed')
+        return r.json()
       }
-      await post({action:'signup',name,password:randomBytes(18).toString('hex')})
+      username = (await post({action:'signup',email:randomBytes(8).toString('hex')+'@example.com',password:randomBytes(18).toString('hex')})).account.username
+      await post({action:'profile',name})
       await post({action:'join',mid,code,start:1110,end:1200,budget:name==='Jo'?100:0})
       await post({action:'menu',mid,ok:true})
       await ctx.close()

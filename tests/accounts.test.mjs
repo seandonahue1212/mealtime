@@ -15,14 +15,14 @@ import {
   guestSession,
 } from '../netlify/server/accounts.mjs'
 
-const signup = { action: 'signup', username: 'Casey_1', password: id(), name: ' Casey ' }
+const signup = { action: 'signup', email: 'Casey+1@Example.com', password: id() }
 const plan = { start: 1080, end: 1200, time: 1140, date: '2099-12-20', area: 'Tribeca' }
 
 test('passwords and session tokens stay out of saved plaintext and the profile', async () => {
   const { account, token } = await signIn(signup)
   assert.deepEqual(publicProfile(account), {
-    username: signup.username,
-    name: 'Casey',
+    username: account.username,
+    name: account.profile.name,
     budget: 0,
     cuisine: '',
     diet: '',
@@ -43,12 +43,12 @@ test('passwords and session tokens stay out of saved plaintext and the profile',
   )
   assert.match(cookie, /HttpOnly; SameSite=Lax; Max-Age=\d+; Secure/)
   const auth = session(cookie)
-  assert.equal(auth.store, accountStore({ ...signup, username: 'casey_1' }))
+  assert.equal(auth.store, accountStore({ ...signup, email: '  casey+1@example.com ' }))
   assert.ok(authenticated(account, auth))
   assert.ok(!authenticated(account, session(cookie.replace(token, id()))))
-  await assert.rejects(signIn(signup, account), /taken/)
+  await assert.rejects(signIn(signup, account), /already in use/)
   const login = { ...signup, action: 'signin' }
-  await assert.rejects(signIn({ ...login, password: id() }, account), /username and password/)
+  await assert.rejects(signIn({ ...login, password: id() }, account), /email and password/)
   const next = await signIn(login, account)
   assert.notEqual(token, next.token)
   assert.ok(authenticated(account, auth))
@@ -149,7 +149,7 @@ test('active guests and former passwordless accounts keep their seats and prefer
   for (const username of ['guest~' + id(), 'legacy~' + id().slice(0, 24)]) {
     const {account: prior, token} = guestSession('guest~' + id(), 'Sam')
     prior.username = username
-    assert.throws(() => accountStore({...signup, username}))
+    assert.throws(() => accountStore({...signup, email:username}))
     let cookie
     setSession({setHeader: (_, value) => { cookie = value }}, true, prior, token)
     const auth = session(cookie)
@@ -164,7 +164,7 @@ test('active guests and former passwordless accounts keep their seats and prefer
     assert.throws(() => upgradeAccount(account, prior, session(cookie.replace(token, id()))))
     assert.deepEqual(account, fresh)
     upgradeAccount(account, prior, auth)
-    assert.equal(account.profile.name, 'Casey')
+    assert.equal(account.profile.name, 'Sam')
     assert.equal(account.profile.budget, 50)
     assert.equal(account.profile.diet, 'vegan')
     assert.equal(account.profile.defaultArea, 'Tribeca')
@@ -178,4 +178,20 @@ test('active guests and former passwordless accounts keep their seats and prefer
     prior.sessions[0].until = 0
     assert.throws(() => upgradeAccount(fresh, prior, auth))
   }
+})
+
+test('only email credentials are accepted and the email stays out of diner profiles', async () => {
+  const x = { action:'signup', email:'   Ava+neighborhood@Example.COM ', password:id() }
+  const {account} = await signIn(x)
+  assert.match(account.profile.name,/^Diner [A-F0-9]{4}$/)
+  assert.doesNotMatch(JSON.stringify(account), /ava\+|example\.com/i)
+  assert.equal(accountStore(x), accountStore({...x,email:'ava+neighborhood@example.com'}))
+  assert.notEqual(accountStore(x), accountStore({...x,email:'ava@example.com'}))
+  for (const email of [null,undefined,'someone','@example.com','a@.com','a@b','abc@@a.org','a b@example.com','a@domain-.com','a@domain.org\nX','a'.repeat(65)+'@example.com']) {
+    for (const action of ['signin','signup']) assert.throws(()=>accountStore({...x,action,username:'Ava',email}), /email/)
+  }
+  await assert.rejects(signIn({...x,action:'signin',email:'different@example.org'},account),/email and password/)
+  await assert.rejects(signIn({...x,password:'short'}),/12/)
+  const signed = await signIn({...x,email:x.email.trim().toLowerCase(),action:'signin'},account)
+  assert.equal(signed.account.key,account.key)
 })

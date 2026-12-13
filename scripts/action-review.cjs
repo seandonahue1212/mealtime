@@ -15,8 +15,8 @@ async function review(engine, reducedMotion) {
     page.on('pageerror', error => errors.push(error.message))
     page.setDefaultTimeout(6500)
     const result = await page.request.post(url + '/api', {data:{
-      action:'signup', username:'test-' + randomBytes(8).toString('hex'),
-      name:'Mia', password:randomBytes(18).toString('hex'),
+      action:'signup', email:'test-' + randomBytes(8).toString('hex') + '@example.com',
+      password:randomBytes(18).toString('hex'),
     }})
     assert.ok(result.ok())
     await page.addInitScript(() => Object.defineProperty(navigator,'geolocation',{value:undefined}))

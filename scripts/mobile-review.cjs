@@ -333,7 +333,7 @@ async function run([label, engine, width, height]) {
       await p.goto(url)
       await tap('home')
       await tap('profile')
-      await p.fill('[name=username]', credentials.username)
+      await p.fill('[name=email]', credentials.email)
       await p.fill('[name=password]', credentials.password)
       await tap('authenticate')
       assert.equal(await p.inputValue('[name=cuisine]'), 'Thai')

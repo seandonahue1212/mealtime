@@ -33,40 +33,66 @@ export function session(cookie = '') {
   Object.defineProperty(auth, 'vaultKey', {value: Buffer.from(hash('bilt:v1:' + match[2]), 'hex')})
   return auth
 }
+// Keep email out of the client identifier, shared meals and browser storage.
+function emailId(input) {
+  const email = typeof input === 'string' ? input.trim() : ''
+  const [local, domain] = email.split('@')
+  check(email.length <= 254 && local.length <= 64 && !local.startsWith('.') &&
+    !local.endsWith('.') && !local.includes('..') &&
+    /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+$/i.test(email) &&
+    domain.includes('.') && domain.split('.').every(label =>
+      /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label)),
+    'Enter a valid email address.')
+  return 'email:' + hash(email.toLowerCase())
+}
 export function accountStore(x, auth) {
   if (x.action==='guestJoin') return auth?.store || 'account-'+hash(x.guestName)
-  if (x.action !== 'signup' && x.action !== 'signin') return auth?.store
+  if (!['signup','signin','linkEmail'].includes(x.action)) return auth?.store
+  return 'account-' + hash(emailId(x.email))
+}
+export function oldAccountStore(username) {
   check(
-    typeof x.username === 'string' && /^[a-zA-Z0-9_.-]{3,32}$/.test(x.username),
-    'Use 3–32 letters, numbers, dots, underscores or hyphens for your username.',
+    typeof username === 'string' && /^[a-zA-Z0-9_.-]{3,32}$/.test(username),
+    'Enter your previous username.',
   )
-  return 'account-' + hash(x.username.toLowerCase())
+  return 'account-' + hash(username.toLowerCase())
 }
 export function authenticated(data, auth) {
   return data?.sessions.some((s) => s.token === auth?.token && s.until > Date.now())
 }
 export function publicProfile(account) {
   const { defaultTime, ...settings } = account.profile
-  return { username: account.username, ...settings, ...(account.favorites?.length && {favorites:account.favorites.map(publicLinks)}) }
+  return { username: account.username, ...settings,
+    ...(account.digest && !account.emailLogin && !account.username.startsWith('email:') && {needsEmail:true}),
+    ...(account.favorites?.length && {favorites:account.favorites.map(publicLinks)}) }
 }
-export async function signIn(x, previous) {
-  const signup = x.action === 'signup'
+async function passwordDigest(password, salt) {
   check(
-    typeof x.password === 'string' && x.password.length >= 12 && x.password.length <= 256,
+    typeof password === 'string' && password.length >= 12 && password.length <= 256,
     'Use a password with 12–256 characters.',
   )
-  if (signup) check(!previous, 'That username is taken. Choose another or sign in.')
+  return derive(password, salt, 64, { N: 32768, maxmem: 64 * 1024 * 1024 })
+}
+export async function verifyOldAccount(x, prior) {
+  const digest = await passwordDigest(x.password,prior?.salt ?? id())
+  check(prior?.digest && prior.username.toLowerCase() === x.oldUsername.toLowerCase() &&
+    timingSafeEqual(digest, Buffer.from(prior.digest,'hex')), 'Check your previous username and password.')
+}
+export async function signIn(x, previous) {
+  const username = emailId(x.email)
+  const signup = x.action === 'signup'
+  if (signup) check(!previous, 'That email is already in use. Sign in instead.')
   const salt = previous?.salt ?? id()
-  const digest = await derive(x.password, salt, 64, { N: 32768, maxmem: 64 * 1024 * 1024 })
+  const digest = await passwordDigest(x.password, salt)
   let account = previous
   if (signup) {
     account = {
       rev: 0,
-      username: x.username,
+      username,
       salt,
       digest: digest.toString('hex'),
       key: id(),
-      profile: profile(x),
+      profile: profile({ name: 'Diner ' + id().slice(0, 4).toUpperCase() }),
       sessions: [],
       meals: [],
     }
@@ -76,8 +102,9 @@ export async function signIn(x, previous) {
     }
   } else {
     check(
-      previous && timingSafeEqual(digest, Buffer.from(previous.digest, 'hex')),
-      'Check your username and password.',
+      previous?.digest && (previous.username === username || previous.emailLogin === accountStore(x)) &&
+        timingSafeEqual(digest, Buffer.from(previous.digest, 'hex')),
+      'Check your email and password.',
     )
   }
   return issue(account)
@@ -95,7 +122,7 @@ export function upgradeAccount(account, prior, auth) {
   account.meals = prior.meals
   account.hidden = prior.hidden
   account.favorites = prior.favorites
-  account.profile = { ...prior.profile, name: account.profile.name }
+  account.profile = { ...prior.profile }
 }
 function issue(account) {
   const token = id()

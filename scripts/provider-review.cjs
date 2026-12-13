@@ -100,15 +100,17 @@ async function test() {
   try {
     const host = await browser.newContext()
     const guest = await browser.newContext()
+    let hostId
     const api = async (action, params = {}, client = host) => {
       const response = await client.request.post(origin + '/api', {
-        data: { action, username: 'test-host', ...params },
+        data: { action, username: hostId, ...params },
       })
       const result = await response.json()
       assert(response.ok(), action + ' ' + result.error)
       return result
     }
-    await api('signup', { password: 'example-password', name: 'Host' })
+    hostId = (await api('signup', { email:'test-host@example.com', password: 'example-password' })).account.username
+    await api('profile',{name:'Host'})
     const { id: mid } = await api('create', {
       area: 'Tribeca',
       date: '2099-01-17',

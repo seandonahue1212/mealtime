@@ -31,8 +31,8 @@ async function review() {
     const host = await diner(),
       guest = await diner(),
       no = await diner()
-    const username = random()
-    await host.call('signup', { username, name: 'Ren', password: random() })
+    const {account:{username}} = await host.call('signup', { email:random()+'@example.com', password: random() })
+    await host.call('profile', {username,name:'Ren'})
     const date = '2099-01-17'
     const { id: mid } = await host.call('create', {
       username,
@@ -91,7 +91,7 @@ async function review() {
     if (process.env.CAPTURE) await guest.p.screenshot({ path: process.env.CAPTURE })
     await guest.tap('options')
     await guest.tap('upgrade')
-    await guest.p.fill('[name=username]', random())
+    await guest.p.fill('[name=email]', random()+'@example.com')
     await guest.p.fill('[name=password]', random())
     await guest.tap('authenticate')
     await shared(guest.p)

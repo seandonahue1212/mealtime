@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import WebSocket from 'ws'
 const url = process.argv[2] || 'http://localhost:4130'
-const username = 'test-' + randomBytes(8).toString('hex')
+let username
 let cookie
 console.log(
   'Health',
@@ -20,7 +20,7 @@ async function request(action, x = {}) {
   if (action === 'signup') cookie = r.headers.get('set-cookie').split(';')[0]
   return r.json()
 }
-await request('signup', { name: 'Host', password: randomBytes(20).toString('hex') })
+username = (await request('signup', { email: randomBytes(8).toString('hex')+'@example.com', password: randomBytes(20).toString('hex') })).account.username
 const m = await request('create', {
   area: 'Tribeca',
   date: '2026-12-19',

@@ -63,7 +63,7 @@ async function provider(url, request) {
 async function review(browser, url) {
   const page = await browser.newPage({ viewport: { width: 393, height: 759 }, reducedMotion: 'reduce' })
   const guest = await browser.newPage({ viewport: { width: 375, height: 720 }, isMobile: true, hasTouch: true })
-  const writes = []
+  const writes = [], ids = {}
   for (const p of [page, guest]) {
     p.setDefaultTimeout(8500)
     p.on('pageerror', err => errors.push(err.message))
@@ -89,9 +89,10 @@ async function review(browser, url) {
     })
     const username = p === page ? 'host' : 'guest'
     const res = await p.request.post(url + '/api', {
-      data: { action: 'signup', username, name: username, password: 'disposable-test' },
+      data: { action: 'signup', email:username+'@example.com', password: 'disposable-test' },
     })
     assert.equal(res.status(), 200)
+    ids[username] = (await res.json()).account.username
   }
   const tap = (a, p = page) => p.locator('#app [data-a="' + a + '"]').first().click()
   const shot = async label => {
@@ -114,7 +115,7 @@ async function review(browser, url) {
     assert.doesNotMatch(JSON.stringify(data), /amount_cents|merchant_name|visited|branches|benefits|synthetic dining/i)
     return data.feed?.order.Tribeca
   }
-  await page.addInitScript(() => localStorage.setItem('dining:host', 'old preferences'))
+  await page.addInitScript(id => localStorage.setItem('dining:' + id, 'old preferences'), ids.host)
   const before = await session(page)
   assert.equal(before, undefined)
   await page.goto(url)
@@ -178,7 +179,7 @@ async function review(browser, url) {
   await guest.reload()
   await guest.locator('#app .place[data-a="detail:gran"]').waitFor()
   assert.equal(await guest.locator('[data-a=previewBooking],[data-a=reserveNow],[data-private-dining]').count(), 0)
-  const meal = { mid: new URL(guest.url()).hash.split('/')[1], username: 'guest' }
+  const meal = { mid: new URL(guest.url()).hash.split('/')[1], username: ids.guest }
   const view = await (await guest.request.post(url + '/api', { data: { ...meal, action: 'read' } })).json()
   assert.equal(view.places[0].source, 'Bilt')
   assert.equal(view.guests.length, 2)
@@ -189,14 +190,14 @@ async function review(browser, url) {
   assert.match((await preview.json()).error, /Host only/)
   const phone = await browser.newPage({viewport:{width:375,height:740}, isMobile:true, hasTouch:true})
   await phone.route('**/*', r => new URL(r.request().url()).origin === url ? r.continue() : r.abort())
-  const signedIn = await phone.request.post(url+'/api', {data:{action:'signin',username:'host',password:'disposable-test'}})
+  const signedIn = await phone.request.post(url+'/api', {data:{action:'signin',email:'host@example.com',password:'disposable-test'}})
   assert.ok(signedIn.ok())
   await phone.goto(url + '/#meal/' + meal.mid)
   await phone.getByText(/Bilt connected on another device/).first().waitFor({timeout:7000})
   assert.equal(await phone.locator('[data-a=previewBooking],[data-a=reserveNow],[data-a=liveTable]').count(),0)
   await page.goto(url + '/#connect-bilt')
   const preferences = () => page.getByText('Private dining preferences', {exact:true}).click()
-  const evidence = {username:'host',action:'biltDiningCheck'}
+  const evidence = {username:ids.host,action:'biltDiningCheck'}
   const missingConsent = await page.request.post(url+'/api',{data:evidence})
   assert.equal(missingConsent.status(),400)
   const wrongDevice = await phone.request.post(url+'/api',{data:{...evidence,consent:true}})

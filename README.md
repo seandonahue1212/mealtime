@@ -12,7 +12,7 @@ See [ten screens from the live app](output/Mealtime-mobile.png) and the [design 
 
 ## What works
 
-- Create a Mealtime account with a username, password and first name. Anyone with an invitation link can preview the meal and reply as a guest. **Profile** lets you save a budget, favorite cuisine and dietary needs. You can adjust those defaults for each reply.
+- Sign up or sign in with your email and password. New accounts get a temporary diner name. You can set a first name in **My profile**. Your email stays off invitations and replies. Anyone with an invitation link can preview the meal and reply as a guest. **Profile** lets you save a budget, favorite cuisine and dietary needs. You can adjust those defaults for each reply.
 - Start with a time and a location. Type an area or set a 0.05–1.50 mile radius on the map. Restaurants are optional. The circle filters built-in suggestions. Custom entries without coordinates remain available. Share a gingham invitation. Add a custom venue with its restaurant website or menu.
 - Share by link, QR or the iOS share sheet. Enable guest invitations and restaurant suggestions independently. With invitations restricted, the host admits each new guest.
 - Reply with a private time range, budget and preferences, suggest places, vote by swiping or tapping, undo votes and chat. The shortlist maps restaurants with known coordinates and links out for directions. Dietary preferences stay private. Hosts and guests can opt in per meal to share selected allergies and custom allergens without names. Profile edits apply to new meals. Update **My reply** to change an existing meal before booking. After booking, contact the restaurant directly.
@@ -41,7 +41,9 @@ For iOS launch checks, keep the generated scene manifest enabled. `MealScene` cr
 
 ### Keeping your meals
 
-If you have an active session without a password, open **My profile → Create an account to keep my meals** before signing out or letting the session expire. Choose a new username and password to keep your meals, profile and favorites. Sign in again on other devices.
+If you originally used a username, select **Link your email** from the sign-in page or your profile. Confirm your current password once to keep your existing meals and sessions.
+
+If you have an active session without a password, open **My profile → Create an account to keep my meals** before signing out or letting the session expire. Choose an email and password to keep your meals, profile and favorites. Sign in again on other devices.
 
 ### Live Bilt workflow
 

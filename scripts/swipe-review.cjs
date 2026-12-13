@@ -22,7 +22,7 @@ async function check(engine, reducedMotion) {
     p.setDefaultTimeout(5500)
     p.on('pageerror', (err) => errors.push(err.message))
     async function account(page) {
-      const username = 'test-' + randomBytes(8).toString('hex')
+      let username
       const api = async (action, data = {}) => {
         const result = await page.request.post(url + '/api', {
           data: { username, action, ...data },
@@ -31,7 +31,7 @@ async function check(engine, reducedMotion) {
         assert.ok(result.ok(), json.error)
         return json
       }
-      await api('signup', { name: 'Mia', password: randomBytes(20).toString('hex') })
+      username = (await api('signup', { email:randomBytes(8).toString('hex')+'@example.com', password: randomBytes(20).toString('hex') })).account.username
       return api
     }
     const hostApi = await account(p)

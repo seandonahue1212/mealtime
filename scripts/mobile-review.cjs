@@ -160,7 +160,9 @@ async function run([label, engine, width, height]) {
     await p.getByRole('button', { name: 'Sesame allergy' }).click()
     await p.locator('.done-pref').click()
     assert.equal(await p.inputValue('#reply [name=diet]'), 'Sesame allergy')
-    await p.selectOption('#reply [name=sharing]', 'share')
+    assert.equal(await p.locator('#reply [name=sharing], #reply [data-sharing]').count(),0)
+    assert.equal(await p.inputValue('#reply [name=bookingDiet]'), 'Sesame')
+    assert.doesNotMatch(await p.locator('#reply').innerText(), /Reservation allergies|Choose how to notify|Review sharing/)
     if (label === 'small') {
       p = host
       await tap('detail:gran')
@@ -340,6 +342,7 @@ async function run([label, engine, width, height]) {
       await tap('authenticate')
       assert.equal(await p.inputValue('[name=cuisine]'), 'Thai')
       assert.equal(await p.inputValue('[name=diet]'), 'Peanut allergy, Kiwi')
+      assert.equal(await p.inputValue('[name=bookingDiet]'), 'Peanut, Kiwi')
       await tap('home')
       await p.locator('.meal-row').waitFor()
     }

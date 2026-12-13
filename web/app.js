@@ -5,7 +5,6 @@ import { sautePan } from './saute-pan.js'
 import { reservation, bookable } from './reservations.js'
 import { neighborhood } from './districts.js'
 import { menuGuide, pricedItems, entreeTier } from './menu-guide.js'
-import { allergens } from './allergens.js'
 import { seatingInstant, futureSeating, futureMessage, nyClock, mealSummary } from './meal-time.js'
 import { bookingSummary } from './meal-location.js'
 import { agendaWatch } from './agenda.js'
@@ -497,10 +496,6 @@ async function refresh() {
     if ((screen === 'detail' || screen === 'drop') && !v.places?.some((p) => p.id === focused)) return go('table')
     if (screen === 'ask' && !m.ask) return go('table')
     if (screen === 'ask' && m.ask?.key !== last.ask?.key) return go('ask')
-    if (screen === 'slots' && v.reservationNote !== last.reservationNote) {
-      toast('The allergy note changed. Review it before reserving.')
-      return go('detail')
-    }
     if (screen === 'chat') return chat(last)
     if (!modalPages.includes(screen) && !document.activeElement?.matches('input,textarea')) {
       let y = scrollY
@@ -1155,7 +1150,7 @@ function createPage(edit = false) {
   }</div>`
   }
   </div>
-  ${edit ? '' : `${account ? preference('diet','Dietary needs',d.diet ?? account.diet,'Optional') + sharing(d.diet == null ? account : d) : '<p class=sm>Sign in to review dietary needs before sending invitations.</p>'}
+  ${edit ? '' : `${account ? dietField(d.diet == null ? account : d) : '<p class=sm>Sign in to review dietary needs before sending invitations.</p>'}
     <div class=guest-permissions>${d.groupSize?toggle('invitePrevious','Invite the previous group ('+d.groupSize+')',d.invitePrevious):''}${toggle('invite', 'Guests can invite friends', d.invite)}${toggle('suggest', 'Guests can suggest places', d.suggest)}</div>`}
   </form>${foot(b('saveplan', edit ? 'Update plan' : account ? 'Create invitation' : 'Sign in to continue'))}`)
   setupCityField(d)
@@ -1428,32 +1423,23 @@ function preference(name, title, value, empty) {
   const trigger = b('preference:' + name, '<span>' + e(value || empty) + '</span>' + ic('ChevronDown', 18),
     'pref-trigger' + (value ? '' : ' empty'), 'aria-expanded="false"' + (name === 'cuisine' ? ' aria-haspopup="dialog"' : ''))
   const field = `<label>${title}<input type=hidden name="${name}" value="${e(value)}">${trigger}</label>`
-  return name === 'diet' ? `<div class=diet-field>${field}</div>` : field
+  return field
 }
-function sharing(u) {
-  const names = allergens(u.diet)
-  return '<div data-sharing>' + (names.length ?
-    '<label>Reservation allergies · ' + e(names.join(', ')) +
-    '<select required name=sharing><option value="">Choose how to notify the restaurant</option>' +
-    '<option value="share"' + (u.shareAllergies === true ? ' selected' : '') + '>Share with host and booking provider</option>' +
-    '<option value="private"' + (u.shareAllergies === false ? ' selected' : '') + '>Keep private · I’ll tell the restaurant</option></select></label>' +
-    '<p class=sm>Shared allergies go into the group note for the restaurant without names. Confirm directly with staff.</p>' : '') + '</div>'
+function dietField(u) {
+  const selected = u.shareAllergies ? u.diet : u.bookingDiet
+  return `<div class=diet-field>${preference('diet', 'Dietary needs', u.diet, 'Optional')}
+    <input type=hidden name=bookingDiet value="${e(selected || '')}"></div>`
 }
-function notePanel(mode) {
-  const note = m.reservationNote
-  if (!note) return ''
-  const manual = mode === 'manual'
-  return `<h2>Reservation allergies</h2><p class=copy>${e(note)}</p>
-    <p class=sm>${manual || mode === 'copy' ? 'For external bookings, paste this in Special requests or tell the restaurant directly.' :
-      mode === 'api' ? 'Bilt will receive this note with the reservation.' : 'Confirm that the restaurant received the full note.'}
-      Only shared allergies are included. Verify with staff.</p>
+function externalNote() {
+  if (!m.reservationNote) return ''
+  return `<p class=copy>${e(m.reservationNote)}</p>
     ${b('copyNote','Copy allergy note','link')}
-    ${manual ? toggle('relayed','I added the full note or told the restaurant',false) : ''}`
+    ${toggle('relayed','I added the note to my external booking or told the restaurant',false)}`
 }
 function diningFields(u) {
   return input('budget', 'Max per person before tax and tip ($)', u.budget || '', 'number', 'min=1 max=100000 placeholder="No limit"') +
     preference('cuisine', 'Favorite cuisine', u.cuisine, 'Any cuisine') +
-    preference('diet', 'Dietary needs', u.diet, 'Optional')
+    dietField(u)
 }
 const firstName = (name, optional = false) => input('display', 'First name', name, 'text',
   (optional ? '' : 'required ') + 'maxlength=22 autocomplete=given-name placeholder="First name..."')
@@ -1505,7 +1491,7 @@ function profilePage() {
         ${input('defaultArea', 'Usual area', account.defaultArea, 'text', 'maxlength=60 placeholder="City or area"')}
         <h2>Dining preferences</h2>
         <div class=stack>${diningFields(account)}</div>
-        <p class=sm>Defaults for future meals. Edit My reply for existing plans. You choose which meals share allergies.</p>
+        <p class=sm>Defaults for future meals. Edit My reply for existing plans.</p>
         <button type=submit data-a=profileSave class="btn pill"><span class=btn-label>Save profile</span></button>
       </form>
       ${biltState.member ? b('connection', ic('CalendarDays', 18) + (connected() ? 'Bilt connection' : 'Connect Bilt'), 'link mid-link') : ''}
@@ -1544,7 +1530,7 @@ function rsvp() {
  <div class=soft>${ic('LockKeyhole', 17)}<span>Your range is private. We’ll ask before suggesting a time up to 30 minutes outside it. Saying yes lets the host review that time without booking.</span></div><details><summary><span>Dining preferences<span class=sm>Budget, cuisine and dietary needs</span></span>${ic('ChevronDown', 18)}</summary><div class=stack>
  ${diningFields(u)}
  ${account?.diet && u.diet !== account.diet ? b('useProfileDiet','Use profile needs · ' + e(account.diet),'link') : ''}
- <p class=sm>Menus can change. Confirm any dietary needs directly with the restaurant.</p></div></details>${sharing(u)}`
+ </div></details>`
      : `<p>${account?'Send your reply as '+e(account.name)+'?':'You can change your reply later on this device.'}</p>`
  }</form></div>
  ${foot(b('reply', submit) + (m.me && !m.me.declined && !m.host && !decline ? b('decline', 'Decline instead', 'link') : ''))}`)
@@ -1696,7 +1682,6 @@ function table() {
  ${m.me.needsReply ? b('in', 'New date · Confirm your availability', 'btn pill') :
    m.awaiting ? '<p class="soft mid">Date changed · Waiting for ' + m.awaiting + (m.awaiting === 1 ? ' reply' : ' replies') + ' before checking tables.</p>' : ''}
  ${m.host && m.awaiting ? b('proceed', 'Continue with ' + count + ' confirmed', 'link') : ''}
- ${allergens(m.me.diet).length && !m.me.shareAllergies ? b('in','Allergies private · Review sharing','link') : ''}
  ${pairedStatus()}
  ${m.host && (m.autoCheck || m.autoPaused) ? automaticChecks(true) : ''}
  ${m.reopened ? '<p class="soft mid">The host reported a cancellation at ' + e(m.reopened.name) + '. Review your availability for the new plan.</p>' : ''}
@@ -1793,7 +1778,7 @@ function detail() {
   const p = find(focused),
     v = fit(p)
   draw(`${bar('table', '<b>Restaurant</b>', null)}<div class=pad>${p.id.startsWith('nyc-') && !hasPhoto(p) ? '' : exploreHero(p)}<h1>${e(p.name)}</h1><div class=pick-details><p class=copy>${e(p.kind)} · ${e(p.address || m.area)}</p>
- <h2>For ${m.guests.length} ${m.guests.length === 1 ? 'diner' : 'diners'}</h2><div class=soft>${e(status(p))}</div>${mealChecks(p)}${notePanel('copy')}
+ <h2>For ${m.guests.length} ${m.guests.length === 1 ? 'diner' : 'diners'}</h2><div class=soft>${e(status(p))}</div>${mealChecks(p)}
  ${p.contactRequired ? restaurantContact(p) : ''}
  ${termsPanel}
  ${p.id === 'gran' && !needsTermsCheck(p) ? b('menu', m.menuQuote?.required ? menuAction() : 'Family-style estimate · $' + p.price + ' each', 'link') : ''}
@@ -1815,7 +1800,7 @@ function restaurantContact(p, primary = false) {
 function slots() {
   const p = find(focused)
   draw(`${bar('detail:' + p.id, '<b>Availability</b>', null)}<div class=pad><h1>${e(p.name)}</h1><p class=copy>${when(m.date)} · ${m.guests.length} guests</p>
- ${notePanel('copy')}<div class=pop>Available times expire after 15 minutes.${restaurantContact(p)}</div>
+ <div class=pop>Available times expire after 15 minutes.${restaurantContact(p)}</div>
  <form id=slots class=stack>${[0, 1, 2, 3].map((i) => input('time', 'Time ' + (i + 1), p.source === 'Host' && p.times?.[i] != null ? hm(p.times[i]) : '', 'time')).join('')}</form></div>
  ${foot(b('times', 'Save available times') + b('none', 'No tables available', 'link'))}`)
 }
@@ -1850,7 +1835,7 @@ function review() {
     Object.assign(lastReview, { recordExisting: true, date: m.date, checked: p.checked })
     draw(`${bar('table', '<b>Existing booking</b>', null)}<div class=pad>${details}${sp}
     <p class=soft>The availability check expired. Check these details against your confirmation. Saving updates the group only. It won’t send a reservation. ${menuNotice}</p>
-    ${notePanel('manual')}${mealChecks(p)}${termsPanel}</div>
+    ${externalNote()}${mealChecks(p)}${termsPanel}</div>
     ${foot(b('confirm', 'Record existing booking') + backButton('table', 'Back to table', 'link'))}`)
     return fillTerms(p)
   }
@@ -1884,7 +1869,7 @@ function review() {
    <p class=sm>Before tax and tip. Enter 0 only if the restaurant confirmed there’s no minimum. For a group minimum, split evenly and round up to the next cent.</p>
    <label class="between toggle">The restaurant confirmed this amount and can seat ${m.guests.length} at ${fmt(t)} on ${when(m.date)}.<input name=accepted type=checkbox required></label>
    ${b('confirmTerms','Save and check group fit','btn ghost')}</form>` : ''}
- ${notePanel('manual')}${mealChecks(p)}${termsPanel}${menuPanel}
+ ${live && m.reservationNote ? '<details><summary>Booking outside Mealtime?</summary>' + externalNote() + '</details>' : externalNote()}${mealChecks(p)}${termsPanel}${menuPanel}
  ${live || (waitingForMenu && needsTermsCheck(p, t)) ? direct : ''}
  ${!live && !waitingForMenu ? b('copyPlan','Copy booking details','link') : ''}
  ${!waitingForMenu && connected() && biltState.tables?b('liveTable','Find a replacement','link'):''}
@@ -1979,7 +1964,7 @@ function done() {
  ${linkout('https://maps.apple.com/?q=' + encodeURIComponent(p.name + ' ' + (p.address || m.area)), 'Directions')}</div>
  ${m.confirmation?'<p class=sm>Confirmation '+e(m.confirmation)+'</p>':''}
  ${m.host?b('repeat','Plan again','link'):''}${favoriteControl(p)}
- ${notePanel('done')}${menuPanel}
+ ${menuPanel}
  ${!m.menuRequired && p.id === 'gran' && !policyDisputed(p) ? b('receipt', 'Group menu estimate', 'link') : ''}
  </div>${foot(b('shareDone', ic('Share', 19) + 'Share meal plans', 'btn pill') + b('calendar', ic('CalendarPlus', 17) + 'Add to calendar', 'link').replace('class="link"', 'class="link" style="margin:auto"'))}`)
   fillMenu(p)
@@ -2247,7 +2232,6 @@ function keep() {
   Object.assign(draft, {
     ...v,
     time: v.time ? mins(v.time) : 1170,
-    shareAllergies: v.sharing ? v.sharing === 'share' : undefined,
     invitePrevious: !!v.invitePrevious,
     invite: !!v.invite,
     suggest: !!v.suggest,
@@ -2445,9 +2429,9 @@ async function action(cmd, source) {
     case 'profile':
       return push('profile')
     case 'profileSave': {
-      const { display, budget, cuisine, diet, defaultArea } = form('#profileForm')
+      const { display, budget, cuisine, diet, bookingDiet, defaultArea } = form('#profileForm')
       const saved = await api('profile', {
-        name: display.trim() || (temporaryName() ? account.name : ''), budget: +budget, cuisine, diet, defaultArea,
+        name: display.trim() || (temporaryName() ? account.name : ''), budget: +budget, cuisine, diet, bookingDiet, defaultArea,
       })
       account = saved.account
       feed = saved.feed
@@ -2488,6 +2472,7 @@ async function action(cmd, source) {
     case 'useProfileDiet': {
       const input = $('#reply [name=diet]')
       input.value = account.diet
+      $('#reply [name=bookingDiet]').value = account.bookingDiet || ''
       input.dispatchEvent(new Event('change', {bubbles:true}))
       const trigger = $('[data-a="preference:diet"]')
       trigger.querySelector('span').textContent = account.diet
@@ -2717,7 +2702,6 @@ async function action(cmd, source) {
         budget: +o.budget || 0,
         start: o.start ? mins(o.start) : currentTime(),
         end: o.end ? mins(o.end) : currentTime(),
-        shareAllergies: o.sharing === 'share',
         declined: decline,
       })
       saveMealRoute()
@@ -2810,7 +2794,13 @@ async function action(cmd, source) {
       const reviewed = lastReview
       if (!m.host || screen !== 'review' || !reviewed || reviewed.rev !== (m.bookingRev ?? m.rev)) return go('table')
       const relayed = !!$('[name=relayed]')?.checked
-      if (m.reservationNote && !relayed) return toast('Add the note or tell the restaurant, then check the box.')
+      if (m.reservationNote && !relayed) {
+        const checkbox = $('[name=relayed]')
+        const details = checkbox?.closest('details')
+        if (details) details.open = true
+        checkbox?.focus()
+        return toast('Add the note or tell the restaurant, then check the box.')
+      }
       if (reviewed.recordExisting && !await decision(
         'Does your confirmation match ' + find(reviewed.pid).name + ' on ' + when(reviewed.date) +
         ' at ' + fmt(reviewed.time) + ' for ' + reviewed.count + '?', 'Yes, save booking')) return
@@ -3077,9 +3067,6 @@ function finishMealTitle(field) {
 }
 app.addEventListener('change', (event) => {
   const input = event.target
-  if (input.name === 'diet' && $('[data-sharing]')) {
-    $('[data-sharing]').outerHTML = sharing({diet:input.value})
-  }
   if (input.type === 'checkbox') feedback()
   if (input.name === 'jump' && input.value) {
     day = input.value
@@ -3321,7 +3308,7 @@ function reservationPage() {
     ${r.platform ? field('Utensils','Provider',r.platform) : ''}
     ${r.seats?.length ? '<label>Seating<select id=seat required><option value="">Choose a seating type</option>' +
       r.seats.map(v=>'<option value="'+e(v)+'">'+e(({indoor:'Indoor',bar:'Bar',highTop:'High top',outdoor:'Outdoor'})[v] || v)+'</option>').join('') + '</select></label>' : ''}
-    ${notePanel('api')}${reservationTerms(p, r.terms)}
+    ${r.note ? '<p class=sm>' + e(r.note) + '</p>' : ''}${reservationTerms(p, r.terms)}
     ${sp}<div class=soft>This makes a real reservation on your Bilt account. Check the details carefully. Test checkout is separate.</div>
     </div>${foot(b('reserveNow','Confirm real reservation') + b('table','Cancel','link','data-nav=close'))}`)
 }

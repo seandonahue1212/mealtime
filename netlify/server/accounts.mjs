@@ -4,6 +4,7 @@ import { check, hash, id, hasReply, getView } from './meal.mjs'
 import { bookingSummary } from '../../web/meal-location.js'
 import { publicLinks } from '../../web/reservations.js'
 import { mealSummary } from '../../web/meal-time.js'
+import { bookingDiet } from '../../web/allergens.js'
 
 const derive = promisify(scrypt)
 const lifetime = 30 * 86400
@@ -18,8 +19,11 @@ function profile(x) {
   check(name, 'Enter your first name.')
   const budget = x.budget ?? 0
   check(Number.isInteger(budget) && budget >= 0 && budget <= 100000, 'Check your budget.')
+  const diet = field(x.diet, 500)
+  const selected = bookingDiet(diet, x.bookingDiet)
   return {
-    name, budget, cuisine: field(x.cuisine, 45), diet: field(x.diet, 500),
+    name, budget, cuisine: field(x.cuisine, 45), diet,
+    ...(selected && {bookingDiet:selected}),
     defaultArea: field(x.defaultArea, 60),
   }
 }

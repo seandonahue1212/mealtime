@@ -44,6 +44,23 @@ const setup = (opts = {}) => {
   }
   return { m, act, join }
 }
+test('booking notes follow the picker without exposing old private allergies or unrelated preferences', () => {
+  const { m, act, join } = setup({
+    diet:'Vegan, Peanut allergy, Tree nut allergy', bookingDiet:'Peanut, Tree nut, Vegan, bogus',
+  })
+  const note = () => getView(m, h).reservationNote
+  join({ diet:'Egg allergy', shareAllergies:false, bookingDiet:'Egg' })
+  assert.equal(note(), 'Food allergies: Peanut, Tree nut. Please discuss with diners before serving.')
+  assert.doesNotMatch(JSON.stringify(getView(m, g)), /Tree nut|reservationNote/)
+  act(g, 'reply', { diet:'Egg allergy, Peanut allergy, Kiwi', bookingDiet:'Peanut, Kiwi' })
+  assert.equal(note(), 'Food allergies: Peanut (2 diners), Tree nut, Kiwi. Please discuss with diners before serving.')
+  act(g, 'reply', { budget:25 })
+  assert.match(note(), /Kiwi/)
+  act(g, 'reply', { diet:'Egg allergy', bookingDiet:'' })
+  act(h, 'reply', { diet:'Vegan', bookingDiet:'Peanut, Tree nut' })
+  assert.ok(!note())
+})
+
 test('only Sam can see and answer the time question', () => {
   const { m, act, join } = setup()
   join()

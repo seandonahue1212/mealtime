@@ -1,6 +1,6 @@
 import { evaluate, incompatible, pages } from './terms.mjs'
 import { orderTiedSeats } from './dining-order.mjs'
-import { allergens } from '../../web/allergens.js'
+import { allergens, bookingDiet } from '../../web/allergens.js'
 import { futureSeating, futureMessage, seatingInstant } from '../../web/meal-time.js'
 import { sameVenue } from '../../web/nyc.js'
 import { publicLinks, reservation } from '../../web/reservations.js'
@@ -112,14 +112,16 @@ function reply(x) {
     end = num(x.end)
   check(typeof (x.diet ?? '') === 'string' && (x.diet || '').length <= 500, 'Review dietary needs before saving.')
   check(start <= end, 'Choose an end time after the start.')
+  const diet = clean(x.diet, 500)
   return {
     name: clean(x.name, 22) || 'Guest',
     start,
     end,
     budget: num(x.budget || 0, 0, 100000),
     cuisine: clean(x.cuisine, 45),
-    diet: clean(x.diet, 500),
-    shareAllergies: x.shareAllergies === true,
+    diet,
+    bookingDiet: x.shareAllergies === false ? '' : bookingDiet(diet, x.bookingDiet),
+    shareAllergies: x.shareAllergies === true || undefined,
     declined: !!x.declined,
   }
 }
@@ -237,8 +239,9 @@ export const awaitingReplies = m => Object.values(m.members).filter(u => u.needs
 export function reservationNote(m) {
   const counts = new Map()
   for (const u of people(m)) {
-    if (u.shareAllergies !== true) continue
-    for (const name of allergens(u.diet)) {
+    // Honor the per-meal choice stored by older versions.
+    const selected = u.shareAllergies === true ? u.diet : bookingDiet(u.diet, u.bookingDiet)
+    for (const name of allergens(selected)) {
       const key = name.toLowerCase()
       const entry = counts.get(key) || { name, count: 0 }
       entry.count++
@@ -703,8 +706,7 @@ export function mutate(m, key, x, verified) {
           check(Number.isInteger(x.start) && Number.isInteger(x.end), 'Review your availability before joining.')
         const next = reply(x.declined ? { ...u, declined: true } : {
           ...u, ...x, declined: false,
-          // A new allergy description always needs a fresh sharing choice.
-          shareAllergies: x.shareAllergies ?? ((x.diet ?? u.diet) === u.diet && u.shareAllergies),
+          shareAllergies: x.shareAllergies ?? (x.bookingDiet == null && (x.diet ?? u.diet) === u.diet ? u.shareAllergies : undefined),
         })
         if (host) next.declined = false
         if (['start', 'end', 'declined'].some(k => next[k] !== u[k])) {

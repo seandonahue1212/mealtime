@@ -567,7 +567,7 @@ test('Shared allergy note reaches a supported OpenTable or Resy call only after 
     const {m, host, guest, token} = await group()
     const member = biltDining()
     const [a,b] = Object.values(m.members)
-    Object.assign(a, {diet:'Vegan, Peanut allergy, Sesame allergy',shareAllergies:true})
+    Object.assign(a, {diet:'Vegan, Peanut allergy, Sesame allergy',bookingDiet:'Peanut, Sesame'})
     Object.assign(b, {diet:'PEANUT allergy, Kiwi, kiwi, Halal',shareAllergies:true})
     const note = 'Food allergies: Peanut (2 diners), Sesame, kiwi. Please discuss with diners before serving.'
     member.booking.inputSchema.properties[field] = {type:'string', maxLength:150}

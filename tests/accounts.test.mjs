@@ -18,6 +18,14 @@ import {
 const signup = { action: 'signup', email: 'Casey+1@Example.com', password: id() }
 const plan = { start: 1080, end: 1200, time: 1140, date: '2099-12-20', area: 'Tribeca' }
 
+test('saved booking allergies are limited to current dietary entries', () => {
+  const account = { username:'Sam' }
+  updateProfile(account, { name:'Sam', diet:'Egg allergy, Kiwi, Vegan', bookingDiet:'Kiwi, Vegan, Fish' })
+  assert.equal(publicProfile(account).bookingDiet, 'Kiwi')
+  updateProfile(account, { ...account.profile, diet:'Egg allergy' })
+  assert.equal(publicProfile(account).bookingDiet, undefined)
+})
+
 test('passwords and session tokens stay out of saved plaintext and the profile', async () => {
   const { account, token } = await signIn(signup)
   assert.deepEqual(publicProfile(account), {

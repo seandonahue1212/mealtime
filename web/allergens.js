@@ -10,3 +10,11 @@ export function allergens(diet = '') {
   }
   return [...unique.values()]
 }
+
+// A booking note may contain only selected allergens still in the diner's
+// dietary needs. Previously private entries stay out when other needs change.
+export function bookingDiet(diet, selected) {
+  if (typeof selected !== 'string' || selected.length > 500) return ''
+  const allowed = new Set(allergens(selected).map(name => name.toLowerCase()))
+  return allergens(diet).filter(name => allowed.has(name.toLowerCase())).join(', ')
+}

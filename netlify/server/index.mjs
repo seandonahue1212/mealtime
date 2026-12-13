@@ -560,7 +560,8 @@ async function api(x, req, res, ip) {
     if (x.action === 'create') {
       const verified = await cities.resolve(x.places || [])
       const m = create({ ...x, ...account.profile, diet: x.diet ?? account.profile.diet,
-        shareAllergies: typeof x.diet === 'string' && x.shareAllergies === true }, account.key, verified)
+        bookingDiet: x.diet == null ? account.profile.bookingDiet : x.bookingDiet,
+        shareAllergies: typeof x.diet === 'string' ? x.shareAllergies : undefined }, account.key, verified)
       if(x.invitePrevious===true){
         check(typeof x.repeatFrom==='string' && /^[a-f0-9]{40}$/.test(x.repeatFrom))
         const prior=(await read(x.repeatFrom))?.data

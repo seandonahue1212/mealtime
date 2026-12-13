@@ -1,3 +1,5 @@
+import { allergens, bookingDiet } from './allergens.js'
+
 // The NYC restaurant directory uses some combined labels. Keep search terms
 // separate from the value saved on the profile or reply.
 const cuisines = [
@@ -144,6 +146,7 @@ document.addEventListener('keyup', event => {
 function openDiet(trigger, icon) {
   const field = trigger.closest('.diet-field')
   if (field.querySelector('.diet-dropdown')) return closeDiet(field, true)
+  const booking = field.querySelector('[name=bookingDiet]')
   const saved = trigger.previousElementSibling.value.split(',').map(s => s.trim()).filter(Boolean)
   const values = new Set(saved.map(s => needs.find(item => normalize(item) === normalize(s)) || s))
   const options = new Set([...needs, ...values])
@@ -162,6 +165,7 @@ function openDiet(trigger, icon) {
       <button type=button class=close-custom aria-label="Cancel custom allergen">${icon('X', 17)}</button>
     </div>
     <div role=alert></div>
+    <div class=sm>New allergies go in the host’s booking note.</div>
     <div class=pref-list></div>
     <div class="between diet-actions">
       <button type=button class="link other-pref">${icon('Plus', 16)}Other</button>
@@ -178,6 +182,7 @@ function openDiet(trigger, icon) {
 
   function sync() {
     const value = [...values].join(', ')
+    booking.value = bookingDiet(value, booking.value)
     updateValue(trigger, value, 'Optional')
     clear.disabled = !values.size
     done.textContent = values.size ? 'Done (' + values.size + ')' : 'Done'
@@ -188,6 +193,7 @@ function openDiet(trigger, icon) {
       return false
     }
     values.add(value)
+    booking.value = [...allergens(booking.value), ...allergens(value)].join(', ')
     return true
   }
   const render = searchableList(panel, options, values, value => {

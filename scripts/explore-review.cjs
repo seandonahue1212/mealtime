@@ -351,7 +351,7 @@ async function run() {
     })
     const layout = await wheelLayout()
     assert.equal(layout.height, 1)
-    assert.ok(Math.abs(layout.top - (3 * box.height - 8)) < 1)
+    assert.ok(Math.abs(layout.top - (3 * box.height - 12)) < 1)
     assert.ok(Math.abs(layout.width - layout.labelWidth) < 1)
     assert.equal(layout.sizes.length, 1)
     const fixed = await prefix.boundingBox()

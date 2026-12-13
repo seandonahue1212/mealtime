@@ -1,5 +1,6 @@
 import { areas } from './neighborhoods.js'
-import { distance, searchForm } from './area.js'
+import { loadCities, newYork } from './cities.js'
+import { distance } from './area.js'
 
 const wrap = (value, length) => ((value % length) + length) % length
 
@@ -30,7 +31,7 @@ export function wheelGlide(position, dy, speed, step, count, reduced) {
   return { to, duration }
 }
 
-export function neighborhoodWheel(app, source, center, choose, signal) {
+export function neighborhoodWheel(app, source, center, choose, signal, warm) {
   const page = app.firstElementChild
   const form = page.querySelector('#area-search')
   const input = form.elements.q
@@ -101,6 +102,7 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
     columnWidth = wheel.getBoundingClientRect().width
   }
   function fit() {
+    if (form.classList.contains("typing")) return
     phrase.style.removeProperty('font-size')
     const size = parseFloat(getComputedStyle(phrase).fontSize)
     const labels = items.slice(0, n)
@@ -251,11 +253,89 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
     wheel.classList.add('editing')
     input.select()
   }
-  input.oninput = () => {
-    find.hidden = !input.value.trim()
-    underline()
+  const results = form.querySelector('.area-results')
+  const search = page.querySelector('.city-search')
+  let matches = [], active = -1, generation = 0, warmTimer
+  void loadCities().then(indexData => {
+    if (!center.cityId || center.cityId === newYork || signal.aborted || index !== middle || motion || drag) return
+    const nearby = indexData.nearby(center).filter(v=>v.cityId !== center.cityId)
+    if (nearby.length < n-1) return
+    const alternatives = nearby.slice(0,n-1)
+    cycle.splice(1,n-1,...alternatives.filter((_,i)=>i%2===0),...alternatives.filter((_,i)=>i%2===1).reverse())
+    items.forEach((button,i)=>{ button.textContent = cycle[i%n].label })
+    fit()
+  }).catch(()=>{})
+  function clearResults() {
+    generation++
+    clearTimeout(warmTimer)
+    matches = []
+    active = -1
+    results.replaceChildren()
+    input.setAttribute('aria-expanded','false')
+    input.removeAttribute('aria-activedescendant')
+  }
+  function highlight(i) {
+    clearTimeout(warmTimer)
+    if (active >= 0) results.children[active].setAttribute('aria-selected','false')
+    active = i
+    const button = results.children[i]
+    button.setAttribute('aria-selected','true')
+    button.scrollIntoView({block:'nearest'})
+    input.setAttribute('aria-activedescendant',button.id)
+    warmTimer = setTimeout(()=>warm(matches[i]),260)
+  }
+  function startSearch() {
+    form.classList.add('typing')
+    wheel.classList.add('editing')
+    search.hidden = true
+    prefix.textContent = initialPrefix.replace(/ near$/, ' in')
+  }
+  search.onclick = () => {
+    input.focus({preventScroll:true})
+    input.value = ''
+    input.oninput()
+  }
+  input.oninput = async () => {
+    clearResults()
+    startSearch()
+    const query = input.value.trim()
+    find.hidden = !query
+    if (!query) return
+    const id = generation
+    const local = areas.filter(a => a.label.toLowerCase().startsWith(query.toLowerCase()))
+    const cities = await loadCities().catch(()=>null)
+    if (generation !== id || signal.aborted) return
+    matches = [...local, ...(cities?.search(query) || [])]
+    if (!matches.length) {
+      results.textContent = cities ? 'No matches. Try a US city and state.' : 'Can’t load cities. Check your connection and try again.'
+      return
+    }
+    input.setAttribute('aria-expanded','true')
+    for (const [i,place] of matches.entries()) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.id = 'city-option-'+i
+      button.setAttribute('role','option')
+      button.setAttribute('aria-selected','false')
+      button.tabIndex = -1
+      const name = document.createElement('span'), state = document.createElement('small')
+      name.textContent = place.name || place.label
+      state.textContent = place.state || 'NYC'
+      button.append(name,state)
+      button.onpointerdown = event => { if (event.pointerType==='mouse') event.preventDefault() }
+      button.onclick = () => apply(place)
+      results.append(button)
+    }
+    results.scrollTop = 0
+    const best = matches[0]
+    if (query.length >= 3 && (matches.length === 1 ||
+        [best.label,best.name].some(v=>v?.toLowerCase()===query.toLowerCase()) ||
+        (query.length >= 4 && best.name?.toLowerCase() !== matches[1]?.name?.toLowerCase()))) {
+      warmTimer = setTimeout(()=>warm(best),350)
+    }
   }
   page.addEventListener('keydown', event => {
+    if (event.isComposing) return
     if (event.key === 'Escape') return apply(cycle[0])
     if (event.target === prefix && event.key.length === 1 && !event.ctrlKey && !event.metaKey) {
       input.focus({preventScroll:true})
@@ -263,8 +343,13 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
     }
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
     event.preventDefault()
+    const direction = event.key === 'ArrowDown' ? 1 : -1
+    if (form.classList.contains('typing')) {
+      if (matches.length) highlight(active < 0 ? (direction > 0 ? 0 : matches.length-1) : wrap(active+direction,matches.length))
+      return
+    }
     stop()
-    settle(Math.round(position) + (event.key === 'ArrowDown' ? 1 : -1))
+    settle(Math.round(position) + direction)
     input.focus({preventScroll:true})
   })
   function currentChoice() {
@@ -273,15 +358,20 @@ export function neighborhoodWheel(app, source, center, choose, signal) {
     const typed = input.value.trim().toLowerCase()
     return cycle.find(a => a.label.toLowerCase() === typed)
   }
-  close.onclick = () => apply(currentChoice() || cycle[index % n])
-  form.addEventListener('submit', event => {
-    const match = currentChoice()
-    if (!match) return
+  close.onclick = () => apply(currentChoice() || (form.classList.contains('typing') ? cycle[0] : cycle[index % n]))
+  form.addEventListener('submit', async event => {
     event.preventDefault()
-    event.stopImmediatePropagation()
-    apply(match)
+    if (!form.classList.contains('typing')) return apply(currentChoice() || cycle[index % n])
+    const id = generation
+    await loadCities().catch(()=>{})
+    if (generation !== id || signal.aborted) return
+    if (active >= 0) return apply(matches[active])
+    const q = input.value.trim().toLowerCase()
+    const exact = matches.filter(v => [v.label,v.name,v.name+' '+v.state].some(name=>name?.toLowerCase() === q))
+    if (exact.length === 1 || matches.length === 1 || ['sf','la','dc','nyc','philly'].includes(q)) return apply(exact[0] || matches[0])
+    if (matches.length) highlight(0)
   })
-  const clearResults = searchForm(form, ([lat, lon], label) => choose({ lat, lon, label }, true), signal)
+  signal.addEventListener('abort',clearResults)
   const resize = new ResizeObserver(fit)
   resize.observe(form)
   document.fonts.ready.then(() => { if (!signal.aborted) fit() })

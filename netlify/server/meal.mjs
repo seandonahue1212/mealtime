@@ -3,6 +3,7 @@ import { allergens } from '../../web/allergens.js'
 import { futureSeating, futureMessage } from '../../web/meal-time.js'
 import { sameVenue } from '../../web/nyc.js'
 import { cuisineMatches } from '../../web/dining.js'
+import { cityForArea, zoneForArea } from './cities.mjs'
 import { directoryVenue } from './nyc.mjs'
 import { cachedPolicy } from './string.mjs'
 import { randomBytes, createHash } from 'node:crypto'
@@ -90,10 +91,11 @@ export const venues = [
   {id:'nobu',name:'Nobu Downtown',kind:'Japanese',img:15,address:'195 Broadway, New York',
     lat:40.71103,lon:-74.00957,book:'https://www.noburestaurants.com/downtown/'},
 ]
-export function venue(x) {
+export function venue(x, verified) {
+  if (verified?.has(x.id)) return { ...verified.get(x.id) }
   const branch = directoryVenue(x.id)
   if (branch) return { ...(venues.find(v => sameVenue(v, branch)) || branch) }
-  check(!/^(nyc-|featured-)/.test(x.id), 'Restaurant unavailable. Choose another location.')
+  check(!/^(nyc-|featured-|us-)/.test(x.id), 'Restaurant unavailable. Choose another location.')
   const v = venues.find(
     (y) => x.id === y.id || sameVenue({ name: clean(x.name), address: clean(x.address, 100) }, y),
   )
@@ -130,7 +132,7 @@ function locationFields(x, previous) {
   const zone = x.zone === undefined && area === previous?.area ? previous.zone : x.zone
   if (zone == null) {
     check(area, 'Enter a location or choose an area on the map.')
-    return { area, zone: null }
+    return { area, zone: null, timeZone:zoneForArea(area) }
   }
   const { lat, lon, radius } = zone
   check(
@@ -141,9 +143,9 @@ function locationFields(x, previous) {
       radius <= 1.5,
     'Choose a valid map area with a radius of 0.05 to 1.50 miles.',
   )
-  return { area: area || 'Pinned area', zone: { lat, lon, radius } }
+  return { area: area || 'Pinned area', timeZone:zoneForArea(area), zone: { lat, lon, radius } }
 }
-export function create(x, key) {
+export function create(x, key, verified) {
   const host = hash(key)
   const m = {
     id: id(),
@@ -167,10 +169,10 @@ export function create(x, key) {
     pending: {},
     seen: Date.now(),
   }
-  check(futureSeating(m.date, m.time), futureMessage)
+  check(futureSeating(m.date, m.time, Date.now(), m.timeZone), futureMessage)
   m.members[host] = { ...reply(x), id: id(), declined: false }
   for (const p of (x.places ?? []).slice(0, 20)) {
-    let v = venue(p)
+    let v = venue(p, verified)
     if (!m.places.some((a) => sameVenue(a, v))) m.places.push(v)
   }
   return m
@@ -204,7 +206,7 @@ const slotKey = (m, p, t) => [m.plan, p.id, t].join(':')
 function slots(m, p, expired = false) {
   if (!p.checked || awaitingReplies(m) || p.count !== people(m).length) return null
   const stale = Date.now() - p.checked >= (p.source === 'Bilt' ? 5 : 15) * 60000
-  return stale === expired ? p.times.filter(t => futureSeating(m.date, t)) : null
+  return stale === expired ? p.times.filter(t => futureSeating(m.date, t, Date.now(), m.timeZone)) : null
 }
 export function match(m, { includeExpired = false } = {}) {
   const group = people(m),
@@ -296,6 +298,8 @@ export function getView(m, key, code) {
     title,
     area,
     // Keep older meals editable without rewriting stored plans on read.
+    city: cityForArea(area),
+    timeZone: m.timeZone,
     zone: m.zone ? { ...m.zone, radius: Math.min(m.zone.radius, 1.5) } : null,
     date,
     time,
@@ -368,7 +372,7 @@ export function getView(m, key, code) {
     menuAgree: people(m).filter((g) => g.menu).length,
   }
 }
-export function mutate(m, key, x) {
+export function mutate(m, key, x, verified) {
   const me = hash(key),
     host = m.host === me,
     u = m.members[me],
@@ -460,7 +464,7 @@ export function mutate(m, key, x) {
       case 'edit': {
         const location = locationFields(x, m)
         check(clean(x.title), 'Enter a meal title.')
-        check(futureSeating(x.date, x.time), futureMessage)
+        check(futureSeating(x.date, x.time, Date.now(), location.timeZone), futureMessage)
         const dateChanged = m.date !== x.date
         const locationChanged = location.area !== m.area || JSON.stringify(location.zone) !== JSON.stringify(m.zone)
         if (!dateChanged && !locationChanged && m.time === x.time) {
@@ -504,7 +508,7 @@ export function mutate(m, key, x) {
       case 'add': {
         check(host || m.suggest, 'Suggestions are closed.')
         check(m.places.length < 20)
-        const v = venue(x.place)
+        const v = venue(x.place, verified)
         check(
           !m.places.some(z => sameVenue(z, v)),
           'Already on the shortlist.',
@@ -523,7 +527,7 @@ export function mutate(m, key, x) {
           p && x.count === people(m).length && x.date === m.date,
           'Guest count or date changed. Check again.',
         )
-        check(Array.isArray(x.times) && x.times.every(t => futureSeating(m.date, t)), futureMessage)
+        check(Array.isArray(x.times) && x.times.every(t => futureSeating(m.date, t, Date.now(), m.timeZone)), futureMessage)
         delete p.biltId
         delete p.routes
         Object.assign(p, {

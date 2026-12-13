@@ -3,6 +3,8 @@ import { load } from 'cheerio/slim'
 // Each layout keeps the price inside the same dish as the name. In particular,
 // do not pair a heading or an unpriced dish with the next item's price.
 const layouts = {
+  opentable: ['[data-test="menu-section"] > h3','[data-test="menu-section"] > ul > li',
+    '[data-test="item-title"]','[data-test="item-price"]','p'],
   rosemary: [
     '.rm-section-title',
     '.rm-menu-item',

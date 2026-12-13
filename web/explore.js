@@ -1,3 +1,5 @@
+import { loadCities, newYork } from './cities.js'
+import { cityFeed, listingPhoto } from './city-feed.js'
 import { bookable } from './reservations.js'
 import listings from './explore-list.js'
 import { nycPlace } from './nyc.js'
@@ -21,7 +23,8 @@ const branches = new Map(listings.map(([row, area]) => {
   const place = { ...nycPlace(row), area, photo: 'ny' + row[0] }
   return [place.id, place]
 }))
-const photoKey = (p) => branches.get(p.id)?.photo || (known.includes(p.id) ? p.id : featuredKey(p))
+const cityPhoto = p => p.id?.startsWith('us-') && listingPhoto(p.picture || p.photos?.[0])
+const photoKey = (p) => cityPhoto(p) || branches.get(p.id)?.photo || (known.includes(p.id) ? p.id : featuredKey(p))
 export function exploreCatalog(catalog) {
   return [...localCatalog(catalog), ...branches.values()]
 }
@@ -31,17 +34,18 @@ export function hasPhoto(p) {
   return !!key && !unavailable.has(key)
 }
 export function photo(p) {
+  if (cityPhoto(p)) return cityPhoto(p)
   const token = photoKey(p)
   return token ? 'venue-' + token + '.webp' : 'p' + (Number(p.img) || 13) + '.jpg'
 }
 const nearNY = (p) => distance(p, areas[0]) < 16
 function hourAt(p, now) {
-  if (!nearNY(p)) return now.getHours()
+  if (!p.timeZone && !nearNY(p)) return now.getHours()
   return Number(
     new Intl.DateTimeFormat('en-US', {
       hourCycle: 'h23',
       hour: 'numeric',
-      timeZone: 'America/New_York',
+      timeZone: p.timeZone || 'America/New_York',
     }).format(now),
   )
 }
@@ -66,8 +70,8 @@ export function feedOrder(list, center, district, hour, feed, day, cuisine) {
     if (!hasPhoto(place)) continue
     const local = district && place.area === district
     const miles = distance(center, place)
-    if (!local && (miles == null || miles >= 3.2)) continue
-    const band = local || !district ? 0 : 1 + Math.floor(miles * 2)
+    if (center.cityId !== newYork && !local && (miles == null || miles >= 3.2)) continue
+    const band = local || (!district && center.cityId !== newYork) ? 0 : 1 + Math.floor(miles * 2)
     if (!bands.has(band)) bands.set(band, [])
     bands.get(band).push(place)
   }
@@ -78,9 +82,9 @@ export function feedOrder(list, center, district, hour, feed, day, cuisine) {
     return order(places, center, hour, ids, day, cuisine, places.length)
   })
 }
-export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, watchVenues }) {
+export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, watchVenues, warmMenu }) {
   let state, watch, previews, cleanup, saved, selected
-  let locationRequest = 0, locating = false
+  let locationRequest = 0, locating = false, localPlaces
   // The heading can wrap, and a signed-in diner may also have a meal alert.
   const headerSize = new ResizeObserver(([entry]) => {
     entry.target.parentElement.style.setProperty('--header-height', entry.borderBoxSize[0].blockSize + 'px')
@@ -115,7 +119,8 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     (event) => {
       const img = event.target
       if (img.tagName !== 'IMG') return
-      const key = img.getAttribute('src')?.match(/^venue-([a-z0-9]+)\.webp$/)?.[1]
+      const key = img.src.startsWith('https://resizer.otstatic.com/v4/photos/') ? img.src :
+        img.getAttribute('src')?.match(/^venue-([a-z0-9]+)\.webp$/)?.[1]
       if (!key) return
       const row = img.closest('.venue-row, [data-a^="peek:"]')
       if (!row) {
@@ -145,7 +150,22 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     watch?.disconnect()
     previews?.disconnect()
   }
+  const remote = p => p?.cityId && p.cityId !== newYork
+  function warm(p) {
+    if (navigator.connection?.saveData || document.hidden) return
+    if (remote(p)) return cityFeed(p.cityId, warmMenu)
+    if (!localPlaces) return
+    const district = areas.includes(p) ? p.label : neighborhood(p)
+    const nearby = feedOrder(localPlaces, p, district, hourAt(p,new Date()), null, '', '')
+    for (const place of nearby.slice(0,4)) {
+      const img = new Image()
+      img.src = photo(place)
+      warmMenu(place)
+    }
+  }
   function choose(p, save) {
+    if (!state) return
+    warm(p)
     if (!geoOK(p)) return toast('Choose a different area.')
     if (p !== state.center) {
       locationRequest++
@@ -157,6 +177,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
       } catch {}
     }
     revealed = false
+    state.unsubscribe?.()
     state = null
     closeNeighborhoodWheel(app, () => go('explore'))
   }
@@ -165,19 +186,21 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     const btn = initial ? null : app.querySelector('[data-a=locate]')
     if (btn) btn.disabled = true
     locating = true
-    function finish(position) {
+    async function finish(position) {
       if (btn) btn.disabled = false
       if (id !== locationRequest) return
-      locating = false
-      if (btn && !app.contains(btn) && !app.querySelector('[data-locating]')) return
+      if (btn && !app.contains(btn) && !app.querySelector('[data-locating]')) { locating = false; return }
       if (position) {
         const { latitude: lat, longitude: lon } = position.coords
         const label = neighborhood({ lat, lon })
-        selected = { lat, lon, label: label || 'Current location', gps: true }
+        const city = !label && await loadCities().then(index=>index.near({lat,lon})).catch(()=>null)
+        if (id !== locationRequest) return
+        selected = { ...city, lat, lon, label: label || city?.label || 'Current location', gps: true }
         if (btn && app.contains(btn)) return choose(selected, false)
       } else if (btn && app.contains(btn)) {
         toast('Location Unavailable, please choose')
       }
+      locating = false
       // A permission prompt can resolve underneath the picker or another page.
       if (app.querySelector('[data-locating]')) go('explore')
     }
@@ -198,16 +221,17 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     draw(
       '<div class="between pad wheel-actions">' +
         '<button type=button class=ball aria-label="Close">' + ic('X') + '</button>' +
+        '<button type=button class="link city-search">' + ic('Search',18) + 'Search US cities</button>' +
         '<button class=link type=submit form=area-search hidden>Find</button></div>' +
       '<form id=area-search><div class=area-phrase><h1>' + e(prefix) + '</h1>' +
         '<div class=area-wheel><div class=wheel-names></div>' +
-        '<input aria-label="City or area" name=q value="' + e(current) +
+        '<input aria-label="City or area" role=combobox aria-controls=city-options aria-expanded=false aria-autocomplete=list placeholder="US city" name=q value="' + e(current) +
         '" autocomplete=off spellcheck=false required maxlength=120 enterkeyhint=search></div></div>' +
-        '<div class=area-results aria-live=polite></div></form>' +
+        '<div class=area-results id=city-options role=listbox aria-label="Cities and neighborhoods" aria-live=polite></div></form>' +
       b('locate', ic('Navigation', 18) + 'Use my location', 'link wheel-gps'),
     )
     cleanup = new AbortController()
-    neighborhoodWheel(app, source, state.center, choose, cleanup.signal)
+    neighborhoodWheel(app, source, state.center, choose, cleanup.signal, warm)
   }
   function markup(p, i, s) {
     const miles = distance(s.center, p)
@@ -264,35 +288,51 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     previews.add([...s.shown, ...s.remaining.slice(0, Math.max(0, 40 - s.shown.length))])
   }
   function watchNext(s) {
+    if (s.city) {
+      s.status.textContent = ''
+      if (s.city.loading) {
+        if (!s.shown.length) s.status.textContent = 'Finding restaurants with photos…'
+        return
+      }
+      if (s.city.error && !s.list.querySelector('.venue-row')) {
+        s.status.innerHTML = '<p>Couldn’t load restaurants. Please try again.</p>' + b('explore','Try again','link')
+        return
+      }
+    }
     if (s.remaining.length) watch.observe(s.status)
     else if (!s.list.querySelector('.venue-row')) {
       s.list.replaceChildren()
-      s.status.innerHTML = '<p>No reservable restaurants with photos nearby. Try another neighborhood.</p>' + b('around','Choose area','link')
+      s.status.innerHTML = '<p>No reservable restaurants with photos nearby. Try another ' +
+        (s.city ? 'city' : 'neighborhood') + '.</p>' + b('around','Choose area','link')
     }
   }
   function show(catalog, feed, day, cuisine, area) {
-    if (!locationRequest) locate(true)
+    if (!locationRequest && !saved) locate(true)
     const center = selected || saved ||
       areas.find((a) => area?.toLowerCase().includes(a.label.toLowerCase())) || areas[0]
     // The named dropdown choices are authoritative even at a disputed border.
-    const district = areas.find(a => a.label === center.label &&
+    const district = center.cityId ? undefined : areas.find(a => a.label === center.label &&
       a.lat === center.lat && a.lon === center.lon)?.label || neighborhood(center)
     const hour = hourAt(center, new Date())
     const slot = period(hour)
     const key = JSON.stringify([feed?.order[district], day, cuisine, center.label, center.lat, center.lon, slot[0], locating])
-    if (!state || state.key !== key) {
+    localPlaces ??= bookable(exploreCatalog(catalog))
+    const city = remote(center) ? cityFeed(center.cityId,warmMenu) : null
+    if (!state || state.key !== key || state.city !== city) {
+      state?.unsubscribe?.()
       state = {
         key,
         center,
         district,
-        remaining: feedOrder(bookable(exploreCatalog(catalog)), center, district, hour, feed, day, cuisine),
+        city,
+        remaining: city ? [] : feedOrder(localPlaces, center, district, hour, feed, day, cuisine),
         shown: [],
         scroll: 0,
       }
     }
     const s = state
     const prefix = slot[1] + (!district && center.gps ? ' near' : ' in')
-    const label = district || (center.gps ? 'me' : center.label.split(',')[0])
+    const label = district || (center.gps ? 'me' : center.cityId ? center.label : center.label.split(',')[0])
     const heading = prefix + ' ' + label
     draw(
       '<div class=explore-content><header class="pad explore-head"><div class="between masthead"><span class=word>mealtime</span><div class=row>' +
@@ -308,7 +348,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
           'aria-label="' + e(heading) + ', change area"',
         ) +
         '</h1><div class="ctr explore-tools">' +
-        b('cityMap',ic('Map',18)+'Map','link city-link','aria-label="NYC restaurant map"') +
+        b('cityMap',ic('Map',18)+'Map','link city-link','aria-label="' + e(city ? center.label : 'NYC') + ' restaurant map"') +
         b('browse', ic('Search', 18) + 'Search', 'link city-link', 'aria-label="Search restaurants"') + '</div></header>' +
         '<div class=feed-list></div><div class="feed-status sm" role=status></div></div>' +
         '<div class="explore-dock pad">' +
@@ -335,13 +375,26 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
       },
       { rootMargin: '760px 0px' },
     )
-    if (!s.shown.length) more(s)
-    else {
-      s.list.innerHTML = s.shown.map((p, i) => (hasPhoto(p) ? markup(p, i, s) : '')).join('')
+    s.unsubscribe?.()
+    if (s.shown.length) {
+      s.list.innerHTML = s.shown.map((p,i)=>hasPhoto(p) ? markup(p,i,s) : '').join('')
       for (const row of s.list.querySelectorAll('.venue-row')) previews.observe(row)
       preload(s)
-      watchNext(s)
     }
+    if (city) {
+      function append() {
+        if (s !== state || !s.list.isConnected) return
+        const batch = city.places.slice(s.received || 0)
+        s.received = city.places.length
+        s.remaining.push(...order(batch, center, hour, null, day, cuisine, batch.length))
+        if (s.remaining.length) more(s)
+        else watchNext(s)
+        expandPhoto()
+      }
+      s.unsubscribe = city.subscribe(append)
+      append()
+    } else if (!s.shown.length) more(s)
+    else watchNext(s)
     expandPhoto(s.scroll)
     if (s.scroll)
       requestAnimationFrame(() => {
@@ -355,6 +408,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     resume() {
       if (!locating && app.querySelector('[data-locating]')) go('explore')
     },
+    city: () => state?.city,
     center: () => locating ? undefined : state?.center,
     locate,
     at: (i) => state?.shown[i],

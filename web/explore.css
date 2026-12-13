@@ -354,3 +354,57 @@ body {
   gap: clamp(24px, 8vw, 40px);
   margin-bottom: clamp(8px, 2svh, 20px);
 }
+
+.feed-location > span { min-width: 0; }
+.city-search { gap: 7px; }
+[data-screen='around'] #area-search.typing {
+  inset: 84px 0 auto;
+  transform: none;
+}
+.typing .area-phrase {
+  grid-template-columns: 1fr;
+  font-size: clamp(32px, 9vw, 46px);
+  gap: 4px;
+}
+.typing .area-phrase h1 {
+  font: 500 16px/1.5 var(--n);
+  color: var(--m);
+  letter-spacing: 0;
+}
+.typing .wheel-names { visibility: hidden; }
+.typing .area-wheel {
+  height: 1.45em;
+  border-bottom: 1px solid var(--r);
+  margin: 0;
+}
+[data-screen='around'] #area-search.typing input {
+  inset: 0;
+  height: 100%;
+  pointer-events: auto;
+}
+[data-screen='around'] .typing .area-results:not(:empty) {
+  top: 100%;
+  max-height: calc(100dvh - 272px);
+  padding: 6px 0;
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--m);
+  overscroll-behavior: contain;
+}
+.typing .area-results button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 6px;
+  gap: 14px;
+  color: var(--b);
+  font: 400 28px/1.15 var(--s);
+}
+.typing .area-results small {
+  font: 600 15px/1.4 var(--n);
+  color: var(--r);
+}
+.typing .area-results button:is(:hover,[aria-selected=true]) {
+  background: var(--p);
+}

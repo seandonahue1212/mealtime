@@ -31,6 +31,9 @@ Area maps use [MapLibre GL JS](https://maplibre.org/) under its BSD license, [Op
 
 ## Explore feed
 
+- US cities and towns are derived from the Census Bureau’s 2025 Gazetteer files for [places](https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2025_Gazetteer/2025_Gaz_place_national.zip) and [county subdivisions](https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2025_Gazetteer/2025_Gaz_cousubs_national.zip). The build uses [tz-lookup](https://www.npmjs.com/package/tz-lookup) for approximate time zones.
+- Outside the NYC catalog, String Web Access searches public [OpenTable](https://www.opentable.com/) restaurant pages. Photos load from OpenTable’s image service. Menus may also come from restaurant websites.
+
 - [NYC Neighborhood Boundaries](https://github.com/chriswhong/nyc-neighborhood-boundaries) by Chris Whong, derived from Zillow. The selected polygons in [nyc-boundaries.js](web/nyc-boundaries.js) use rounded, relative coordinates and retain the [CC BY-SA 4.0 license](https://creativecommons.org/licenses/by-sa/4.0/). Boundaries are approximate. Regenerate with `node scripts/nyc-boundaries.mjs`.
 
 - [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) provide place and street data via [OpenFreeMap](https://openfreemap.org/).

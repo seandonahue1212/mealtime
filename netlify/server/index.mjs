@@ -18,9 +18,11 @@ import {
 } from './accounts.mjs'
 import { cachedPolicy, checkPolicy, menuService, seedRefresh, syncPolicies } from './string.mjs'
 import { savedMenu, sources } from './menus.mjs'
+import { cityDirectory } from './cities.mjs'
 import { menuStore } from './menu-cache.mjs'
 const cloud = !!process.env.PORT && !process.env.MEAL_LOCAL
 const menuFor = menuService(undefined, Date.now, menuStore(cloud))
+const cities = cityDirectory(menuStore(cloud,'.data/cities',{name:'city-listings-v1',consistency:'strong'}))
 const openingCatalog = JSON.stringify({
   places: venues,
   menus: Object.fromEntries([...sources.keys()].map(id => [id, savedMenu(id)])),
@@ -195,8 +197,9 @@ async function api(x, req, res, ip) {
       await save(store, account, snap.etag)
     }
     if (x.action === 'create') {
+      const verified = await cities.resolve(x.places || [])
       const m = create({ ...x, ...account.profile, diet: x.diet ?? account.profile.diet,
-        shareAllergies: typeof x.diet === 'string' && x.shareAllergies === true }, account.key)
+        shareAllergies: typeof x.diet === 'string' && x.shareAllergies === true }, account.key, verified)
       await remember(m.id)
       await save(m.id, m)
       void warmMenus(m.places)
@@ -260,7 +263,8 @@ async function api(x, req, res, ip) {
         } else check(false,'Unknown action.')
         return getView(m,key)
       }
-      const extra = mutate(m, key, { ...x, name: account.profile.name })
+      const verified = x.action === 'add' ? await cities.resolve([x.place]) : undefined
+      const extra = mutate(m, key, { ...x, name: account.profile.name }, verified)
       const view = getView(m, key, x.code)
       if (x.action === 'join') await remember(m.id)
       // Declining an invitation leaves the party unchanged. A member withdrawing
@@ -286,6 +290,12 @@ async function venueMenu(x, req) {
   if (sources.get(x.pid)?.featured) return menuFor({id: x.pid}, x.preview === true)
   const branch = directoryVenue(x.pid)
   if (branch) return menuFor(branch, x.preview === true)
+  const listing = await cities.read(x.pid)
+  if (listing) {
+    if (listing.menu?.updatedAt > Date.now()-12*3600000) return listing.menu
+    const menu = await menuFor(listing.place, x.preview === true)
+    return menu.sections.length ? menu : listing.menu || menu
+  }
   if (x.mapRef) {
     const key = 'mapMenu:' + (req.headers['x-nf-client-connection-ip'] || req.socket.remoteAddress)
     const count = rate.get(key) || 0
@@ -369,6 +379,23 @@ const server = createServer(async (req, res) => {
         }),
       )
       return
+    }
+    if (path === '/city-restaurants' && req.method === 'GET') {
+      const id = url.searchParams.get('city')
+      check(cities.known(id), 'Choose a listed city.')
+      const bucket = 'city:' + (req.headers['x-nf-client-connection-ip'] || req.socket.remoteAddress)
+      const count = rate.get(bucket) || 0
+      check(req.headers['sec-fetch-site'] !== 'cross-site' && count < 10 && (rate.get('city') || 0) < 60,
+        'Please wait a minute before searching again.')
+      rate.set(bucket, count+1)
+      rate.set('city', (rate.get('city') || 0)+1)
+      res.setHeader('Content-Type','application/x-ndjson')
+      const send = row => { if (!res.destroyed) res.write(JSON.stringify(row)+'\n') }
+      try {
+        await cities.stream(id,send)
+        send({done:true})
+      } catch { send({error:true}) }
+      return res.end()
     }
     if (path === '/discover' && req.method === 'GET') return discovery(req,res,url,rate)
     if (path === '/places' && url.searchParams.get('menus') === '1') {

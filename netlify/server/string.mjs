@@ -86,6 +86,7 @@ async function request(endpoint, body, signal, policy = false) {
     throw Error('Unavailable')
   }
   const raw = await readText(response)
+  if (body.format === 'raw') return raw
   if (browser) return { data: policyText(raw) }
   let result
   try {
@@ -464,3 +465,12 @@ export function menuService(load = fetchMenu, now = Date.now, store) {
     return entry.pending
   }
 }
+
+// Only the city directory calls these with canonical city labels and vetted listing URLs.
+export async function listingSearch(label, signal, nearby = false) {
+  const query = nearby
+    ? 'site:opentable.com/r/ "Book now at" near ' + label
+    : 'site:opentable.com/r/ restaurants ' + label.replace(',', '') + ' reservations'
+  return (await request('search', {query, engine:'duckduckgo'}, signal)).results
+}
+export const listingPage = (url, signal) => request('fetch', { url, format:'raw', executeJS:false }, signal)

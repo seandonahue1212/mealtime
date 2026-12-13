@@ -129,14 +129,14 @@ export async function privateRecommendations(token, date, cuisine) {
   const current = () => get(sessions, token) === member
   return recommendations(member, current, date, cuisine)
 }
-const planFor = (m) => ({ date: m.date, count: people(m).length, time: m.time })
+const planFor = (m) => ({ date: m.date, count: people(m).length, time: m.time, timeZone:m.timeZone })
 export async function lookup(member, m, pid) {
   const place = m.places.find((p) => p.id === pid)
   check(place && !m.booked && !m.reserving, 'The meal changed. Check again.')
   return availability(member, planFor(m), place, m.plan)
 }
 export async function availability(member, plan, place, revision) {
-  check(futureSeating(plan.date, plan.time) && localWindow(plan, place), 'Choose a future time to check availability.')
+  check(futureSeating(plan.date, plan.time, Date.now(), plan.timeZone) && localWindow(plan, place), 'Choose a future time to check availability.')
   let result
   try {
     result = await findTables(member, plan, place, place.biltId)
@@ -153,7 +153,7 @@ export async function availability(member, plan, place, revision) {
     checked: result.at,
     restaurant: result.match.id,
     times: [...result.slots.keys()]
-      .filter(time => futureSeating(plan.date, time))
+      .filter(time => futureSeating(plan.date, time, Date.now(), plan.timeZone))
       .sort((a, b) => Math.abs(a - plan.time) - Math.abs(b - plan.time))
       .slice(0, 35),
   }

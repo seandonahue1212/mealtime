@@ -1,3 +1,5 @@
+import { loadCities, newYork } from './cities.js'
+import { cityFeed } from './city-feed.js'
 import { reservation, bookable } from './reservations.js'
 import { neighborhood } from './districts.js'
 import { menuGuide, pricedItems, entreeTier } from './menu-guide.js'
@@ -199,7 +201,7 @@ const modalPages = [
   'create',
 ]
 
-const explore=createExplorer({b,ic,e,draw,accountButton,app,go,toast,watchVenues})
+const explore=createExplorer({b,ic,e,draw,accountButton,app,go,toast,watchVenues,warmMenu})
 const onAgenda = () => !!account && !mid && ['explore','home'].includes(screen)
 const watchAgenda = agendaWatch(onAgenda, async () => {
   const before = meals, owner = account
@@ -568,7 +570,7 @@ let feed
 let displayedPicks=[]
 function suggestions(){
   const date = day >= today() ? day : today()
-  const ranked = defaultOrder(catalog, date, account?.cuisine)
+  const ranked = defaultOrder(explore.city()?.places || catalog, date, account?.cuisine)
   displayedPicks = bookable(ranked).filter(hasPhoto)
   return displayedPicks
 }
@@ -623,6 +625,15 @@ function menuRequest(p) {
   }
   // Imported, device-only suggestions do not trigger searches.
   if (key) return { key, params: p.mapRef ? { mapRef: p.mapRef } : { pid } }
+}
+function warmMenu(place, menu) {
+  if (menu?.sections?.length) {
+    menus.set(place.id, menu)
+    refreshAt.set(place.id, menu.updatedAt + 12*3600000)
+  } else if (!document.hidden && !navigator.connection?.saveData) {
+    const request = menuRequest(place)
+    if (request && !(refreshAt.get(request.key)>Date.now())) void loadMenu(request,true)
+  }
 }
 function loadMenu({key, params}, preview = false) {
   if (pendingMenus.has(key)) return pendingMenus.get(key)
@@ -942,12 +953,47 @@ function homePage() {
 }
 
 // The built-in list is in Tribeca. Elsewhere, start with a blank list for local picks.
-const showCatalog = (area) => /\b(tribeca|new york|nyc|manhattan)\b/i.test(area)
+const showCatalog = (area) => !/,\s*(?!ny$)[a-z]{2}$/i.test(area) && /\b(tribeca|new york|nyc|manhattan)\b/i.test(area)
+// Meal invitations still support a custom neighborhood or private meeting point.
+function setupCityField(plan) {
+  const field = $('#where')
+  const list = document.createElement('datalist')
+  list.id = 'plan-cities'
+  field.setAttribute('list',list.id)
+  field.after(list)
+  const date = $('#plan [name=date]')
+  const refresh = async () => {
+    const query = field.value.trim()
+    const cities = await loadCities().catch(()=>null)
+    if (!cities || !field.isConnected || query !== field.value.trim()) return
+    const matches = cities.search(query)
+    list.replaceChildren(...matches.map(v=>new Option(v.label,v.label)))
+    plan.city = matches.find(v=>v.label.toLowerCase()===query.toLowerCase())
+    plan.timeZone = plan.city?.timeZone
+    date.min = nyClock(Date.now(),plan.timeZone).date
+    if (plan.city && plan.city.cityId !== newYork && !navigator.connection?.saveData) {
+      cityFeed(plan.city.cityId,warmMenu)
+    }
+  }
+  field.addEventListener('change', async () => {
+    const query = field.value.trim().toLowerCase()
+    if (!query || plan.zone) return
+    const index = await loadCities().catch(()=>null)
+    const exact = index?.search(query).filter(v=>[v.name,v.label,v.name+' '+v.state].some(s=>s.toLowerCase()===query))
+    if (exact?.length !== 1 || !app.contains(field) || query !== field.value.trim().toLowerCase()) return
+    field.value = exact[0].label
+    void refresh()
+  })
+  field.addEventListener('input',refresh)
+  field.addEventListener('focus',refresh,{once:true})
+  if (field.value && !plan.city) void refresh()
+}
 function createPage(edit = false) {
   const d = draft
   const suggestion = autoTitle(d)
   const title = d.title.trim() || suggestion
   const quick = nearby(bookable(catalog), d.zone).slice(0, 3)
+  const localDate = nyClock(Date.now(), d.timeZone).date
   draw(`${bar(edit ? 'settings' : pageBack, edit ? '<strong>Edit meal</strong>' : '', null, null, 'X')}
   <form id=plan class=pad>
   <div class=plan-hero><img src=house.svg alt=""><div class=title-field>
@@ -957,7 +1003,7 @@ function createPage(edit = false) {
   </div></div>
   <div class=plan-fields>
   <div class="form-line when-line">${ic('CalendarDays', 18)}<span>When</span>
-  <label>${when(d.date, { month: 'short', day: 'numeric' })}<input aria-label="Date" name=date type=date value="${d.date}" min="${today()}" required></label>
+  <label>${when(d.date, { month: 'short', day: 'numeric' })}<input aria-label="Date" name=date type=date value="${d.date}" min="${localDate}" required></label>
   <label>${fmt(d.time)}<input aria-label="Start time" name=time type=time value="${hm(d.time)}" required></label></div>
   ${edit && m.guests.length > 1 ? '<p class=sm>Changing the date asks everyone to reply again.</p>' : ''}
   <div class="form-line area-line">${ic('MapPin', 18)}<label for="where">Where</label>
@@ -995,6 +1041,7 @@ function createPage(edit = false) {
   ${edit ? '' : `${account ? preference('diet','Dietary needs',d.diet ?? account.diet,'Optional') + sharing(d.diet == null ? account : d) : '<p class=sm>Sign in to review dietary needs before sending invitations.</p>'}
     <div class=guest-permissions>${toggle('invite', 'Guests can invite friends', d.invite)}${toggle('suggest', 'Guests can suggest places', d.suggest)}</div>`}
   </form>${foot(b('saveplan', edit ? 'Update plan' : account ? 'Create invitation' : 'Sign in to continue'))}`)
+  setupCityField(d)
   const field = $('#plan [name=title]')
   field.onfocus = () => {
     if (field.value === field.placeholder) setMealTitle(field, '')
@@ -1023,7 +1070,14 @@ function areaPicker() {
   <input type=range id=range min=0.05 max=1.50 step=any value="${draft.zone?.radius ?? defaultRadius}">
   <div class="between sm"><span>0.05 mi</span><span>1.50 mi</span></div></div>
   ${foot(b('usearea', 'Use this area', 'btn', 'disabled'))}`)
-  activeMap = mountArea(app, draft)
+  activeMap = mountArea(app, draft, planCity(draft))
+}
+function planCity(plan) {
+  const p = plan?.city || explore.center()
+  if (p?.cityId && p.cityId !== newYork && p.label.toLowerCase() === plan?.area?.trim().toLowerCase()) return p
+}
+function listingsFor(city) {
+  return city ? cityFeed(city.cityId, warmMenu).ready.then(places => places.filter(hasPhoto)) : directory(catalog)
 }
 let cityBack = 'explore', cityView, restaurantQuery = ''
 const cityResults = new WeakMap()
@@ -1055,7 +1109,7 @@ function cityRows(target, places, selected = false, onBatch) {
   if (selected) target.querySelector('button')?.focus({preventScroll:true})
 }
 function cityMapPage() {
-  draw(bar(cityBack,'<strong>NYC restaurants</strong>',null) + mapCanvas +
+  draw(bar(cityBack,'<strong>'+e(cityView.city?.label || 'NYC')+' restaurants</strong>',null) + mapCanvas +
     '<div class="city-panel pad"><div class=between><h2>In this area</h2>' +
     '<button type=button class=link hidden>Show area</button></div><div class=city-list></div></div>')
   const title = $('.city-panel h2'), reset = $('.city-panel button'), list = $('.city-list')
@@ -1067,7 +1121,7 @@ function cityMapPage() {
     cityRows(list, places, selected)
   }
   reset.onclick = () => update(visible)
-  activeMap = mountCityMap(app, catalog, cityView, update)
+  activeMap = mountCityMap(app, listingsFor(cityView.city), cityView, update)
 }
 const districts = new WeakMap()
 function browsePage() {
@@ -1083,9 +1137,9 @@ function browsePage() {
     <div class="between results-head"><p class=sm role=status></p>
       <button type=button class=link hidden>Clear all</button></div>
     <div id=restaurant-results aria-live=polite></div></div>`)
-  restaurantSearch({ places: [], zone: explore.center() })
+  restaurantSearch({ places: [], zone: explore.center() }, explore.city() && explore.center())
 }
-function restaurantSearch(plan) {
+function restaurantSearch(plan, city) {
   const input = $('#restaurant-query'), target = $('#restaurant-results')
   const page = pageState
   const filters = screen === 'browse' ? [...app.querySelectorAll('.stack input')] : []
@@ -1108,14 +1162,14 @@ function restaurantSearch(plan) {
   async function search() {
     const query = input.value, id = generation
     const [kind, area, max] = filters.map(el => el.value.trim().toLowerCase())
-    if (!query.trim() && !kind && !area && !max && !filters.length) {
+    if (!city && !query.trim() && !kind && !area && !max && !filters.length) {
       input.value = ''
       target.replaceChildren()
       return
     }
     if (!target.childElementCount) target.innerHTML = '<p class="sm city-status">Finding restaurants…</p>'
     try {
-      const places = bookable(await directory(catalog))
+      const places = bookable(await listingsFor(city))
       if (!input.isConnected || generation !== id) return
       const candidates = query.trim() ? searchCity(places, query, plan.zone) : places
       const matches = !filters.length ? candidates : candidates.filter(p => {
@@ -1167,28 +1221,30 @@ function restaurantSearch(plan) {
     target.inert = true
     timer = setTimeout(() => { if (input.isConnected) search() }, 100)
   }
-  input.addEventListener('focus', () => { void directory(catalog).catch(() => {}) }, {once:true})
+  input.addEventListener('focus', () => { void listingsFor(city).catch(() => {}) }, {once:true})
   for (const filter of filters) filter.oninput = input.oninput
   if (!filters.length) {
     input.value = restaurantQuery
-    if (restaurantQuery) search()
+    if (restaurantQuery || city) search()
   } else search()
 }
 function addPage() {
   const plan = returnTo === 'create' ? draft : m
   if (returnTo !== 'create' && !plan.host && !plan.suggest) return go('table')
-  const choices = (plan.zone || showCatalog(plan.area) ? nearby(bookable(catalog), plan.zone) : []).filter(
+  const city = planCity(plan)
+  const market = city ? city.label : 'NYC'
+  const choices = (!city && (plan.zone || showCatalog(plan.area)) ? nearby(bookable(catalog), plan.zone) : []).filter(
     (p) => !plan.places.some((v) => v.id === p.id),
   )
   draw(`${bar(returnTo, '<strong>Add a place</strong>', null)}<div class=pad><h1>Where to eat?</h1><p class=copy>${e(areaLabel(plan))}</p>
  <div class="row restaurant-search">${ic('Search',19)}
- <input id=restaurant-query aria-label="Search NYC restaurants" placeholder="Search NYC restaurants" type=search maxlength=100 autocomplete=off>
- ${b('cityMap',ic('Map',17)+'Map','link city-link','aria-label="NYC restaurant map"')}</div>
+ <input id=restaurant-query aria-label="Search ${e(market)} restaurants" placeholder="Search ${e(market)} restaurants" type=search maxlength=100 autocomplete=off>
+ ${b('cityMap',ic('Map',17)+'Map','link city-link','aria-label="'+e(market)+' restaurant map"')}</div>
  <button type=button class="link manual-link" data-manual>Add manually</button>
  <div id=restaurant-results aria-live=polite></div><div class=manual-places>
  ${choices.map((p) => place(p, 'addid:' + p.id, plan.zone ? distance(plan.zone, p).toFixed(2) + ' mi · ' + p.address : p.address, ic('Plus', 20, red))).join('')}
  <h2>${choices.length ? 'Somewhere else' : 'Add a restaurant'}</h2><form id=custom class=stack>${input('name', 'Restaurant name', '', 'text', 'required maxlength=60')}${input('address', 'Address or area', '', 'text', 'maxlength=100')}${input('kind', 'Cuisine', '', 'text', 'placeholder="Optional"')}${input('book', 'Menu or booking link', '', 'url', 'placeholder="https://"')}${b('custom', 'Add restaurant')}</form></div></div>`)
-  restaurantSearch(plan)
+  restaurantSearch(plan,city)
 }
 const red = '#c5263c'
 function invitation() {
@@ -1890,7 +1946,7 @@ async function shareText(text, url) {
   toast('Copied')
 }
 function calendar() {
-  const dt = new Date(seatingInstant(m.date, m.booked.time)),
+  const dt = new Date(seatingInstant(m.date, m.booked.time, m.timeZone)),
     str = (d) => d.toISOString().replace(/[-:]/g, '').slice(0, 15)
   const p = find(m.booked.pid),
     safe = (s) => s.replace(/[\\;,]/g, '\\$&')
@@ -1981,15 +2037,19 @@ async function action(cmd, source) {
       return push('browse')
     case 'locate':
       return explore.locate()
-    case 'branchMap':
+    case 'branchMap': {
       cityBack = 'pick'
-      cityView = {lat:previewPlace.lat, lon:previewPlace.lon, zoom:18, focus:previewPlace}
+      const city = previewPlace.cityId && { cityId:previewPlace.cityId, label:previewPlace.area }
+      cityView = {lat:previewPlace.lat, lon:previewPlace.lon, zoom:18, focus:previewPlace, city}
       return push('cityMap')
+    }
     case 'cityMap': {
       if (screen !== 'pick') {
         cityBack = screen
-        const origin = screen === 'add' ? (returnTo === 'create' ? draft : m).zone : explore.center()
-        cityView = origin && origin.lat > 40.48 && origin.lat < 40.93 && origin.lon > -74.27 && origin.lon < -73.69
+        const plan = screen === 'add' && (returnTo === 'create' ? draft : m)
+        const city = plan ? planCity(plan) : explore.city() && explore.center()
+        const origin = plan ? plan.zone : explore.center()
+        cityView = city ? {lat:city.lat, lon:city.lon, zoom:11, city} : origin && origin.lat > 40.48 && origin.lat < 40.93 && origin.lon > -74.27 && origin.lon < -73.69
           ? {lat:origin.lat,lon:origin.lon,zoom:15} : {lat:40.717,lon:-74.007,zoom:14}
       }
       return screen === 'pick' ? go('cityMap') : push('cityMap')
@@ -2112,10 +2172,18 @@ async function action(cmd, source) {
         time: 1170,
         places: [],
       }
-      if (!futureSeating(draft.date, draft.time)) draft.date = nextDay()
+      const destination = explore.center()?.cityId && explore.center()
+      if (destination && (screen === 'explore' || previewPlace?.cityId === destination.cityId && a === 'planPick')) {
+        draft.area = destination.label
+        draft.city = destination.gps ? undefined : destination
+        draft.timeZone = destination.timeZone
+        const localDate = nyClock(Date.now(),draft.timeZone).date
+        draft.date = day >= localDate ? day : localDate
+      }
+      if (!futureSeating(draft.date, draft.time, Date.now(), draft.timeZone)) draft.date = nextDay(1,draft.date)
       if(a==='planPick'){
         const p=previewPlace
-        draft.area = (p.area && p.area!=='Nearby' ? p.area : p.id ? (p.id==='nobu'?'Financial District, NYC':'Tribeca, NYC') : p.address.split(',').slice(1).join(',').trim()||p.address).slice(0,60)
+        draft.area = draft.city?.label || (p.area && p.area!=='Nearby' ? p.area : p.id ? (p.id==='nobu'?'Financial District, NYC':'Tribeca, NYC') : p.address.split(',').slice(1).join(',').trim()||p.address).slice(0,60)
         draft.places=[publicPlace(p)]
       }
       draft.title = autoTitle(draft)
@@ -2172,7 +2240,7 @@ async function action(cmd, source) {
         draft.places.push(p)
         return go('create')
       }
-      await change('add', { place: p })
+      await change('add', { place: p.cityId ? {id:p.id,picture:p.picture} : p })
       return go('table')
     }
     case 'editplan':
@@ -2181,7 +2249,7 @@ async function action(cmd, source) {
     case 'saveplan': {
       form('#plan')
       keep()
-      if (!futureSeating(draft.date, draft.time)) throw Error(futureMessage)
+      if (!futureSeating(draft.date, draft.time, Date.now(), draft.timeZone)) throw Error(futureMessage)
       draft.area = draft.area.trim() || (draft.zone ? 'Pinned area' : '')
       if (!draft.area) throw Error('Enter a location or choose an area on the map.')
       if (screen === 'edit') {
@@ -2192,12 +2260,14 @@ async function action(cmd, source) {
       }
       if (!account) {
         const {title,date,time,area,places,zone,invite,suggest} = draft
-        sessionStorage.pendingPlan = JSON.stringify({title,date,time,area,places,zone,invite,suggest})
+        sessionStorage.pendingPlan = JSON.stringify({title,date,time,area,places,zone,invite,suggest,city:draft.city,timeZone:draft.timeZone})
         return requireAccount('resumePlan', 'create')
       }
       day = draft.date
       await change('create', {
         ...draft,
+        city:undefined,
+        places:draft.places.map(p=>p.cityId ? {id:p.id,picture:p.picture} : p),
         start: Math.max(0, draft.time - 60),
         end: Math.min(1439, draft.time + 60),
       })
@@ -2282,7 +2352,7 @@ async function action(cmd, source) {
       const times =
         a === 'none' ? [] : new FormData($('#slots')).getAll('time').filter(Boolean).map(mins)
       if (!times.length && a !== 'none') throw Error('Enter at least one time.')
-      if (times.some(t => !futureSeating(m.date, t))) throw Error(futureMessage)
+      if (times.some(t => !futureSeating(m.date, t, Date.now(), m.timeZone))) throw Error(futureMessage)
       await change('slots', { pid: focused, count: m.guests.length, date: m.date, times })
       return go('table')
     }

@@ -242,7 +242,7 @@ function showSharedArea(gl, map, plan) {
   if (!zone && !bounds.isEmpty()) map.fitBounds(bounds, { padding: 68, maxZoom: 15, duration: 0 })
 }
 
-function mountArea(root, plan) {
+function mountArea(root, plan, city) {
   const lifetime = new AbortController()
   let map, resize, read
   const note = root.querySelector('.map-note')
@@ -254,7 +254,7 @@ function mountArea(root, plan) {
     const el = root.querySelector('.area-map')
     const zone =
       plan.zone ||
-      (save ? initial : plan.places.find((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon)))
+      (save ? city ? {...city,radius:defaultRadius} : initial : plan.places.find((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon)))
     map = new gl.Map({
       container: el,
       style: streetStyle(),
@@ -288,7 +288,7 @@ function mountArea(root, plan) {
       console.warn('Map rendering', e.error?.message)
     })
     if (save) {
-      read = setupPicker(root, map, zone, plan.zone ? plan.area : '', lifetime.signal)
+      read = setupPicker(root, map, zone, plan.zone || city ? plan.area : '', lifetime.signal)
       save.disabled = false
     } else showSharedArea(gl, map, plan)
     resize = new ResizeObserver(() => map.resize())

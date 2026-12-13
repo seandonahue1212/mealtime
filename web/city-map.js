@@ -1,6 +1,5 @@
 import { bookable, provider } from './reservations.js'
 import { streetStyle, installSymbols } from './map-style.js'
-import { directory } from './nyc.js'
 
 const centerOf = (p) => [p.lon, p.lat]
 const suburbs = [
@@ -19,15 +18,15 @@ const layer = (id, type, paint, filter, layout = {}) => ({
 const group = ['has', 'point_count']
 const single = ['!', group]
 
-export function mountCityMap(root, catalog, view, list) {
+export function mountCityMap(root, listings, view, list) {
   const el = root.querySelector('.area-map')
-  el.setAttribute('aria-label', 'NYC restaurant map')
+  el.setAttribute('aria-label', (view.city?.label || 'NYC')+' restaurant map')
   const status = root.querySelector('.map-note')
   let map,
     resize,
     disposed = false
   async function start() {
-    const [venues] = await Promise.all([directory(catalog), import('./maplibre-gl.js')])
+    const [venues] = await Promise.all([listings, import('./maplibre-gl.js')])
     if (disposed) return
     const places = bookable(venues).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon))
     const gl = window.maplibregl
@@ -39,7 +38,7 @@ export function mountCityMap(root, catalog, view, list) {
       clusterRadius: 38,
       clusterMaxZoom: 16,
       maxzoom: 18,
-      attribution: '<a href="https://data.cityofnewyork.us/d/43nn-pn8j">NYC Open Data</a>',
+      attribution: view.city ? '<a href="https://www.opentable.com/">OpenTable</a>' : '<a href="https://data.cityofnewyork.us/d/43nn-pn8j">NYC Open Data</a>',
       data: {
         type: 'FeatureCollection',
         features: places.map((p, index) => ({
@@ -102,7 +101,7 @@ export function mountCityMap(root, catalog, view, list) {
       style,
       center: centerOf(view),
       zoom: view.zoom,
-      maxBounds: suburbs,
+      maxBounds: view.city ? undefined : suburbs,
       maxZoom: 20,
       maxPitch: 0,
       dragRotate: false,
@@ -110,6 +109,11 @@ export function mountCityMap(root, catalog, view, list) {
       attributionControl: false,
       fadeDuration: 0,
     })
+    if (view.city && !view.focus && places.length) {
+      const bounds = new gl.LngLatBounds()
+      places.forEach(p => bounds.extend(centerOf(p)))
+      map.fitBounds(bounds,{padding:55,maxZoom:15,duration:0})
+    }
     if (view.focus && !provider(view.focus)) delete view.focus
     if (view.focus) {
       const pin = new gl.Marker({ color: '#bf233b' }).setLngLat(centerOf(view.focus)).addTo(map)
@@ -178,7 +182,7 @@ export function mountCityMap(root, catalog, view, list) {
     resize.observe(el)
     update()
   }
-  status.textContent = 'Loading NYC restaurants…'
+  status.textContent = 'Loading restaurants…'
   start().catch(() => {
     if (!disposed) status.textContent = 'Map unavailable. Check your connection.'
   })

@@ -1,0 +1,191 @@
+import { createHash } from 'node:crypto'
+import { load } from 'cheerio/slim'
+import rows from '../../web/us-cities.json' with { type: 'json' }
+import { cityPlace } from '../../web/cities.js'
+import { distance } from '../../web/area.js'
+import { normalize, sameVenue } from '../../web/nyc.js'
+import { venuePage } from '../../web/menu-link.js'
+import { isDiningVenue } from '../../web/venue-filter.js'
+import { structuredMenu } from './menu-html.mjs'
+import { listingSearch, listingPage } from './string.mjs'
+
+const byId = new Map(rows.map((row) => [row[0], row]))
+const labels = new Map(rows.map((row) => [(row[1] + ', ' + row[2]).toLowerCase(), row]))
+export function cityForArea(area) {
+  const row = labels.get(area?.toLowerCase())
+  return row && cityPlace(row)
+}
+export const zoneForArea = (area) => cityForArea(area)?.timeZone
+const listing = (value) =>
+  typeof value === 'string' &&
+  value.match(/^https:\/\/(?:www\.)?opentable\.com\/r\/([a-z0-9_-]{1,150})\/?(?:[?#].*)?$/i)?.[1]
+const urlFor = (slug) => 'https://www.opentable.com/r/' + slug
+const field = (s, n) =>
+  typeof s === 'string' ? s.replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim().slice(0, n) : ''
+
+export function parseListing(html, city, slug) {
+  const $ = load(html)
+  const schemas = $('script[type="application/ld+json"]')
+    .toArray()
+    .map((node) => $(node).text())
+  for (const raw of schemas) {
+    let data
+    try {
+      data = JSON.parse(raw)
+    } catch {
+      continue
+    }
+    if (data?.['@type'] !== 'Restaurant' || listing(data.acceptsReservations) !== slug) continue
+    const name = field(data.name, 60)
+    const { streetAddress, addressLocality, addressRegion, addressCountry } = data.address || {}
+    const street = field(streetAddress, 80),
+      locality = field(addressLocality, 55)
+    const lat = data.geo?.latitude,
+      lon = data.geo?.longitude
+    if (
+      !isDiningVenue(name) ||
+      /permanently closed|\bbakery\b/i.test(name) ||
+      addressCountry !== 'US' ||
+      addressRegion !== city.state ||
+      !street ||
+      !locality ||
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lon) ||
+      Math.abs(lat) > 85 ||
+      Math.abs(lon) > 180
+    )
+      continue
+    const miles = distance(city, { lat, lon })
+    if (miles > (normalize(locality) === normalize(city.name) ? 50 : 12)) continue
+    const photos = []
+      .concat(data.image || [])
+      .flatMap((src) =>
+        typeof src === 'string'
+          ? src.match(/^https:\/\/resizer\.otstatic\.com\/v4\/photos\/(\d+-\d+)(?:\?|$)/)?.slice(1) || []
+          : [],
+      )
+    if (!photos.length) continue
+    const reservation = urlFor(slug),
+      area = locality + ', ' + city.state
+    const address = street + ', ' + area
+    const id =
+      'us-' +
+      createHash('sha256')
+        .update(reservation + '|' + address)
+        .digest('hex')
+        .slice(0, 20)
+    const kind = field([].concat(data.servesCuisine)[0], 35).split(',')[0] || 'Restaurant'
+    const book = venuePage(data.url?.replace?.(/^http:/, 'https:'))
+    const place = {
+      id,
+      name,
+      address,
+      area,
+      lat,
+      lon,
+      kind,
+      reservation,
+      book,
+      photos: photos.slice(0, 3),
+      cityId: city.cityId,
+    }
+    const sections = structuredMenu([raw], $, 'opentable').slice(0, 12)
+    const menu = sections.length ? { sections, source: book, updatedAt: Date.now() } : undefined
+    return { place, menu }
+  }
+}
+
+// Share a bounded search across concurrent diners. Persist public branches separately
+// so a later menu tap or meal creation can resolve an ID on a cold server.
+export function cityDirectory(store, search = listingSearch, fetchPage = listingPage) {
+  const pending = new Map()
+  async function populate(city, send) {
+    const key = 'city-' + city.cityId
+    const saved = await store.read(key).catch(() => null)
+    if (saved?.until > Date.now()) {
+      saved.entries.forEach(send)
+      return
+    }
+    const entries = [],
+      tried = new Set(),
+      reserved = []
+    const signal = AbortSignal.timeout(15000)
+    let failed = false
+    async function find(nearby) {
+      const hits = await search(city.label, signal, nearby)
+      const slugs = [
+        ...new Set(hits.map((hit) => listing(hit.url)).filter((slug) => slug && !tried.has(slug))),
+      ].slice(0, nearby ? 5 : 10)
+      async function worker() {
+        while (slugs.length && !signal.aborted) {
+          const slug = slugs.shift()
+          tried.add(slug)
+          try {
+            const raw = await fetchPage(urlFor(slug), signal)
+            const entry = parseListing(raw, city, slug)
+            if (
+              !entry ||
+              reserved.some(
+                (e) => sameVenue(e.place, entry.place) || e.place.photos[0] === entry.place.photos[0],
+              )
+            )
+              continue
+            reserved.push(entry)
+            await store.write(entry.place.id, entry)
+            entries.push(entry)
+            send(entry)
+          } catch {
+            failed = true
+          }
+        }
+      }
+      await Promise.all(Array.from({ length: 5 }, worker))
+    }
+    try {
+      await find(false)
+      if (entries.length < 3 && !signal.aborted) await find(true)
+    } catch {
+      failed = true
+    }
+    if (!entries.length && saved?.entries.length) return saved.entries.forEach(send)
+    if (!entries.length && (failed || signal.aborted)) throw Error('Search unavailable')
+    const until = Date.now() + (entries.length && !failed ? 12 * 3600000 : 5 * 60000)
+    await store.write(key, { until, entries }).catch(() => {})
+  }
+  async function stream(id, receive) {
+    const row = byId.get(id)
+    if (!row) throw Error('Unknown city')
+    let lookup = pending.get(id)
+    if (!lookup) {
+      const entries = [],
+        listeners = new Set()
+      const done = populate(cityPlace(row), (entry) => {
+        entries.push(entry)
+        for (const send of listeners) send(entry)
+      }).finally(() => pending.delete(id))
+      lookup = { entries, listeners, done }
+      pending.set(id, lookup)
+    }
+    lookup.entries.forEach(receive)
+    lookup.listeners.add(receive)
+    await lookup.done
+  }
+  async function read(id) {
+    if (typeof id === 'string' && /^us-[a-f0-9]{20}$/.test(id)) return store.read(id).catch(() => null)
+  }
+  async function resolve(places) {
+    const verified = new Map()
+    await Promise.all(
+      places.slice(0, 20).map(async (p) => {
+        const entry = await read(p.id)
+        if (entry) {
+          const place = entry.place
+          const picture = place.photos.includes(p.picture) ? p.picture : place.photos[0]
+          verified.set(p.id, { ...place, picture })
+        }
+      }),
+    )
+    return verified
+  }
+  return { stream, read, resolve, known: (id) => byId.has(id) }
+}

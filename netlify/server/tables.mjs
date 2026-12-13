@@ -77,10 +77,10 @@ const clock = (time) =>
 export function localWindow(plan, place, now = new Date()) {
   let start = Math.max(0, plan.time - 120)
   const end = Math.min(1439, plan.time + 120)
-  if (/, ?(new york|nyc|manhattan|brooklyn|queens)\b/i.test(place.address)) {
+  if (plan.timeZone || /, ?(new york|nyc|manhattan|brooklyn|queens)\b/i.test(place.address)) {
     const parts = Object.fromEntries(
       new Intl.DateTimeFormat('en-US', {
-        timeZone: 'America/New_York',
+        timeZone: plan.timeZone || 'America/New_York',
         year: 'numeric',
         month: '2-digit',
         day: '2-digit',

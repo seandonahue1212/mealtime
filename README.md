@@ -54,6 +54,14 @@ Set `WHOP_CLIENT_ID` to the public app ID in the ignored `.env`. Set `WHOP_ENV=p
 
 If you already booked directly and the seating check expired, use **Already booked? Record it here** on the table. This updates the group only. The original venue, time, date and party must still fit everyone's replies.
 
+### US city search
+
+Tap the Explore location, then **Search US cities** or type over the wheel. Pick a city and state to save it on this device. New York keeps its local directory. Other cities use String to find OpenTable branches in the city or within 12 miles in the same state. Search, Map and Add a place share those results. Coverage varies. A city without a qualifying listing stays empty.
+
+The [city list](web/us-cities.json) contains 36,056 city and state pairs. Run `node scripts/build-cities.mjs` to rebuild from the Census Gazetteer. Only the city ID goes to the discovery endpoint. A settled match can start loading before selection unless Data Saver is on. String searches up to ten listings and checks up to five more when fewer than three qualify. The browser decodes each branch photo before displaying the card. Embedded menu items arrive with the listing. Missing menus use the existing String menu service. Successful searches are cached for up to 12 hours. New searches and menu reads can use String credits.
+
+The meal form still permits custom locations. A listed city and state set the local time zone for scheduling and calendar export. Free-form areas without a city match keep New York time.
+
 ### NYC restaurant directory
 
 Open **Map** on the feed to browse all five boroughs. Tap a group to zoom, then tap a pin or a restaurant in the list to open its menu. From **Add place** while creating a meal or suggesting a restaurant, search by name, address, ZIP code, borough or cuisine. The browser searches the directory locally. The area picker remains a geographic search.

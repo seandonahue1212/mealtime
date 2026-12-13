@@ -423,7 +423,7 @@ async function refresh() {
     if (sameReview && ['review','reserve','manageBooking'].includes(screen)) {
       const place = changed.find(p => p.id === lastReview?.pid)
       if (place) {
-        if (screen === 'review') preserveSource(app, review)
+        if (screen === 'review') review()
         if (screen === 'reserve' && (policyDisputed(place) || policyResult(place)?.status !== 'verified')) return go('review')
       }
       return
@@ -470,7 +470,7 @@ async function refresh() {
     if (screen === 'chat') return chat(last)
     if (!modalPages.includes(screen) && !document.activeElement?.matches('input,textarea')) {
       let y = scrollY
-      preserveSource(app, render)
+      render()
       scrollTo(0, y)
     }
   } catch {
@@ -820,15 +820,6 @@ function policyDisputed(p) {
   return !!(p.policyReview || result?.policyReview || result?.status === 'changed')
 }
 const termsPanel = '<div class=reservation-terms></div>'
-function policySource(p, result, disputed) {
-  const checked = result?.checkedAt && result.status === (disputed ? 'changed' : 'verified')
-  const quotes = checked ? (result.evidence || []).map(text => '<p>“' + e(text) + '”</p>').join('') : ''
-  return `<details class=policy-source>
-    <summary class=link>Source ${ic('ChevronDown',16)}</summary>
-    ${quotes ? '<blockquote>' + quotes + '</blockquote>' : ''}
-    ${linkout(p.url, 'Restaurant website')}
-  </details>`
-}
 function reservationTerms(p, additional = []) {
   const disputed = policyDisputed(p)
   const rule = disputed ? 'The published terms changed. Check the current policy with the restaurant before booking.' : p.rule
@@ -842,8 +833,7 @@ function reservationTerms(p, additional = []) {
   return `<h2>Reservation terms</h2>
     ${saved ? '<p class="sm saved-terms">Confirm current terms with the restaurant before booking.</p>' : ''}
     ${terms.map(t => '<p class=copy>' + e(t) + '</p>').join('')}
-    ${cost ? '<p class=party-share>' + e(cost) + '</p>' : ''}
-    ${p.rule && p.url ? policySource(p, result, disputed) : ''}`
+    ${cost ? '<p class=party-share>' + e(cost) + '</p>' : ''}`
 }
 function loadPolicy(pid) {
   if (!policyReads.has(pid)) {
@@ -871,20 +861,10 @@ async function fillTerms(p) {
   const panel = $('.reservation-terms')
   if (!panel) return
   panel.dataset.pid = p.id
-  const show = () => preserveSource(panel, () => { panel.innerHTML = reservationTerms(p) })
-  show()
+  panel.innerHTML = reservationTerms(p)
   if (policyResult(p)) return
   await loadPolicy(p.id)
-  if (panel.isConnected) show()
-}
-function preserveSource(root, update) {
-  const source = root.querySelector('.policy-source')
-  const open = source?.open
-  const focus = source?.contains(document.activeElement) && document.activeElement.localName
-  update()
-  const next = root.querySelector('.policy-source')
-  if (open && next) next.open = true
-  if (focus) next?.querySelector(focus)?.focus({preventScroll:true})
+  if (panel.isConnected) panel.innerHTML = reservationTerms(p)
 }
 function showPick(){
   const p=previewPlace

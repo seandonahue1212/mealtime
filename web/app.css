@@ -1568,22 +1568,6 @@ body:has(.pref-menu[open]) { overflow: hidden; }
   font-variant-numeric: tabular-nums;
 }
 .saved-terms { margin-bottom: 4px; }
-.policy-source .link {
-  min-height: 48px;
-  justify-content: flex-start;
-  margin-block: 4px;
-}
-.policy-source .link:focus-visible {
-  outline-offset: 0;
-}
-.policy-source blockquote {
-  margin: 0 0 10px;
-  padding-left: 12px;
-  border-left: 2px solid var(--l);
-  font-size: 15px;
-  line-height: 1.45;
-}
-.policy-source blockquote p + p { margin-top: 4px; }
 
 /* A folded strip behind the invitation illustration. */
 .toast-art {

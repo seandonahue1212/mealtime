@@ -1,4 +1,7 @@
 import { mkdir, cp, readFile, writeFile } from "node:fs/promises";
+import { gzipSync } from 'node:zlib'
+// Netlify can serve the large city file uncompressed. Keep JSON as a fallback.
+await writeFile('web/us-cities.bin', gzipSync(await readFile('web/us-cities.json'), { level: 9 }))
 for (const ext of ['js', 'css']) {
   await cp('node_modules/maplibre-gl/dist/maplibre-gl.' + ext, 'web/maplibre-gl.' + ext)
 }

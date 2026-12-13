@@ -996,7 +996,7 @@ function setupCityField(plan) {
     plan.timeZone = plan.city?.timeZone
     date.min = nyClock(Date.now(),plan.timeZone).date
     if (plan.city && plan.city.cityId !== newYork && !navigator.connection?.saveData) {
-      cityFeed(plan.city.cityId,warmMenu)
+      cityFeed(plan.city,warmMenu)
     }
   }
   field.addEventListener('change', async () => {
@@ -1101,7 +1101,7 @@ function planCity(plan) {
   if (p?.cityId && p.cityId !== newYork && p.label.toLowerCase() === plan?.area?.trim().toLowerCase()) return p
 }
 function listingsFor(city) {
-  return city ? cityFeed(city.cityId, warmMenu).ready.then(places => places.filter(hasPhoto)) : directory(catalog)
+  return city ? cityFeed(city, warmMenu).ready.then(places => places.filter(hasPhoto)) : directory(catalog)
 }
 let cityBack = 'explore', cityView, restaurantQuery = ''
 const cityResults = new WeakMap()
@@ -1183,6 +1183,15 @@ function restaurantSearch(plan, city) {
     field.scrollIntoView({block:'center', behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'})
   }
   let timer, preview, generation = 0
+  // Search the verified cards as they arrive. A slow final image shouldn't
+  // hold back every match, or replace results for a newer query.
+  const source = city && cityFeed(city, warmMenu)
+  if (source && source.localCount == null) {
+    const unsubscribe = source.subscribe(() => {
+      if (!input.isConnected || source.localCount != null) unsubscribe()
+      if (input.isConnected && !target.inert) search()
+    })
+  }
   async function search() {
     const query = input.value, id = generation
     const [kind, area, max] = filters.map(el => el.value.trim().toLowerCase())
@@ -1191,9 +1200,10 @@ function restaurantSearch(plan, city) {
       target.replaceChildren()
       return
     }
+    if (source?.loading && target.inert) target.replaceChildren()
     if (!target.childElementCount) target.innerHTML = '<div class="city-status">' + sautePan + '</div>'
     try {
-      const places = bookable(await listingsFor(city))
+      const places = bookable(source ? source.places.filter(hasPhoto) : await directory(catalog))
       if (!input.isConnected || generation !== id) return
       const candidates = query.trim() ? searchCity(places, query, plan.zone) : places
       const matches = !filters.length ? candidates : candidates.filter(p => {
@@ -1207,6 +1217,11 @@ function restaurantSearch(plan, city) {
         return pricedItems(menu).some(item => item.amount <= Number(max))
       })
       const results = matches.filter(p => !plan.places.some(v => sameVenue(v, p)))
+      if (source && source.localCount == null && !results.length) {
+        if (count) count.textContent = ''
+        return
+      }
+      clearTimeout(preview)
       const previews = menuPreviews(target, page)
       cityRows(target, results, false, (batch, first) => {
         // Search stays local. Only send public result IDs once typing settles.
@@ -2766,10 +2781,13 @@ async function boot() {
     catch { sessionStorage.removeItem('pendingPlan') }
   }
   if (!catalog.length) {
+    if (!kind && !draft) explore.warmSaved()
+    const session = window.openingSession
+    delete window.openingSession
     const [opening, data] = await Promise.all([
       Promise.resolve(window.openingPlaces).catch(() => null).then(value =>
         value || fetch('/places?menus=1&v=4', {signal:AbortSignal.timeout(15000)}).then(r => r.json())),
-      api('session', {feed: true}),
+      Promise.resolve(session).then(value => value || api('session', {feed: true})),
     ])
     // Older servers can still return the inline menu array during a rolling update.
     const places = Array.isArray(opening) ? opening : opening?.places

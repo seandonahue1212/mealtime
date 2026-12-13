@@ -24,24 +24,37 @@ test('city pages keep the original results, expand once per request and stop at 
     delete globalThis.Image
   })
   globalThis.document = { querySelector: () => true }
+  const slowPhoto = Promise.withResolvers()
   globalThis.Image = class {
     naturalWidth = 640
     naturalHeight = 480
-    async decode() {}
+    async decode() {
+      if (this.src.includes('/photos/5-1?')) await slowPhoto.promise
+    }
   }
   globalThis.fetch = async url => {
-    if (url === '/us-cities.json') return Response.json(rows)
+    if (url === '/us-cities.bin') return Response.json(rows)
     const id = new URL(url, 'http://localhost').searchParams.get('city')
     calls.push(id)
     const entries = (data[id] || []).map(place => JSON.stringify({place}))
     return new Response([...entries, '{"done":true}', ''].join('\n'))
   }
-  const feed = cityFeed(center.cityId, () => {})
+  const feed = cityFeed(center, () => {})
   const ids = () => feed.places.map(p => p.id)
   await feed.ready
   assert.deepEqual(calls, [center.cityId])
   assert.equal(feed.localCount, 3)
-  await Promise.all([feed.more(center), feed.more(center)])
+  const partial = Promise.withResolvers()
+  const stop = feed.subscribe(() => {
+    if (ids().includes('us-4')) partial.resolve()
+  })
+  const more = Promise.all([feed.more(center), feed.more(center)])
+  await partial.promise
+  stop()
+  assert.equal(feed.loading, true)
+  assert.deepEqual(ids(), ['us-1', 'us-2', 'us-3', 'us-4'])
+  slowPhoto.resolve()
+  await more
   assert.deepEqual(ids(), ['us-1', 'us-2', 'us-3', 'us-4', 'us-5'])
   assert.equal(calls.length, 3)
   await feed.more(center)
@@ -54,4 +67,40 @@ test('city pages keep the original results, expand once per request and stop at 
   assert.equal(calls.length, 10)
   assert.equal(new Set(calls).size, calls.length)
   assert.equal(feed.localCount, 3)
+})
+
+test('switching cities can reuse an exact locality while new results are pending', async t => {
+  const from = cityForArea('Cambridge, MA'), to = cityForArea('Boston, MA')
+  const gate = Promise.withResolvers()
+  const restaurant = {
+    cityId: from.cityId, area: to.label, id: 'us-boston', name: 'Boston Kitchen',
+    lat: to.lat, lon: to.lon, photos: ['10-1'],
+  }
+  const fetch = globalThis.fetch
+  t.after(() => {
+    globalThis.fetch = fetch
+    delete globalThis.document
+    delete globalThis.Image
+  })
+  globalThis.document = { querySelector: () => true }
+  globalThis.Image = class {
+    naturalWidth = 640
+    naturalHeight = 480
+    async decode() {}
+  }
+  globalThis.fetch = async url => {
+    const next = url.includes(to.cityId)
+    if (next) await gate.promise
+    const places = next ? [{ ...restaurant, cityId: to.cityId }] : [
+      restaurant, { ...restaurant, id:'us-cambridge', name:'Cafe', area:from.label, photos:['11-1'] },
+    ]
+    return new Response(places.map(place => JSON.stringify({ place }) + '\n').join('') + '{"done":true}\n')
+  }
+  await cityFeed(from, () => {}).ready
+  const feed = cityFeed(to, () => {})
+  assert.equal(feed.loading, true)
+  assert.deepEqual(feed.places.map(p => p.id), ['us-boston'])
+  gate.resolve()
+  await feed.ready
+  assert.equal(feed.localCount, 1)
 })

@@ -74,24 +74,36 @@ async function appendNearby(feed, center, cities, warmMenu, update) {
     }
     candidates.length = 0
   }
-  // Sort quick responses together, but don't hold up a ready page for a slow town.
+  // Publish the first usable photo without waiting on a town's last page or photo.
+  // Batch later arrivals so nearby restaurants still sort together by distance.
   let timer
   try {
     await Promise.all(cities.map(async city => {
-      const source = cityFeed(city.cityId, warmMenu)
-      await source.ready
-      feed.error ||= source.error
-      feed.rejected ||= source.rejected
-      // Never import another search's own nearby pages.
-      for (const p of source.places.slice(0, source.localCount)) {
-        if ((distance(center, p) ?? Infinity) <= 12) candidates.push(p)
-      }
-      if (candidates.length && cities.length > 1) {
-        timer ??= setTimeout(() => {
+      const source = cityFeed(city, warmMenu)
+      let received = 0
+      function collect() {
+        // Never import another search's own nearby pages.
+        const end = source.localCount ?? source.places.length
+        for (const p of source.places.slice(received, end)) {
+          if ((distance(center, p) ?? Infinity) <= 12) candidates.push(p)
+        }
+        received = end
+        if (!candidates.length || timer) return
+        timer = setTimeout(() => {
+          timer = undefined
           flush()
           update()
-        }, 350)
+        }, feed.places.length ? 150 : 0)
       }
+      const unsubscribe = source.subscribe(collect)
+      try {
+        collect()
+        await source.ready
+      } finally {
+        unsubscribe()
+      }
+      feed.error ||= source.error
+      feed.rejected ||= source.rejected
     }))
   } finally {
     clearTimeout(timer)
@@ -99,7 +111,8 @@ async function appendNearby(feed, center, cities, warmMenu, update) {
   }
 }
 
-export function cityFeed(cityId, warmMenu) {
+export function cityFeed(city, warmMenu) {
+  const cityId = city.cityId ?? city
   const cached = feeds.get(cityId)
   if (cached && cached.until > Date.now()) return cached
   // Open the photo connection while String is finding branches.
@@ -144,6 +157,18 @@ export function cityFeed(cityId, warmMenu) {
       return () => listeners.delete(fn)
     },
   }
+  // A neighboring search may already have verified restaurants in this city.
+  // Only reuse exact localities, never a different town's general nearby list.
+  for (const [id, source] of feeds) {
+    if (source.until <= Date.now()) continue
+    for (const place of source.places) {
+      if (place.cityId !== id || place.area !== city.label || distance(city, place) > 50) continue
+      if (feed.places.some(p => p.picture === place.picture || sameVenue(p, place))) continue
+      feed.places.push(place)
+      if (feed.places.length === 2) break
+    }
+    if (feed.places.length === 2) break
+  }
   if (feeds.size >= 10) feeds.delete(feeds.keys().next().value)
   feeds.set(cityId, feed)
   const update = () => listeners.forEach((fn) => fn())
@@ -159,6 +184,7 @@ export function cityFeed(cityId, warmMenu) {
     }
     // A browser may replay a city response cached before the filter changed.
     if (!isDiningVenue(place.name, place.kind)) return
+    if (feed.places.some(p => sameVenue(p, place))) return
     photos.push(
       loadPhoto(place, previews, photos.length < 2 ? 'high' : 'auto').then((p) => {
         if (!p || feed.places.some((v) => v.picture === p.picture)) return

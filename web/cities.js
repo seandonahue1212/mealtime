@@ -82,12 +82,14 @@ export function cityIndex(rows) {
   }
 }
 let pending
+async function cityRows(path) {
+  const response = await fetch(path)
+  if (!response.ok) throw Error('City list unavailable')
+  return response.json()
+}
 export function loadCities() {
-  return (pending ??= fetch('/us-cities.json')
-    .then((r) => {
-      if (!r.ok) throw Error()
-      return r.json()
-    })
+  return (pending ??= cityRows('/us-cities.bin')
+    .catch(() => cityRows('/us-cities.json'))
     .then(cityIndex)
     .catch((error) => {
       pending = null

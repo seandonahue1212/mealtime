@@ -162,7 +162,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
   const remote = p => p?.cityId && p.cityId !== newYork
   function warm(p) {
     if (navigator.connection?.saveData || document.hidden) return
-    if (remote(p)) return cityFeed(p.cityId, warmMenu)
+    if (remote(p)) return cityFeed(p, warmMenu)
     if (!localPlaces) return
     const district = areas.includes(p) ? p.label : neighborhood(p)
     const nearby = feedOrder(localPlaces, p, district, hourAt(p,new Date()), null, '', '')
@@ -216,7 +216,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     if (!navigator.geolocation) return finish()
     try {
       navigator.geolocation.getCurrentPosition(finish, () => finish(), {
-        maximumAge: 0,
+        maximumAge: initial ? 60000 : 0,
         timeout: 8000,
       })
     } catch {
@@ -329,7 +329,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     const slot = period(hour)
     const key = JSON.stringify([feed?.order[district], day, cuisine, center.label, center.lat, center.lon, slot[0], locating])
     localPlaces ??= bookable(exploreCatalog(catalog))
-    const city = remote(center) ? cityFeed(center.cityId,warmMenu) : null
+    const city = remote(center) ? cityFeed(center, warmMenu) : null
     if (!state || state.key !== key || state.city !== city) {
       state?.unsubscribe?.()
       state = {
@@ -420,6 +420,9 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
   return {
     show,
     leave,
+    warmSaved() {
+      if (remote(saved)) warm(saved)
+    },
     locationPage,
     resetOpening,
     resume() {

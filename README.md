@@ -60,6 +60,8 @@ Tap the Explore location, then **Search US cities** or type over the wheel. Pick
 
 The [city list](web/us-cities.json) contains 36,056 city and state pairs. Run `node scripts/build-cities.mjs` to rebuild from the Census Gazetteer. Only the city ID goes to the discovery endpoint. A settled match can start loading before selection unless Data Saver is on. String searches up to ten listings and checks up to five more when fewer than three qualify. The browser decodes each branch photo before displaying the card. Embedded menu items arrive with the listing. Missing menus use the existing String menu service. Successful searches are cached for up to 12 hours. New searches and menu reads can use String credits.
 
+On reload, the saved city can start loading while Mealtime checks the session. A settled city on the wheel can also start a lookup unless Data Saver is on. While refreshing a city, the server can send up to two filtered branches from the previous snapshot for 12 hours after expiry. The browser can reuse up to two verified results from another search when their city and state match. Search and nearby feeds show usable results while other photos are still loading.
+
 The meal form still permits custom locations. A listed city and state set the local time zone for scheduling and calendar export. Free-form areas without a city match keep New York time.
 
 ### NYC restaurant directory

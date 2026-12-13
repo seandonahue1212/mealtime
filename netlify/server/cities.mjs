@@ -104,24 +104,32 @@ export function cityDirectory(store, search = listingSearch, fetchPage = listing
     const saved = await store.read(key).catch(() => null)
     // Older city snapshots can outlive a change to the venue filter.
     const cached = saved?.entries.filter(({ place }) => isDiningVenue(place.name, place.kind)) || []
-    if (saved?.until > Date.now() && (cached.length || !saved.entries.length)) {
+    const now = Date.now()
+    if (saved?.until > now && (cached.length || !saved.entries.length)) {
       cached.forEach(send)
       return
     }
+    // Start with two previously verified branches while refreshing a recent city.
+    // Never extend the snapshot's lifetime by copying these into the new results.
+    const starters = saved?.until > now - 12 * 3600000 ? cached.slice(0, 2) : []
+    starters.forEach(send)
+    const alreadyShown = entry => starters.some(({ place }) => sameVenue(place, entry.place))
     const entries = [],
       tried = new Set(),
       reserved = []
     const signal = AbortSignal.timeout(15000)
     let failed = false
-    async function find(nearby) {
+    async function candidates(nearby) {
       const hits = await search(city.label, signal, nearby)
-      const slugs = [
+      return [
         ...new Set(hits.map((hit) => listing(hit.url)).filter((slug) => slug && !tried.has(slug))),
       ].slice(0, nearby ? 5 : 10)
+    }
+    async function load(slugs) {
+      for (const slug of slugs) tried.add(slug)
       async function worker() {
         while (slugs.length && !signal.aborted) {
           const slug = slugs.shift()
-          tried.add(slug)
           try {
             const raw = await fetchPage(urlFor(slug), signal)
             const entry = parseListing(raw, city, slug)
@@ -135,10 +143,10 @@ export function cityDirectory(store, search = listingSearch, fetchPage = listing
             reserved.push(entry)
             // Overlap the first image downloads with the durable branch writes.
             // Menus and dining actions still require a saved public ID.
-            if (reserved.length <= 2) preview(entry.place.photos[0])
+            if (reserved.length <= 2 && !alreadyShown(entry)) preview(entry.place.photos[0])
             await store.write(entry.place.id, entry)
             entries.push(entry)
-            send(entry)
+            if (!alreadyShown(entry)) send(entry)
           } catch {
             failed = true
           }
@@ -146,13 +154,22 @@ export function cityDirectory(store, search = listingSearch, fetchPage = listing
       }
       await Promise.all(Array.from({ length: 5 }, worker))
     }
+    async function nearby() {
+      if (!signal.aborted) await load(await candidates(true))
+    }
     try {
-      await find(false)
-      if (entries.length < 3 && !signal.aborted) await find(true)
+      const slugs = await candidates(false)
+      // With fewer than three URLs the second search is inevitable. Start it
+      // alongside branch checks without increasing the number of searches.
+      if (slugs.length < 3) await Promise.all([load(slugs), nearby().catch(() => { failed = true })])
+      else {
+        await load(slugs)
+        if (entries.length < 3) await nearby()
+      }
     } catch {
       failed = true
     }
-    if (!entries.length && cached.length) return cached.forEach(send)
+    if (!entries.length && cached.length) return cached.slice(starters.length).forEach(send)
     if (!entries.length && (failed || signal.aborted)) throw Error('Search unavailable')
     const until = Date.now() + (entries.length && !failed ? 12 * 3600000 : 5 * 60000)
     await store.write(key, { until, entries }).catch(() => {})

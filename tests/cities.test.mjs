@@ -106,6 +106,42 @@ test('current and fallback city caches exclude dispensaries, including direct me
   }
 })
 
+test('a recently expired city sends verified starters during refresh without repeating them', async () => {
+  const cafe = parseListing(page(), boston, 'sample-boston')
+  const removed = { place: { ...cafe.place, name: 'Sessions by the Bay' } }
+  const results = [], writes = []
+  const gate = Promise.withResolvers()
+  const directory = cityDirectory({
+    async read() { return { until: Date.now() - 1000, entries: [removed, cafe] } },
+    async write(key, value) { writes.push(value) },
+  }, () => gate.promise, async () => page())
+  const done = directory.stream(boston.cityId, entry => results.push(entry))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(results, [cafe])
+  gate.resolve([{ url }])
+  await done
+  assert.deepEqual(results, [cafe])
+  assert.deepEqual(writes.at(-1).entries.map(entry => entry.place), [cafe.place])
+})
+
+test('a sparse city looks nearby before a slow page finishes and checks each link once', async () => {
+  const pageGate = Promise.withResolvers()
+  const events = []
+  const directory = cityDirectory({ async read() {}, async write() {} }, async (_, signal, nearby) => {
+    events.push(nearby ? 'nearby' : 'city')
+    return [{ url }]
+  }, async () => {
+    events.push('page')
+    return pageGate.promise
+  })
+  const done = directory.stream(boston.cityId, () => events.push('sent'))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(events, ['city', 'page', 'nearby'])
+  pageGate.resolve(page())
+  await done
+  assert.deepEqual(events, ['city', 'page', 'nearby', 'sent'])
+})
+
 test('overlapping city requests share work, retry sparse results and resolve only server records for meals', async () => {
   const cache = new Map()
   const store = {

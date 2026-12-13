@@ -646,7 +646,8 @@ const server = createServer(async (req, res) => {
       rate.set(bucket,count+1)
       // Read shared policy evidence separately from the meal and account
       // queues. Only a policy or booking check ever waits on a live page.
-      if (cloud && !['locations','venueMenu'].includes(x.action)) {
+      const publicSession = x.action === 'session' && !session(req.headers.cookie)
+      if (cloud && !publicSession && !['locations','venueMenu'].includes(x.action)) {
         const booking = ['confirm','biltPreview','biltReserve','biltPrepare','biltCheckout'].includes(x.action)
         const shared = syncPolicies(getStore({name:'venue-policies-v1', consistency:'strong'}), booking)
         if (booking || ['checkPolicy','read','session','respond'].includes(x.action)) await shared
@@ -674,6 +675,8 @@ const server = createServer(async (req, res) => {
     }
     if (!cloud && /^\/(?:fonts\/)?[a-zA-Z0-9_.-]*$/.test(path) && !path.includes('..')) {
       let file = path === '/' ? 'index.html' : path.slice(1)
+      // Production serves the same JSON with gzip encoding at this path.
+      if (file === 'us-cities.bin') file = 'us-cities.json'
       const root = /^maplibre-gl\.(js|css)$/.test(file) ? 'node_modules/maplibre-gl/dist/' : 'web/'
       const data = await readFile(root + file)
       if (/^venue-[a-z0-9]+\.webp$/.test(file)) res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400')

@@ -437,8 +437,12 @@ async function run() {
       const hints = places.map(({place})=>({photo:place.photos[0]}))
       return route.fulfill({body:[...hints,...places,{done:true}].map(v=>JSON.stringify(v)).join('\n')+'\n'})
     })
-    await page.route('https://resizer.otstatic.com/**',route=>route.request().url().includes('100-1')
-      ? route.fulfill({path:'web/venue-gran.webp'}) : route.abort())
+    let slowPhoto
+    await page.route('https://resizer.otstatic.com/**',async route => {
+      if (route.request().url().includes('100-1')) return route.fulfill({path:'web/venue-gran.webp'})
+      await slowPhoto?.promise
+      return route.abort()
+    })
     const beforeSearch = await input.boundingBox()
     await page.locator('main .city-search').click()
     assert.deepEqual(await input.boundingBox(), beforeSearch)
@@ -468,12 +472,24 @@ async function run() {
     await page.getByText('Gnocchi').waitFor()
     await tap('planPick')
     assert.equal(await page.locator('#where').inputValue(),'Boston, MA')
-    await page.reload()
+    // Saved-city discovery must start before the session returns, and the
+    // first verified result must be searchable while the last photo waits.
+    const session = Promise.withResolvers()
+    await page.route('**/api', async route => {
+      if (route.request().postDataJSON().action === 'session') await session.promise
+      return route.fallback()
+    })
+    slowPhoto = Promise.withResolvers()
+    const cityRequest = page.waitForRequest(r => r.url().includes('city-restaurants?city=2507000'))
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await cityRequest
+    session.resolve()
     await ready()
     assert.equal(await location.innerText(),'Boston, MA')
     await tap('browse')
     await page.getByText('Kitchen',{exact:true}).first().waitFor()
     assert.equal(await page.locator('main .branch').count(),1)
+    slowPhoto.resolve()
     await tap('explore')
     await tap('around')
     await input.fill('Juneau, AK')

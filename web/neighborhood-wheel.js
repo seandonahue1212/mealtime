@@ -170,6 +170,10 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm) {
     }
     find.hidden = true
     underline()
+    const choice = cycle[index % n]
+    clearTimeout(warmTimer)
+    if (choice.cityId && choice.cityId !== center.cityId)
+      warmTimer = setTimeout(() => warm(choice), 150)
   }
   function glide(to, duration) {
     const distance = to - position
@@ -353,8 +357,8 @@ export function neighborhoodWheel(app, source, center, choose, signal, warm) {
     // prefixes and the final tap share the same cityFeed request.
     const exact = [best.label,best.name].some(v=>v?.toLowerCase()===query.toLowerCase())
     if (matches.length === 1 || exact) warm(best)
-    else if (query.length >= 4 && best.cityId && best.cityId === previous?.cityId)
-      warmTimer = setTimeout(()=>warm(best),80)
+    else if (query.length >= 3 && best.cityId && best.cityId === previous?.cityId && best.name !== matches[1]?.name)
+      warmTimer = setTimeout(()=>warm(best), query.length === 3 ? 180 : 60)
     else if (query.length >= 4 && best.name !== matches[1]?.name)
       warmTimer = setTimeout(()=>warm(best),180)
   }

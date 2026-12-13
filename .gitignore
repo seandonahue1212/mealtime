@@ -19,6 +19,7 @@ web/show/
 web/maplibre-gl.js
 web/maplibre-gl.css
 web/MAPLIBRE-LICENSE.txt
+web/us-cities.bin
 
 # Keep the demo previews, exclude incomplete downloads
 web/venue-*.webp.new

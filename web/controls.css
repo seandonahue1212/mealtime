@@ -51,9 +51,11 @@
   flex: none;
   height: 44px;
   border-radius: 24px;
-  background: var(--p);
+  --paper: #f6f5f5;
+  background: var(--paper);
 }
 .account-entry {
+  --paper: var(--p);
   padding-right: 12px;
   color: var(--r);
   font-size: 14px;
@@ -62,7 +64,6 @@
 }
 .plate-button .plate {
   color: var(--b);
-  --paper: var(--p);
 }
 @media (max-width: 389px) {
   .account-entry .signup-label {

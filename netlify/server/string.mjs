@@ -524,15 +524,19 @@ export function menuService(load = fetchMenu, now = Date.now, store) {
   return menuFor
 }
 
-// Only the city directory calls these with canonical city labels and vetted listing URLs.
-export async function listingSearch(label, signal, nearby = false) {
-  const query = nearby
+// The directory supplies canonical city labels and normalized restaurant names.
+export async function listingSearch(label, signal, nearby = false, name = '') {
+  const query = name
+    ? 'site:opentable.com/r/ ' + name + ' restaurant ' + (label || 'USA')
+    : nearby
     ? 'site:opentable.com/r/ "Book now at" near ' + label
     : 'site:opentable.com/r/ restaurants ' + label.replace(',', '') + ' reservations'
   return (await request('search', {query, engine:'duckduckgo'}, signal)).results
 }
-export async function publicRestaurantSearch(label, signal) {
-  const query = 'restaurants in ' + label + ' official website dinner menu'
+export async function publicRestaurantSearch(label, signal, name = '') {
+  const query = name
+    ? name + ' restaurant ' + (label || 'USA') + ' official website menu'
+    : 'restaurants in ' + label + ' official website dinner menu'
   return (await request('search', {query, engine:'duckduckgo'}, signal)).results
 }
 export const listingPage = (url, signal) => request('fetch', { url, format:'raw', executeJS:false }, signal)

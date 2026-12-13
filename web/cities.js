@@ -47,7 +47,7 @@ export function cityIndex(rows) {
     })
     .sort((a, b) => a.rank - b.rank || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0))
   return {
-    search(text, limit = 12) {
+    search(text, limit = 12, exactOnly = false) {
       const q = key(text)
       if (!q) return []
       const alias = Object.hasOwn(aliases, q) && aliases[q]
@@ -57,7 +57,7 @@ export function cityIndex(rows) {
       for (const item of entries) {
         if (item.label === alias || item.label === q || item.full === q) exact.push(item.row)
         else if (item.name === q) names.push(item.row)
-        else if (prefix.length < limit && (item.label.startsWith(q) || item.full.startsWith(q)))
+        else if (!exactOnly && prefix.length < limit && (item.label.startsWith(q) || item.full.startsWith(q)))
           prefix.push(item.row)
       }
       return [...exact, ...names, ...prefix].slice(0, limit).map(cityPlace)

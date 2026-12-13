@@ -50,17 +50,19 @@ async function loadPhoto(place, previews, priority) {
     }
   }
 }
-async function readListings(cityId, receive, retry = true) {
-  const response = await fetch('/city-restaurants?city=' + encodeURIComponent(cityId) + '&preview=1', {
-    signal: AbortSignal.timeout(23000),
+export async function readListings(cityId, receive, query = '', signal, retry = true) {
+  const path = '/city-restaurants' + (cityId ? '?city=' + encodeURIComponent(cityId) : '')
+  const response = await fetch(query ? path : path + '&preview=1', {
+    ...(query && { method:'POST', headers:{ 'Content-Type':'text/plain' }, body:query }),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(23000)]) : AbortSignal.timeout(23000),
     credentials: 'omit',
     priority: 'high',
   })
-  if (retry && response.status === 429) {
+  if (!query && retry && response.status === 429) {
     const seconds = Number(response.headers.get('Retry-After'))
     if (seconds > 0 && seconds <= 60) {
       await new Promise(resolve => setTimeout(resolve, seconds * 1000))
-      return readListings(cityId, receive, false)
+      return readListings(cityId, receive, '', undefined, false)
     }
   }
   if (!response.ok) throw Error('City request rejected', { cause: response.status })
@@ -90,7 +92,7 @@ async function readListings(cityId, receive, retry = true) {
 // A town can be requested by Search and by several neighboring feeds.
 // Share only the public listings. Each feed applies its own distance limit.
 const towns = new Map()
-async function townListings(id, receive) {
+export async function townListings(id, receive) {
   let row = towns.get(id)
   if (!row || row.until <= Date.now()) {
     row = { batches: [], listeners: new Set(), until: Infinity }

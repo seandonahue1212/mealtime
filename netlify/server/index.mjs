@@ -860,11 +860,21 @@ const server = createServer(async (req, res) => {
       )
       return
     }
-    if (path === '/city-restaurants' && req.method === 'GET') {
+    if (path === '/city-restaurants' && ['GET','POST'].includes(req.method)) {
       const id = url.searchParams.get('city')
-      check(cities.known(id), 'Choose a listed city.')
       const bucket = 'city:' + (req.headers['x-nf-client-connection-ip'] || req.socket.remoteAddress)
       check(req.headers['sec-fetch-site'] !== 'cross-site', 'Choose a listed city.')
+      let query = ''
+      if (req.method === 'POST') {
+        check(req.headers['content-type'] === 'text/plain')
+        req.setEncoding('utf8')
+        for await (const chunk of req) {
+          query += chunk
+          check(query.length <= 100)
+        }
+        check(/[\p{L}\d]/u.test(query) && !/[@:/\p{C}]/u.test(query), 'Enter a restaurant name.')
+      }
+      check(cities.known(id) || (id === null && query), 'Choose a listed city.')
       function count(key, limit) {
         const used = rate.get(key) || 0
         if (used >= limit) throw cityLimit
@@ -874,14 +884,14 @@ const server = createServer(async (req, res) => {
       const send = row => {
         if (res.destroyed) return
         // Let the browser reuse a ready city after reload. Never cache a miss.
-        if (!res.headersSent && row.place) res.setHeader('Cache-Control','private, max-age=600')
+        if (!query && !res.headersSent && row.place) res.setHeader('Cache-Control','private, max-age=600')
         res.write(JSON.stringify(row)+'\n')
       }
       try {
         count('city', 60)
         count(bucket + ':requests', 30)
         const preview = url.searchParams.get('preview') === '1' ? token => send({photo:token}) : undefined
-        await cities.stream(id, send, preview, () => count(bucket, 10))
+        await cities.stream(id, send, preview, () => count(bucket, 10), query)
         send({done:true})
       } catch (error) {
         if (error === cityLimit) {

@@ -1,6 +1,7 @@
 import { loadCities, newYork } from './cities.js'
 import { currentPosition } from './opening-location.js'
 import { cityFeed } from './city-feed.js'
+import { searchScope, restaurantLookup, combineBranches } from './restaurant-search.js'
 import { sautePan } from './saute-pan.js'
 import { reservation, bookable } from './reservations.js'
 import { neighborhood } from './districts.js'
@@ -1252,8 +1253,8 @@ function browsePage() {
   draw(`<h1 class=visually-hidden>Restaurant search</h1>
     <div class="top search-top">${ball('explore','ChevronLeft',null,true)}
       <div class="row restaurant-search">${ic('Search',19)}<input id=restaurant-query type=search
-        aria-label="Restaurant or address" placeholder=" " autocomplete=off>
-        <span class=search-hint aria-hidden=true><span>Search</span><span> by name or address</span></span></div>
+        aria-label="Restaurant, address or US city" maxlength=100 placeholder=" " autocomplete=off enterkeyhint=search>
+        <span class=search-hint aria-hidden=true><span>Search</span><span> restaurants or US cities</span></span></div>
     </div><div class=pad>
     <div class="stack filters">
       <div class=cuisine-row><span>Cuisine</span><details>
@@ -1266,6 +1267,7 @@ function browsePage() {
       <label><span>Price per item</span><span class=filter-field>
         <input name=limit type=number min=1 max=100000 placeholder="Max ($)"></span></label>
     </div>
+    <datalist id=search-cities></datalist>
     <p class="sm price-hint" hidden>Only restaurants with a listed menu item at or below this price.</p>
     <div class="between results-head"><p class=sm role=status></p>
       <button type=button class=link hidden>Clear all</button></div>
@@ -1355,6 +1357,15 @@ function restaurantSearch(plan, city) {
     field.scrollIntoView({block:'center', behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'})
   }
   let timer, preview, generation = 0
+  const suggestions = $('#search-cities')
+  const lookup = filters.length && restaurantLookup(() => {
+    if (input.isConnected && !target.inert) search()
+  }, warmMenu)
+  if (suggestions) {
+    filters[0].setAttribute('list', suggestions.id)
+    filters[0].autocomplete = 'off'
+    filters[0].maxLength = 100
+  }
   // Search the verified cards as they arrive. A slow final image shouldn't
   // hold back every match, or replace results for a newer query.
   const source = city && cityFeed(city, warmMenu)
@@ -1366,7 +1377,7 @@ function restaurantSearch(plan, city) {
   }
   async function search() {
     const query = input.value, id = generation
-    const [area, max] = filters.map(el => el.value.trim().toLowerCase())
+    const [district, max] = filters.map(el => el.value.trim().toLowerCase())
     if (!city && !query.trim() && !filters.length) {
       input.value = ''
       target.replaceChildren()
@@ -1375,11 +1386,26 @@ function restaurantSearch(plan, city) {
     if (source?.loading && target.inert) target.replaceChildren()
     if (!target.childElementCount) target.innerHTML = '<div class="city-status">' + sautePan + '</div>'
     try {
-      const all = bookable(source ? source.listings : await directory(catalog))
-      const places = plan.zone?.radius ? nearby(all, plan.zone) : all
+      const index = lookup && (query.trim() || district) ? await loadCities().catch(() => null) : null
       if (!input.isConnected || generation !== id) return
-      if (cuisine) cuisine.populate(places)
-      const candidates = query.trim() ? searchCity(places, query, plan.zone) : places
+      const scope = searchScope(index, query, district || '')
+      const {city: destination, name, area} = scope
+      if (suggestions && filters[0] === document.activeElement) {
+        suggestions.innerHTML = (index?.search(district) || []).map(v => '<option value="' + e(v.label) + '"></option>').join('')
+      }
+      const remote = lookup && lookup.lookup(scope)
+      const local = !destination || destination.cityId === (city?.cityId || newYork)
+      const origin = destination || (remote ? undefined : plan.zone)
+      let listings = local && source ? source.listings : []
+      if (destination?.cityId === newYork || (local && !source)) {
+        try { listings = await directory(catalog) }
+        catch (error) { if (!remote) throw error }
+      }
+      const all = bookable(listings)
+      if (!input.isConnected || generation !== id) return
+      const places = origin?.radius ? nearby(all, origin) : all
+      if (cuisine) cuisine.populate([...places, ...(remote?.places || [])])
+      const candidates = combineBranches(name ? searchCity(places, name, origin) : places, remote?.places)
       const matches = !filters.length ? candidates : candidates.filter(p => {
         if (cuisine.selected.size && !cuisine.selected.has(p.kind)) return false
         if (area && ![p.area,p.address].join(' ').toLowerCase().includes(area)) {
@@ -1391,22 +1417,26 @@ function restaurantSearch(plan, city) {
         return pricedItems(menu).some(item => item.amount <= Number(max))
       })
       const results = matches.filter(p => !plan.places.some(v => sameVenue(v, p)))
-      if (manualPlan) manualPlan.hidden = results.length > 0
-      if (source && source.localCount == null && !results.length) {
-        if (count) count.textContent = ''
+      const loading = remote?.loading || (!remote && source && source.localCount == null)
+      if (manualPlan) manualPlan.hidden = results.length > 0 || !!loading
+      if (loading && !results.length) {
+        if (count) count.textContent = remote ? 'Searching ' + (destination?.label || 'the US') + '…' : ''
+        target.innerHTML = '<div class="city-status">' + sautePan + '</div>'
         return
       }
       clearTimeout(preview)
       const previews = menuPreviews(target, page)
       cityRows(target, results, false, (batch, first) => {
-        // Search stays local. Only send public result IDs once typing settles.
+        // Delay menu previews until typing settles.
         if (first) preview = setTimeout(() => previews.add(batch), 280)
         else previews.add(batch)
-      }, plan.zone || city)
+      }, origin)
       if (count) {
-        count.textContent = results.length.toLocaleString() + (results.length === 1 ? ' restaurant' : ' restaurants')
+        const total = results.length.toLocaleString() + (results.length === 1 ? ' restaurant' : ' restaurants')
+        count.textContent = total + (destination ? ' · ' + destination.label : '') +
+          (remote?.loading ? ' · Searching…' : remote?.error && results.length ? ' · ' + remote.error : '')
       }
-      if (!results.length && filters.length) target.textContent = 'No matching listings. Try fewer filters.'
+      if (!results.length && filters.length) target.textContent = remote?.error || 'No matching listings. Try fewer filters.'
       if (!results.length && matches.length) target.textContent = 'Already on the shortlist.'
     } catch {
       if (input.isConnected && generation === id) {
@@ -1418,7 +1448,8 @@ function restaurantSearch(plan, city) {
       if (generation === id) target.inert = false
     }
   }
-  input.oninput = () => {
+  input.oninput = (event) => {
+    if (lookup && [input, filters[0]].includes(event?.target)) lookup.cancel()
     clearTimeout(timer)
     clearTimeout(preview)
     generation++
@@ -1436,7 +1467,10 @@ function restaurantSearch(plan, city) {
     target.inert = true
     timer = setTimeout(() => { if (input.isConnected) search() }, 100)
   }
-  input.addEventListener('focus', () => { void listingsFor(city).catch(() => {}) }, {once:true})
+  input.addEventListener('focus', () => {
+    if (lookup) void loadCities().catch(() => {})
+    else void listingsFor(city).catch(() => {})
+  }, {once:true})
   for (const filter of filters) filter.oninput = input.oninput
   if (!filters.length) {
     input.value = restaurantQuery
@@ -2415,7 +2449,8 @@ async function action(cmd, source) {
     case 'branchMap': {
       cityBack = 'pick'
       const plan = previewBack === 'add' && (returnTo === 'create' ? draft : m)
-      const city = previewPlace.cityId && ((plan ? planCity(plan) : explore.center()) ||
+      const origin = plan ? planCity(plan) : explore.center()
+      const city = previewPlace.cityId && (origin?.cityId === previewPlace.cityId ? origin :
         { cityId:previewPlace.cityId, label:previewPlace.area, lat:previewPlace.lat, lon:previewPlace.lon })
       cityView = {lat:previewPlace.lat, lon:previewPlace.lon, zoom:18, focus:previewPlace, city, zone:plan?.zone}
       return push('cityMap')
@@ -2584,8 +2619,14 @@ async function action(cmd, source) {
         time: 1170,
         places: [],
       }
-      const destination = explore.center()?.cityId && explore.center()
-      if (destination && (screen === 'explore' || screen === 'manual' || previewPlace?.cityId === destination.cityId && a === 'planPick')) {
+      let destination = explore.center()?.cityId && explore.center()
+      if (a === 'planPick' && previewPlace?.cityId && previewBack === 'browse') {
+        const cities = await loadCities().catch(() => null)
+        destination = cities?.search(previewPlace.area, 1, true)[0]
+      }
+      const selectedCity = a === 'planPick' && previewPlace?.cityId &&
+        (previewBack === 'browse' || previewPlace.cityId === destination?.cityId)
+      if (destination && (screen === 'explore' || screen === 'manual' || selectedCity)) {
         draft.area = destination.label
         draft.city = destination.gps ? undefined : destination
         draft.timeZone = destination.timeZone

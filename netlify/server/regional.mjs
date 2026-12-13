@@ -123,7 +123,7 @@ function siteMenu(schemas, $, lines) {
   if (spaced.length >= 4) dishes.push(...spaced.map((line) => line.replace(/\s{2,}(\d+)$/, ' $$$1')))
   return dishes.length >= 3 ? restaurantMenu(dishes.join('\n')).slice(0, 12) : []
 }
-export function officialBranch(html, city, url) {
+export function officialBranch(html, city, url, resolveCity) {
   const site = candidateSite(url)
   if (!site) return
   const $ = load(html)
@@ -161,6 +161,10 @@ export function officialBranch(html, city, url) {
   const node = businesses[0] || {}
   if (node.url && (!URL.canParse(node.url, site) || host(new URL(node.url, site)) !== host(site))) return
   const address = node.address
+  if (!city) {
+    city = resolveCity?.(address, text)
+    if (!city) return
+  }
   const streetMap = new Map()
   const add = (street) => {
     if (fullStreet(street)) streetMap.set(addressText(street), street)

@@ -140,6 +140,11 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
         img.getAttribute('src')?.match(/^venue-([a-z0-9]+)\.webp$/)?.[1]
       if (!key) return
       const row = img.closest('.venue-row, [data-a^="peek:"]')
+      if (img.closest('.branch')) {
+        unavailable.add(key)
+        img.outerHTML = '<span class=branch-pin>' + ic('MapPin',19) + '</span>'
+        return
+      }
       if (!row) {
         img.hidden = true
         return

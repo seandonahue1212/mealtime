@@ -159,3 +159,26 @@ test('a verified homepage can supply a missing photo after a menu page for the s
   assert.equal(listingPhoto('https://images.squarespace-cdn.com.example/room.jpg'), undefined)
   assert.equal(listingPhoto('https://images.squarespace-cdn.com/room.jpg" onerror="x.jpg'), undefined)
 })
+
+test('photo results retain the reviewed cuisine only for the matching NYC branch', async () => {
+  const nyc = cityForArea('New York, NY')
+  const url = 'https://www.opentable.com/r/isle-of-capri-new-york'
+  const data = schema('Isle of Capri', nyc)
+  data.address.streetAddress = '1028 3rd Ave'
+  const db = cache()
+  const directory = cityDirectory(db, async () => [{url}], async () => html({
+    ...data, servesCuisine:'American', acceptsReservations:url,
+    geo:{latitude:40.76281,longitude:-73.966},
+    image:'https://resizer.otstatic.com/v4/photos/456-1',
+  }))
+  for (const street of ['1028 3rd Ave', '1029 Third Ave']) {
+    data.address.streetAddress = street
+    const results = []
+    const query = street.startsWith('1028') ? 'Isle of Capri' : 'Capri'
+    await directory.stream(null, row => results.push(row.place), null, null, query)
+    const [place] = results
+    assert.equal(place.kind, query === 'Capri' ? 'American' : 'Italian')
+    assert.equal((await directory.read(place.id)).place.kind, place.kind)
+    assert.ok(hasPhoto(place))
+  }
+})

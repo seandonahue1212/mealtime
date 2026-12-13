@@ -4,6 +4,7 @@ import rows from '../../web/us-cities.json' with { type: 'json' }
 import { cityPlace } from '../../web/cities.js'
 import { normalize, searchCity } from '../../web/nyc.js'
 import { distance } from '../../web/area.js'
+import { reviewedCuisine } from './nyc.mjs'
 import {
   candidateSite,
   fullStreet,
@@ -130,7 +131,11 @@ export function parseListing(html, target, slug) {
 }
 
 // Previously cached listings included provider URLs. Only publish the restaurant website.
-const publicEntry = (entry) => ({ ...entry, place: { ...publicLinks(entry.place), reviewed: true } })
+function publicEntry(entry) {
+  const place = publicLinks(entry.place)
+  place.kind = reviewedCuisine(place) || place.kind
+  return { ...entry, place: { ...place, reviewed: true } }
+}
 
 // Share a bounded search across concurrent diners. Persist public branches separately
 // so a later menu tap or meal creation can resolve an ID on a cold server.
@@ -187,7 +192,8 @@ export function cityDirectory(
         url: urlFor(slug),
       }))
     }
-    async function save(entry) {
+    async function save(candidate) {
+      const entry = publicEntry(candidate)
       const { place } = entry
       if (reserved.some((e) => same(e.place, place))) return
       // Reused stock photos cannot stand in for two branches.

@@ -232,7 +232,7 @@ export function applyLookup(m, data) {
     checked: data.checked,
     times: data.times,
     count: data.count,
-    source: 'Bilt',
+    source: data.source === 'String' ? 'String' : 'Bilt',
     biltId: data.restaurant,
     routes: data.routes,
   })

@@ -37,7 +37,7 @@ Friends save the plan to their calendars. Mia can choose **Plan again** to invit
 1. On the laptop, choose **Create a table**. Sign in or create an account. Set a date, time, area and restaurant. Enable guest suggestions and invitations. Create the invitation.
 2. Scan the invitation QR on your phone. Choose **Count me in**, enter a first name, set a time window and join. Suggest a restaurant. Show the update on the laptop.
 3. Open **Vote** on the phone. Swipe and undo. On the laptop, select a restaurant and show **Enter checked times**. For a real meal, use only times verified with the restaurant.
-4. With an eligible member signed in on the laptop, open **Check tables → Check tables with Bilt**. Show the matching options. Stop before **Confirm real reservation**. Use the recording for the simulated confirmation.
+4. With an eligible member signed in on the laptop, open **More → Bilt dining → Check shortlist with Bilt**. Show the matching options. Stop before **Confirm real reservation**. Use the recording for the simulated confirmation.
 5. Open the Gran Morsi menu estimate and show how many diners opted in. As host, choose **Review Bilt checkout**. For a new cart, select **Review with Bilt**. In a browser with staging access, select **Continue to Bilt**, then **Continue as guest**. Compare the quantity and total. Stop before **Pay now**. If staging access is unavailable, show the Mealtime estimate and describe the prior test.
 
 ## Questions

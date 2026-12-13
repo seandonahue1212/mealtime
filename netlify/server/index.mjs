@@ -1,3 +1,4 @@
+import { stringLookup } from './string-tables.mjs'
 import { automaticBooking } from './automatic-booking.mjs'
 import { futureSeating } from '../../web/meal-time.js'
 import { availabilityWorker } from './availability-worker.mjs'
@@ -201,12 +202,13 @@ const updateCheck = (mid, fn) => queued(mid, () => retryWrite(async () => {
 }))
 async function batch(mid,auth,rev,pid,auto=false,options={}){
   const account=(await read(auth.store))?.data
-  check(authenticated(account,auth),'Sign in again to check tables.')
+  check(authenticated(account,auth) && (!options.publicTables || account.username === options.username),
+    'Sign in again to check tables.')
   const row=account.sessions.find(s=>s.token===auth.token)
   if(auto || options.resume) check(row.bilt && row.biltTablesUntil>Date.now() &&
     !(row.biltRetryAt>Date.now()),'Reconnect Bilt to resume.')
-  const customer=liveMember(auth.token)
-  check(!(customer.retryAt>Date.now()),'Bilt paused checks. Try again later or check directly.')
+  const customer=options.publicTables ? null : liveMember(auth.token)
+  check(!(customer?.retryAt>Date.now()),'Bilt paused checks. Try again later or check directly.')
   const {job,snapshot,key}=await updateCheck(mid,async(m,etag)=>{
     const key=dinerKey(account,m)
     check(hash(key)===m.host && (!auto||(m.autoCheck && (m.recoverNeeded||options.resume))),'Host only.')
@@ -224,13 +226,13 @@ async function batch(mid,auth,rev,pid,auto=false,options={}){
       return customer.read(name,args)
     },
   } : customer
-  const results=await gather(job,snapshot,reader,lookup,recoveryPolicy,
+  const results=await gather(job,snapshot,reader,options.publicTables ? stringLookup : lookup,recoveryPolicy,
     part=>updateCheck(mid,async(m,etag)=>{
       if(checkpoint(m,job,part)) await save(mid,m,etag,'checkpoint')
     }))
-  await persistBiltCalls(auth,customer)
+  if (customer) await persistBiltCalls(auth,customer)
   const view=await updateCheck(mid,async(m,etag)=>{
-    check(finishCheck(m,job,results,customer.retryAt),'The group changed. Review the latest table.')
+    check(finishCheck(m,job,results,customer?.retryAt),'The group changed. Review the latest table.')
     await save(mid,m,etag)
     notify(m)
     return getView(m,key)
@@ -285,7 +287,7 @@ setInterval(()=>{
   }
 },8000).unref()
 function settleInterrupted(m){
-  if(!m.rechecking || m.rechecking.until>Date.now() || m.rechecking.retries===0) return
+  if(!m.rechecking || m.rechecking.until>Date.now() || (!m.rechecking.publicTables && m.rechecking.retries===0)) return
   void updateCheck(m.id,async(current,etag)=>{
     if(!settleLostCheck(current,m.rechecking.id)) return
     await save(current.id,current,etag)
@@ -297,7 +299,7 @@ function recover(m){
   if(!w || w.running || w.timer || w.until<=Date.now() || m.booked || m.reserving ||
       awaitingReplies(m) || !m.places.length || m.rechecking?.until>Date.now()) return
   const job=m.rechecking
-  const resume=job?.retries===0 && (!job.auto || m.autoCheck) && job.id
+  const resume=!job?.publicTables && job?.retries===0 && (!job.auto || m.autoCheck) && job.id
   if(!resume && !(m.recoverNeeded && m.autoCheck)) return
   // Legacy opt-ins require fresh consent. Never silently fall back to a
   // host session when a cloud grant is missing or expired.
@@ -364,6 +366,15 @@ async function api(x, req, res, ip) {
     const count = rate.get(bucket) || 0
     check(count < (guest?45:15), 'Please wait a minute.')
     rate.set(bucket, count + 1)
+  }
+  // A public check takes only the meal lease. Keep the account queue free for
+  // navigation, chat and changes to the plan while the listings load.
+  if (x.action === 'checkTables') {
+    check(auth && typeof x.mid === 'string' && /^[a-f0-9]{40}$/.test(x.mid), 'Invalid meal code.')
+    const bucket = 'tables:' + ip, n = rate.get(bucket) || 0
+    check(n < 8, 'Wait a minute before checking tables again.')
+    rate.set(bucket, n + 1)
+    return batch(x.mid,auth,x.rev,x.pid,false,{publicTables:true,remaining:x.remaining===true,username:x.username})
   }
   return queued(store, async () => {
     const snap = store && await read(store)

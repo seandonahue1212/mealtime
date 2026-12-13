@@ -345,7 +345,7 @@ async function api(action, params = {}) {
       : ['signin','signup','linkEmail'].includes(action) ? { action, ...params }
       : { username: account?.username, mid, code, ...params, action }),
     ...(preview && { priority: 'low' }),
-    signal: AbortSignal.timeout(action.startsWith('bilt') || m?.agreement && ['guestJoin','join','reply','permit'].includes(action) ? 65000 : 24000),
+    signal: AbortSignal.timeout(action === 'checkTables' || action.startsWith('bilt') || m?.agreement && ['guestJoin','join','reply','permit'].includes(action) ? 65000 : 24000),
   })
   const v = await r.json()
   if (r.status === 401) location.reload()
@@ -411,14 +411,14 @@ function syncStatus(failed) {
   syncFailed = failed
   toast(failed ? 'Connection lost. Showing the last update. Retrying…' : 'Back online. Plan refreshed.')
 }
-async function refresh() {
+async function refresh(updatedMeal) {
   if (!mid || !m || loading || document.hidden) return
   if (readingMeal) { missedUpdate = true; return }
   readingMeal = true
   const last = m,
     token = account
   try {
-    const v = await api('read')
+    const v = updatedMeal ?? await api('read')
     if (last !== m || token !== account || !v.rev || v.rev < m.rev) return
     syncStatus(false)
     const previousPlace = p => last.places?.find(place => place.id === p.id)
@@ -1874,19 +1874,19 @@ function recovery() {
 function tableAction() {
   if (m.agreement) return ''
   if (!m.host || m.awaiting || m.checking || !m.places.length) return ''
-  if (m.open.length) return foot(b('review', 'Review plan · ' + fmt(currentTime())))
+  const progress = m.progress
+  const remaining = progress?.remaining && (progress.checked || progress.failed) ? 'Check remaining ' + progress.remaining : ''
+  if (m.open.length) return foot(b('review', 'Review plan · ' + fmt(currentTime())) +
+    (remaining ? b('checkRemaining', remaining, 'link') : ''))
   const recheck = b('check', 'Recheck tables', 'link mid-link')
   if (m.waiting) return recheck
-  const live = connected() && biltState.tables
-  const progress = m.progress
-  if (live && progress?.remaining && (progress.checked || progress.failed))
-    return foot(b('remaining', 'Check remaining ' + progress.remaining))
+  if (remaining) return foot(b('checkRemaining', remaining))
   const statuses = Object.values(m.statuses)
   const direct = m.places.find(p => m.statuses[p.id] === 'contact')
   if (direct && !statuses.includes('unknown'))
     return foot(b('detail:' + direct.id, 'Contact ' + e(direct.name)) + recheck)
   if (statuses.includes('unknown') || progress?.failed)
-    return foot(live ? b('liveTable','Check tables with Bilt') : b('check', 'Check tables'))
+    return foot(b('checkTables', 'Check tables'))
   const canWiden = m.places.some(p => m.statuses[p.id] === 'conflict' && p.times?.some(t => t < m.me.start || t > m.me.end))
   const action = canWiden ? b('in', 'Review my available hours') :
     m.places.length < 20 ? b('backup','Find a nearby backup') : b('editplan','Change the plan')
@@ -2020,7 +2020,7 @@ function detail() {
  ${termsPanel}
  ${p.id === 'gran' && !needsTermsCheck(p) ? b('menu', m.menuQuote?.required ? menuAction() : 'Family-style estimate · $' + p.price + ' each', 'link') : ''}
  ${p.times?.length ? `<h2>Table times</h2><div class=row style="flex-wrap:wrap">${p.times.map((t) => (m.open.some((s) => s.time === t && s.pid === p.id) ? (m.host?b('time:' + t, fmt(t), 'tag'):'<span class=tag>'+fmt(t)+'</span>') : `<span class=sm>${fmt(t)} · Conflict</span>`)).join('')}</div>` : ''}
- ${m.host && !m.agreement && !m.awaiting && connected() && biltState.tables ? b('liveTable:' + p.id, 'Check with Bilt', 'btn pill') : ''}
+ ${m.host && !m.agreement && !m.awaiting && !m.checking ? b('checkTables:' + p.id, 'Check tables', 'btn pill') : ''}
  ${m.host && !m.agreement && !m.awaiting ? b('slots', 'Enter checked times', 'link') : ''}${menuPanel}
  ${linkout('https://maps.apple.com/?q=' + encodeURIComponent(p.name + ' ' + (p.address || m.area)), 'Directions')}
  ${favoriteControl(p)}
@@ -2452,7 +2452,7 @@ function render() {
       return vote()
     case 'check':
       return draw(
-        `${bar('table', '<b>Check tables</b>', null)}<div class=pad><h1>Table for ${m.guests.length}</h1><p class=copy>${when(m.date)} · ${e(m.area)}</p>${sp}${biltState.member ? b(connected() && biltState.tables ? 'liveTable' : 'bilt', 'Check tables with Bilt', 'btn pill') : ''}${automaticChecks()}${m.places.map((p) => place(p, 'detail:' + p.id, status(p))).join('')}${b('bilt', 'Bilt dining options', 'link')}${b('editplan', 'Change time or area', 'link')}</div>`,
+        `${bar('table', '<b>Check tables</b>', null)}<div class=pad><h1>Table for ${m.guests.length}</h1><p class=copy>${when(m.date)} · ${e(m.area)}</p>${sp}${!m.checking && !m.awaiting && m.places.length ? b('checkTables', 'Check tables', 'btn pill') : ''}${automaticChecks()}${m.places.map((p) => place(p, 'detail:' + p.id, status(p))).join('')}${b('bilt', 'Bilt dining options', 'link')}${b('editplan', 'Change time or area', 'link')}</div>`,
       )
     case 'manageBooking':
       return manageBooking()
@@ -2822,7 +2822,7 @@ async function action(cmd, source) {
       if (!await decision(pick.name + ' · ' + pick.address + '. ' + note + ' ' + details, 'Add to shortlist')) return
       if (meal !== mid || rev !== m?.bookingRev) return
       await change('add', { place:{id:pick.id}, backupRev:rev })
-      if (!m.autoCheck && connected() && biltState.tables) return checkTables(pick.id)
+      if (!m.autoCheck && connected() && biltState.tables) return checkBiltTables(pick.id)
       return returnWithPlace('table')
     }
     case 'add':
@@ -3160,10 +3160,14 @@ async function action(cmd, source) {
       draft.diners = tableQuery.count
       draft.title = autoTitle(draft)
       return render()
+    case 'checkTables':
+    case 'checkRemaining':
+      void checkTables(i, a === 'checkRemaining')
+      return
     case 'remaining':
-      return checkTables(undefined,true)
+      return checkBiltTables(undefined,true)
     case 'liveTable':
-      return checkTables(i)
+      return checkBiltTables(i)
     case 'matchSeat':
       selected = cmd.slice(a.length + 1,cmd.lastIndexOf(':'))
       pickedTime = Number(cmd.split(':').at(-1))
@@ -3496,7 +3500,25 @@ window.addEventListener('storage', event => {
 window.addEventListener('hashchange', () => run(boot))
 run(boot)
 
-async function checkTables(pid,remaining=false) {
+async function checkTables(pid, remaining) {
+  if (m.checking) return
+  const meal = mid, rev = m.bookingRev
+  m.checking = true
+  if (screen === 'table') render()
+  else go('table')
+  try {
+    const result = await api('checkTables', {pid, rev, remaining})
+    if (mid !== meal) return
+    if (loading) missedUpdate = true
+    else await refresh(result)
+  } catch (error) {
+    if (mid !== meal) return
+    toast(error.name === 'Error' ? error.message : 'Couldn’t check tables. Try again.')
+    if (loading) missedUpdate = true
+    else await refresh()
+  }
+}
+async function checkBiltTables(pid,remaining=false) {
   const meal=mid
   checks=new Map()
   go('bilt')
@@ -3524,7 +3546,7 @@ async function recoverBooking(err) {
   await openMeal(mid,code)
   if(!m.reserving && !m.booked && connected() && /no longer available|method changed|terms changed|declined this reservation/i.test(err.message)){
     toast('That seating changed. Checking alternatives…')
-    return checkTables()
+    return checkBiltTables()
   }
   throw err
 }

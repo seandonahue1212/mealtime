@@ -267,7 +267,7 @@ export function quoteKey(m){
     partyKey(m),menuParty(m),menuAgreement(m,seat).quote?.version,m.menuRound||0,info.detail]))
 }
 const slotKey = (m, p, t) => [m.plan, m.roster || 0, p.id, t, p.checked].join(':')
-const expiresAt = p => p.checked + (p.source === 'Bilt' ? 5 : 15) * 60000
+const expiresAt = p => p.checked + (p.source === 'Bilt' || p.source === 'String' ? 5 : 15) * 60000
 function slots(m, p, expired = false) {
   if (!p.checked || awaitingReplies(m) || p.count !== people(m).length) return null
   const stale = Date.now() >= expiresAt(p)
@@ -412,7 +412,7 @@ export function decisionTerms(m, place, { open, ask }) {
 function recoveryView(m, statuses, decisions) {
   const job = m.rechecking
   const interrupted = job && job.until <= Date.now()
-  const retry = interrupted && job.retries === 0 && (!job.auto || m.autoCheck)
+  const retry = interrupted && !job.publicTables && job.retries === 0 && (!job.auto || m.autoCheck)
   const background = m.autoCheck && (m.autoGrant || m.autoLocal) && m.autoUntil > Date.now()
   const pending = pendingCheck(m)
   const paused = m.autoCheck && !background ? (m.autoUntil <= Date.now() ? 'expired' : 'enable') :

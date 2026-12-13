@@ -42,10 +42,10 @@ function branchCity(address, text) {
   }
 }
 export const zoneForArea = (area) => cityForArea(area)?.timeZone
-const listing = (value) =>
+export const listing = (value) =>
   typeof value === 'string' &&
   value.match(/^https:\/\/(?:www\.)?opentable\.com\/r\/([a-z0-9_-]{1,150})\/?(?:[?#].*)?$/i)?.[1]
-const urlFor = (slug) => 'https://www.opentable.com/r/' + slug
+export const urlFor = (slug) => 'https://www.opentable.com/r/' + slug
 const field = (s, n) =>
   typeof s === 'string' ? s.replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim().slice(0, n) : ''
 

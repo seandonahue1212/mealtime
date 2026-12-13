@@ -539,6 +539,7 @@ export async function publicRestaurantSearch(label, signal, name = '') {
     : 'restaurants in ' + label + ' official website dinner menu'
   return (await request('search', {query, engine:'duckduckgo'}, signal)).results
 }
+export const availabilityPage = (url, signal) => request('fetch', { url, format:'raw', executeJS:true }, signal)
 export const listingPage = (url, signal) => request('fetch', { url, format:'raw', executeJS:false }, signal)
 
 // Keep headings and paragraphs distinct. In particular, an inline <strong>

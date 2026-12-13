@@ -12,7 +12,7 @@ const current = (m, job) => m.rechecking?.id === job.id && m.rechecking.owner ==
   job.signature === signature(m) &&
   !m.booked && !m.reserving && !awaitingReplies(m)
 
-export function beginCheck(m, rev, pid, auto = false, { remaining = false, resume, owner = id() } = {}) {
+export function beginCheck(m, rev, pid, auto = false, { remaining = false, resume, owner = id(), publicTables = false } = {}) {
   check(
     bookingRevision(m) === rev &&
       !awaitingReplies(m) && !m.agreement &&
@@ -23,7 +23,7 @@ export function beginCheck(m, rev, pid, auto = false, { remaining = false, resum
   )
   const old = m.rechecking
   check(!(old?.until > Date.now()), 'Already checking tables.')
-  if (resume) check(old?.id === resume && current(m, old) && old.retries === 0 &&
+  if (resume) check(!old?.publicTables && old?.id === resume && current(m, old) && old.retries === 0 &&
     (!old.auto || m.autoCheck), 'This check can no longer be resumed.')
   const { statuses } = match(m)
   const list = m.places.filter((p) => {
@@ -40,12 +40,14 @@ export function beginCheck(m, rev, pid, auto = false, { remaining = false, resum
     const score = (p) => votes.reduce((sum, row) => sum + (row[p.id] || 0), p.id === first ? 100 : 0)
     list.sort((a, b) => score(b) - score(a))
   }
-  const places = list.slice(0, auto ? 5 : 20)
+  const limit = publicTables ? 4 : auto ? 5 : 20
+  const places = list.slice(0, limit)
   const ticket = {
     id: id(), owner, until: Date.now() + 27000, signature: signature(m),
+    ...(publicTables && {publicTables}),
     auto, retries: resume ? 1 : 0, ids: places.map(p => p.id),
     rows: resume ? old.rows : [],
-    remaining: resume ? old.remaining : auto ? list.slice(5).map(p => p.id) : [],
+    remaining: resume ? old.remaining : list.slice(limit).map(p => p.id),
   }
   m.rechecking = ticket
   delete m.checkError
@@ -172,7 +174,7 @@ export function finishCheck(m, job, results, retryAt) {
         continue
       } catch {}
     }
-    if (p.source === 'Bilt') delete p.checked
+    if (p.source === 'Bilt' || p.source === 'String') delete p.checked
     p.checkFailed = true
     failed++
   }
@@ -193,7 +195,7 @@ export function finishCheck(m, job, results, retryAt) {
 
 export function settleLostCheck(m, expected) {
   const job = m.rechecking
-  if (!job || job.id !== expected || job.until > Date.now() || job.retries === 0 || m.booked || m.reserving) return false
+  if (!job || job.id !== expected || job.until > Date.now() || (!job.publicTables && job.retries === 0) || m.booked || m.reserving) return false
   delete m.rechecking
   m.checkResult = { at: Date.now(), retries: job.retries || 0, status: 'interrupted' }
   m.checkError = 'Check interrupted. Check tables again or enter times directly.'

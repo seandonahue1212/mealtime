@@ -95,7 +95,7 @@ export function installPageSwipes(app, busy, restore) {
   // Capture the origin before navigation, but only animate a successful page
   // change. A validation error or a pending request keeps its original controls.
   function buttonTransition(button) {
-    if (reduced.matches || !button?.matches('[data-a^="open:"], .tools button, .masthead button, .city-link[data-a=browse], .btn, [data-nav], [data-a="preview"], [data-a="share"], [data-screen=add] .place')) return
+    if (reduced.matches || !button?.matches('[data-a^="open:"], .tools button, .masthead button, .city-link[data-a=browse], .btn, [data-nav], [data-a="preview"], [data-a="share"], .add-result')) return
     finishMotion?.()
     const origin = app.firstElementChild
     const y = scrollY

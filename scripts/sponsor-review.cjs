@@ -56,9 +56,8 @@ assert.equal(process.env.STAGING_CART, '1', 'Set STAGING_CART=1 for a Bilt test 
     await guest.fill('[name=end]','19:30')
     await tap(guest,'reply')
     await host.locator('.mealart .seat').nth(1).waitFor()
-    await tap(host,'check')
-    await tap(host,'bilt')
-    if (member) await button(host,'connectBilt').waitFor()
+    assert.equal(await button(host,'connectBilt').count(), 0)
+    assert.doesNotMatch(await host.locator('#app').innerText(), /connect Bilt|laptop companion/i)
     await tap(host,'detail:gran')
     const terms = host.locator('#app .reservation-terms')
     async function checkTerms() {

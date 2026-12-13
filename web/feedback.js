@@ -95,9 +95,8 @@ const messages = {
   none: 'Saving times…',
   settingsSave: 'Saving settings…',
   custom: 'Adding place…',
-  addid: 'Adding place…',
+  addResult: 'Adding place…',
   addBranch: 'Adding place…',
-  addFavorite: 'Adding place…',
   removePlace: 'Removing place…',
   removeMeal: 'Hiding meal…',
   message: 'Sending message…',
@@ -354,7 +353,7 @@ export function animatePrimaryAction(page, start, origin, button, addedPlace) {
     }
     return animations
   }
-  const photo = origin.querySelector('.pick-photo img') || (addedPlace && button.querySelector('img'))
+  const photo = origin.querySelector('.pick-photo img') || (addedPlace && button.closest('.restaurant-result')?.querySelector('img'))
   const thumb = addedPlace ? addedPlace.querySelector('img') : page.querySelector('.picked-place:last-child img')
   const title = origin.querySelector('.title-field input')
   const heading = page.querySelector('.mid h1')

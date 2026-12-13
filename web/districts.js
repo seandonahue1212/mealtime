@@ -1,6 +1,8 @@
 import polygons from './nyc-boundaries.js'
 import { cells } from './neighborhoods.js'
 
+export const districtNames = new Set(polygons.map(([name]) => name.toLowerCase()))
+
 const regions = polygons.map(([name, rings]) => {
   const xs = [], ys = []
   for (let i = 0; i < rings[0].length; i += 2) {

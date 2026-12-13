@@ -220,7 +220,7 @@
     >
   </header>
   <main>
-    <h1 id="title">Bilt dining</h1>
+    <h1 id="title">Dining</h1>
     <section id="panel"></section>
     <p id="status" role="status"></p>
     <section id="tools"></section>
@@ -317,24 +317,8 @@
         'p',
         places.map((p) => p.name).join(' or ') || 'Find restaurants for your next meal.',
       )
-      node(
-        panel,
-        'small',
-        'Leave the companion running while you connect Bilt in Mealtime.',
-      )
-      if (state.tools?.length === 0)
-        status.textContent =
-          'Bilt didn’t return any compatible dining tools. Choose a place in the app.'
-      if (!state.tools) {
-        node(
-          panel,
-          'p',
-          'Bilt grants account management access. This companion only searches restaurants and checks availability. Nothing is booked here.',
-        ).className = 'terms'
-        button(panel, 'Connect Bilt', async () => (location.href = (await post('connect')).url))
-        if (hash === 'failed')
-          status.textContent = 'Could not connect. Check Bilt event access or use direct booking.'
-      } else {
+      if (state.tools) {
+        if (!state.tools.length) status.textContent = 'Choose a place in the app.'
         button(panel, 'Disconnect', async () => {
           await post('disconnect')
           location.reload()

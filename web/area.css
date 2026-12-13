@@ -367,12 +367,22 @@
 .restaurant-search input { flex: 1; border: 0; background: none; padding-inline: 0 }
 .restaurant-search input:focus { box-shadow: none; outline: none }
 .restaurant-search:focus-within { box-shadow: 0 0 0 2px var(--r) }
-.restaurant-search button { flex: none }
 .city-status { padding-block: 14px }
-[data-screen=add]:has(#restaurant-query:not(:placeholder-shown)) .manual-places,
-[data-screen=add]:not(:has(.manual-places .place)):has(#restaurant-query:placeholder-shown) .manual-link {
-  display: none;
+.restaurant-result {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--l);
 }
+.restaurant-result .branch { flex: 1; border: 0 }
+.add-result {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--r);
+}
+.add-result:is(:hover, [data-contact]) { background: var(--p) }
 .manual-link { margin-left: auto }
 #custom { padding-bottom: 14px }
 #custom .btn { margin-top: 6px }
@@ -382,7 +392,7 @@
   gap: 10px;
   padding: 10px var(--pad);
 }
-[data-screen=browse] .restaurant-search {
+.search-top .restaurant-search {
   --ring-radius: 17px;
   position: relative;
   margin: 0;
@@ -437,7 +447,7 @@
                        50% 50%, 50% 0, 100% 0, 100% 100%);
   }
 }
-[data-screen=browse] .restaurant-search input,
+.search-top .restaurant-search input,
 .search-hint { grid-area: 1 / 2 }
 .search-hint {
   pointer-events: none;
@@ -544,7 +554,7 @@ input:not(:placeholder-shown) + .search-hint { display: none }
 .results-head { min-height: 52px; margin-top: 6px }
 .results-head p { font-weight: 620; color: var(--b) }
 .results-head button[hidden] { display: none }
-#restaurant-results .branch:first-child { border-top: 1px solid var(--l) }
+#restaurant-results > :is(.branch, .restaurant-result):first-child { border-top: 1px solid var(--l) }
 .city-link { flex: none; white-space: nowrap; font-size: 15px; gap: 5px }
 
 .city-panel button[hidden] { display: none }

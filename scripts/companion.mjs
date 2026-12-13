@@ -137,7 +137,7 @@ createServer(async (req, res) => {
       }
     }
     if (path === '/status' && cart?.sessionId) return send({ status: await cartStatus() })
-    return send({ error: 'Reconnect on this laptop.' }, 400)
+    return send({ error: 'This request is unavailable.' }, 400)
   } catch {
     return send({ error: 'Request failed. Check the session, fields and event access.' }, 400)
   }

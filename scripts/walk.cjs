@@ -76,7 +76,8 @@ const browserPath = process.env.BROWSER
       await tap(guest, 'reply')
       await tap(guest, 'add')
       await shot(guest, 'suggest')
-      await tap(guest, 'addid:pep')
+      await guest.locator('main #restaurant-query').fill('Pepolino')
+      await guest.locator('main .restaurant-result').filter({hasText:'Pepolino'}).first().locator('.add-result').click()
       await host.locator('[data-a="detail:pep"]').waitFor()
       await shot(host, 'shortlist')
       for (const id of ['gran', 'pep']) {

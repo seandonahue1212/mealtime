@@ -125,10 +125,8 @@ async function run([label, engine, width, height]) {
     await p.fill('[name=area]', 'Tribeca')
     if (await p.locator('#plan [name=name]').count()) throw Error('Unexpected name field')
     await tap('newplace')
-    await inspect('add', 'custom')
-    await query.fill('A tiny restaurant')
-    await p.locator('#app [data-manual]').click()
-    assert.equal(await p.inputValue('#custom [name=name]'), 'A tiny restaurant')
+    await inspect('add', 'create')
+    assert.equal(await p.locator('#app #custom').count(), 0)
     assert.equal(await query.inputValue(), '')
     await tap('create')
     await tap('quick:gran')
@@ -179,7 +177,8 @@ async function run([label, engine, width, height]) {
       await host.locator('#app [data-screen=table]').waitFor()
     }
     await tap('add')
-    await tap('addid:pep')
+    await p.locator('main #restaurant-query').fill('Pepolino')
+    await p.locator('main .restaurant-result').filter({hasText:'Pepolino'}).first().locator('.add-result').click()
     p = host
     await get('detail:pep').waitFor()
     await tap('detail:gran')

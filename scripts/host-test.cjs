@@ -17,13 +17,11 @@ const { chromium } = require('playwright'),
       await p.reload()
     }
     await go(false)
-    await p.getByText('Connect Bilt').waitFor({ timeout: 5000 })
-    await p.route('https://www.bilt.com/**', (r) => r.abort())
-    const [req] = await Promise.all([
-      p.waitForRequest((r) => r.url().startsWith('https://www.bilt.com/'), { timeout: 6000 }),
-      p.getByText('Connect Bilt').click({ noWaitAfter: true }),
-    ])
-    const u = new URL(req.url())
+    await p.getByText('Gran Morsi').first().waitFor({ timeout: 5000 })
+    assert.doesNotMatch(await p.locator('body').innerText(), /connect Bilt/i)
+    const origin = 'http://localhost:45454'
+    const login = await p.request.post(origin + '/connect', {headers:{origin}, data:{}})
+    const u = new URL((await login.json()).url)
     assert.equal(u.searchParams.get('code_challenge_method'), 'S256')
     assert.equal(u.searchParams.get('redirect_uri'), 'http://localhost:45454/callback')
     console.log('PKCE redirect validated locally. No member data requested.')

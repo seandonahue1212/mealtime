@@ -1,6 +1,7 @@
 import { loadPhoto, readListings, townListings } from './city-feed.js'
 import { hasPhoto } from './explore.js'
 import { sameVenue } from './nyc.js'
+import { districtNames } from './districts.js'
 
 // A city in either field scopes this search only. A neighborhood stays a
 // local filter, and a name without a city has no Explore radius.
@@ -18,6 +19,24 @@ export function searchScope(index, text, district) {
   const city = index?.search(area || query, 1, true)[0]
   if (city) return { city, name: area ? query : '', area: '' }
   return { name: query, area: area.toLowerCase() }
+}
+
+// In New York, favor local neighborhoods over same-name towns (Chelsea, etc.).
+// An explicit city and state always resolve together.
+export function addSearchScope(index, text, localNYC = true) {
+  const query = text.trim()
+  const scope = searchScope(index, query, '')
+  if (!index) return scope
+  const parts = query.match(/^(.+?)(?:\s+in\s+|,\s*)(.+)$/i)
+  const location = (parts?.[2] || query).toLowerCase()
+  if (districtNames.has(location) && (localNYC || !scope.city)) {
+    return {city:index.search('NYC', 1, true)[0], name:parts?.[1] || '', area:location}
+  }
+  if (parts && !scope.city) {
+    const scoped = searchScope(index, parts[1], parts[2])
+    if (scoped.city) return scoped
+  }
+  return scope
 }
 
 // Keep the current lookup across filter edits and incremental local updates.

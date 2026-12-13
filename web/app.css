@@ -315,12 +315,6 @@
 .dining-note p {
   margin-top: 5px;
 }
-.companion-address {
-  font: 15px var(--c);
-  margin-top: 10px;
-  color: var(--b);
-  user-select: all;
-}
 [data-screen='pick'] .link {
   width: 100%;
   justify-content: flex-start;
@@ -586,8 +580,7 @@
   display: flex;
   gap: 10px;
 }
-#credentials + details > summary,
-.setup > summary {
+#credentials + details > summary {
   display: flex;
   align-items: center;
   min-height: 44px;

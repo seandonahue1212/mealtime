@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import rows from '../web/us-cities.json' with {type:'json'}
 import { cityIndex } from '../web/cities.js'
-import { combineBranches, restaurantLookup, searchScope } from '../web/restaurant-search.js'
+import { addSearchScope, combineBranches, restaurantLookup, searchScope } from '../web/restaurant-search.js'
 import { cityDirectory, cityForArea } from '../netlify/server/cities.mjs'
 import { listingPhoto } from '../web/listing-photo.js'
 import { hasPhoto } from '../web/explore.js'
@@ -32,6 +32,23 @@ test('both Search fields recognize exact cities and states, leaving partial name
   assert.deepEqual(searchScope(cities, 'Cafe', "Hell's Kitchen"), {name:'Cafe', area:"hell's kitchen"})
   assert.equal(searchScope(cities, '', 'Brooklyn').city.label, 'New York, NY')
   assert.equal(searchScope(cities, '', 'Brooklyn CT').city.label, 'Brooklyn, CT')
+})
+
+test('Add uses one field for restaurants, addresses, NYC neighborhoods and US cities', () => {
+  const cities = cityIndex(rows)
+  for (const text of ['Pepolino', '155 W 51st St']) {
+    assert.deepEqual(addSearchScope(cities, text), {name:text,area:''})
+  }
+  assert.deepEqual(addSearchScope(cities,'Boston, MA'), {city:boston,name:'',area:''})
+  for (const text of ['Blue Cafe in Boston', 'Blue Cafe, Boston, MA']) {
+    assert.deepEqual(addSearchScope(cities,text), {city:boston,name:'Blue Cafe',area:''})
+  }
+  assert.equal(addSearchScope(cities,'Chelsea, MA').city.label, 'Chelsea, MA')
+  for (const text of ['SoHo','Greenwich Village','Tribeca','Chelsea']) {
+    const scope = addSearchScope(cities,text)
+    assert.equal(scope.city.label,'New York, NY')
+    assert.equal(scope.area,text.toLowerCase())
+  }
 })
 
 test('String name lookups share work by query and city, and save verified photo-free restaurants for meals', async () => {

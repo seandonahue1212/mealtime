@@ -120,7 +120,9 @@ Restaurant and profile photos are illustrative. See [credits](CREDITS.md).
 
 ## Explore
 
-The app opens on a restaurant and bar feed. On first opening Explore, the app requests a fresh location and identifies the NYC neighborhood on the device. If location is unavailable it uses the last manual choice, the account’s usual neighborhood, or Tribeca, in that order. Tap the heading to change the area or request a new location. A manual choice takes precedence for the rest of the page session.
+The app opens on a restaurant and bar feed. A manually saved area takes priority on reload. Otherwise, Explore starts a permitted location lookup while the app loads and accepts a position up to one minute old. Tap the heading to choose an area or request a fresh location. If location is unavailable, Explore falls back to the account’s usual neighborhood or Tribeca.
+
+Explore identifies NYC neighborhoods on the device. In other US cities it prioritizes photos and menus within half-mile distance bands as listings arrive. Saved favorites and favorite cuisine help order nearby restaurants when the profile is available. The city request contains only a public city ID and a photo preview flag. Explore never waits on a Bilt MCP request or reads card history for preloading.
 
 Explore preloads at least 35 distinct photo listings in each of the nine NYC dropdown neighborhoods. All local cards are available immediately. The first 35 images load eagerly unless the browser reports data saver. Scrolling past those local results loads nearby restaurants within 3.2 miles in groups of eight. Each card shows the restaurant’s neighborhood. Elsewhere it considers nearby restaurants with photos. Once all matches are shown, the feed ends without repeating restaurants or displaying a footer. The citywide map remains available separately. See [boundary credits](CREDITS.md#explore-feed).
 

@@ -1,6 +1,6 @@
 import { sautePan } from './saute-pan.js'
 import { loadCities, newYork } from './cities.js'
-import { cityFeed, listingPhoto } from './city-feed.js'
+import { cityFeed, listingPhoto, cityPriority } from './city-feed.js'
 import { bookable } from './reservations.js'
 import listings from './explore-list.js'
 import { nycPlace } from './nyc.js'
@@ -65,7 +65,7 @@ export function order(list, center, hour, ids, day, cuisine, limit = 10) {
 }
 // Keep the chosen neighborhood first. Beyond it, prioritize proximity while
 // still ranking restaurants within each half-mile band by dining preferences.
-export function feedOrder(list, center, district, hour, feed, day, cuisine) {
+export function feedOrder(list, center, district, hour, feed, day, cuisine, favorites = []) {
   const bands = new Map()
   for (const place of list) {
     if (!hasPhoto(place)) continue
@@ -80,10 +80,11 @@ export function feedOrder(list, center, district, hour, feed, day, cuisine) {
     const places = bands.get(band)
     const ids = band === 0 && district && feed?.date === day && feed.slot === period(hour)[0]
       ? feed.order[district] : null
-    return order(places, center, hour, ids, day, cuisine, places.length)
+    const priority = favorites.length ? [...new Set([...favorites.map(p => p.id), ...(ids || [])])] : ids
+    return order(places, center, hour, priority, day, cuisine, places.length)
   })
 }
-export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, watchVenues, warmMenu }) {
+export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, watchVenues, warmMenu, preferences, currentPosition }) {
   let state, watch, previews, cleanup, saved, selected
   let locationRequest = 0, locating = false, localPlaces
   // The heading can wrap, and a signed-in diner may also have a meal alert.
@@ -160,23 +161,38 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     previews?.disconnect()
   }
   const remote = p => p?.cityId && p.cityId !== newYork
-  function warm(p) {
+  function warm(p, photosOnly = false) {
     if (navigator.connection?.saveData || document.hidden) return
-    if (remote(p)) return cityFeed(p, warmMenu)
+    if (remote(p)) return cityFeed(p, warmMenu, preferences)
     if (!localPlaces) return
-    const district = areas.includes(p) ? p.label : neighborhood(p)
-    const nearby = feedOrder(localPlaces, p, district, hourAt(p,new Date()), null, '', '')
+    const district = areas.find(a => a.label === p.label)?.label || neighborhood(p)
+    const { feed, cuisine, favorites } = preferences()
+    const nearby = feedOrder(localPlaces, p, district, hourAt(p,new Date()), feed, feed?.date || '', cuisine, favorites)
     for (const place of nearby.slice(0,4)) {
       const img = new Image()
+      img.fetchPriority = 'high'
       img.src = photo(place)
-      warmMenu(place)
+      if (!photosOnly) warmMenu(place)
     }
+  }
+  function preloadLocation(opening) {
+    // Do not wait for the account dashboard to start GPS or city discovery.
+    // Explicitly saved areas take priority, including on a different device location.
+    if (!saved && !locationRequest) locate(true)
+    if (remote(saved)) return warm(saved)
+    Promise.resolve(opening).then(data => {
+      const places = Array.isArray(data) ? data : data?.places
+      if (!Array.isArray(places) || state) return
+      localPlaces ??= bookable(exploreCatalog(places))
+      const center = selected || saved
+      if (center && !remote(center)) warm(center, true)
+    }).catch(() => {})
   }
   function choose(p, save) {
     if (!state) return
     warm(p)
     if (!geoOK(p)) return toast('Choose a different area.')
-    if (p !== state.center) {
+    if (p !== state.center || locating) {
       locationRequest++
       locating = false
       selected = p
@@ -206,6 +222,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
         if (id !== locationRequest) return
         selected = { ...city, lat, lon, label: label || city?.label || 'Current location', gps: true }
         if (btn && app.contains(btn)) return choose(selected, false)
+        if (!state) warm(selected, true)
       } else if (btn && app.contains(btn)) {
         toast('Location Unavailable, please choose')
       }
@@ -214,14 +231,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
       if (app.querySelector('[data-locating]')) go('explore')
     }
     if (!navigator.geolocation) return finish()
-    try {
-      navigator.geolocation.getCurrentPosition(finish, () => finish(), {
-        maximumAge: initial ? 60000 : 0,
-        timeout: 8000,
-      })
-    } catch {
-      finish()
-    }
+    currentPosition(initial).then(finish)
   }
   function locationPage() {
     const source = state.list.closest('section').querySelector('.feed-location')
@@ -327,9 +337,10 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
       a.lat === center.lat && a.lon === center.lon)?.label || neighborhood(center)
     const hour = hourAt(center, new Date())
     const slot = period(hour)
-    const key = JSON.stringify([feed?.order[district], day, cuisine, center.label, center.lat, center.lon, slot[0], locating])
+    const { favorites } = preferences()
+    const key = JSON.stringify([feed?.order[district], day, cuisine, favorites?.map(p => p.id), center.label, center.lat, center.lon, slot[0], locating])
     localPlaces ??= bookable(exploreCatalog(catalog))
-    const city = remote(center) ? cityFeed(center, warmMenu) : null
+    const city = remote(center) ? cityFeed(center, warmMenu, preferences) : null
     if (!state || state.key !== key || state.city !== city) {
       state?.unsubscribe?.()
       state = {
@@ -337,7 +348,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
         center,
         district,
         city,
-        remaining: city ? [] : feedOrder(localPlaces, center, district, hour, feed, day, cuisine),
+        remaining: city || locating ? [] : feedOrder(localPlaces, center, district, hour, feed, day, cuisine, favorites),
         shown: [],
         scroll: 0,
       }
@@ -378,6 +389,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     if (locating) {
       s.status.dataset.locating = ''
       s.status.textContent = 'Finding your neighborhood…'
+      return
     }
     previews = watchVenues(s.shown, s.list)
 
@@ -402,7 +414,9 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
         const batch = city.places.slice(start, city.localCount)
         const nearby = city.places.slice(Math.max(start, city.localCount ?? city.places.length))
         s.received = city.places.length
-        s.remaining.push(...order(batch, center, hour, null, day, cuisine, batch.length), ...nearby)
+        const ranked = order(batch, center, hour, null, day, cuisine, batch.length)
+        if (center.gps || favorites?.length) ranked.sort(cityPriority(center, { cuisine, favorites }))
+        s.remaining.push(...ranked, ...nearby)
         if (s.remaining.length) more(s)
         else watchNext(s)
         expandPhoto()
@@ -420,9 +434,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
   return {
     show,
     leave,
-    warmSaved() {
-      if (remote(saved)) warm(saved)
-    },
+    preloadLocation,
     locationPage,
     resetOpening,
     resume() {

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { feedOrder, order, photo, publicPlace, hasPhoto } from '../web/explore.js'
 import { distance } from '../web/area.js'
+import { cityPriority } from '../web/city-feed.js'
 import { areas, cells, localCatalog, period } from '../web/neighborhoods.js'
 import { neighborhood, neighborhoodCells } from '../web/districts.js'
 import { cityTile } from '../netlify/server/nyc.mjs'
@@ -142,6 +143,25 @@ test('Neighborhood boundaries distinguish Chinatown from Tribeca on a shared dis
   const local = branches.filter(p => neighborhood(p) === 'Chinatown')
   assert.ok(local.some(p => p.name === 'Nakaji'))
   assert.ok(!local.some(p => /Gran Morsi|Tamarind Tribeca/i.test(p.name)))
+})
+
+test('saved places lead within a neighborhood without moving other neighborhoods ahead', () => {
+  const center = areas[0]
+  const local = all.filter(p => p.area === center.label)
+  const favorite = local.find(p => p.id === 'pep')
+  const other = all.find(p => p.id === 'nobu')
+  const order = feedOrder(all, center, center.label, 12, null, day, '', [other, favorite])
+  assert.equal(order[0], favorite)
+  assert.ok(order.indexOf(other) >= local.length)
+})
+
+test('device proximity takes priority over distant favorites, then saved places and cuisine', () => {
+  const center = { gps: true, lat: 35.9651, lon: -83.9207 }
+  const place = (id, offset, kind) => ({ id, lat: center.lat + offset, lon: center.lon, kind })
+  const far = place('far', .02, 'Italian'), close = place('close', .001, 'French')
+  const liked = place('liked', .002, 'Tuscan'), saved = place('saved', .003, 'Mexican')
+  const priority = cityPriority(center, { favorites: [far, saved], cuisine: 'Italian' })
+  assert.deepEqual([far, close, liked, saved].sort(priority), [saved, liked, close, far])
 })
 
 test('Explore exhausts local matches before expanding to nearby photo listings once each', () => {

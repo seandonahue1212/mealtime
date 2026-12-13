@@ -1,4 +1,5 @@
 import { distance } from './area.js'
+import { cuisineMatches } from './dining.js'
 import { loadCities } from './cities.js'
 import { sameVenue } from './nyc.js'
 import { isDiningVenue } from './venue-filter.js'
@@ -6,6 +7,15 @@ import { isDiningVenue } from './venue-filter.js'
 // A typed match, a selection and a fast trip to Search share one stream.
 // The server receives a public city ID only, never keystrokes or GPS.
 const feeds = new Map()
+// Outside the NYC boundary map, use half-mile bands around the device.
+// A manually selected city center is not the diner's location.
+export function cityPriority(center, { favorites = [], cuisine } = {}) {
+  const saved = new Set(favorites.map(p => p.id))
+  const band = p => center.gps ? Math.floor((distance(center, p) ?? Infinity) * 2) : 0
+  return (a, b) => band(a) - band(b) ||
+    Number(saved.has(b.id)) - Number(saved.has(a.id)) ||
+    Number(cuisineMatches(b.kind, cuisine)) - Number(cuisineMatches(a.kind, cuisine))
+}
 export function listingPhoto(token) {
   if (/^\d+-\d+$/.test(token))
     return 'https://resizer.otstatic.com/v4/photos/' + token + '?width=960&height=720'
@@ -62,12 +72,17 @@ async function readListings(cityId, receive, retry = true) {
     buffer += decoder.decode(value, { stream: true })
     const lines = buffer.split('\n')
     buffer = lines.pop()
+    const batch = []
     for (const line of lines) {
       const entry = JSON.parse(line)
-      if (entry.done) return
-      if (entry.error) throw Error()
-      receive(entry)
+      if (entry.done || entry.error) {
+        if (batch.length) receive(batch)
+        if (entry.error) throw Error()
+        return
+      }
+      batch.push(entry)
     }
+    if (batch.length) receive(batch)
   }
 }
 
@@ -118,7 +133,7 @@ async function appendNearby(feed, center, cities, warmMenu, update) {
   }
 }
 
-export function cityFeed(city, warmMenu) {
+export function cityFeed(city, warmMenu, preferences = () => ({})) {
   const cityId = city.cityId ?? city
   const cached = feeds.get(cityId)
   if (cached && cached.until > Date.now()) return cached
@@ -194,22 +209,26 @@ export function cityFeed(city, warmMenu) {
     feed.until = Date.now() + (feed.places.length ? 1800000 : 0)
     update()
   }
-  feed.ready = readListings(cityId, ({ place, menu, photo }) => {
-    if (photo) {
-      previews.set(photo, requestPhoto(photo, 'high'))
-      return
+  feed.ready = readListings(cityId, batch => {
+    // Rank just the entries already in hand. Never wait for the next chunk.
+    const priority = cityPriority(city, preferences())
+    const entries = batch.filter(({place}) => place && isDiningVenue(place.name, place.kind))
+    entries.sort((a, b) => priority(a.place, b.place))
+    for (const { photo } of batch) {
+      if (photo && !entries.some(({place}) => place.photos.includes(photo)))
+        previews.set(photo, requestPhoto(photo, city.gps ? 'auto' : 'high'))
     }
-    // A browser may replay a city response cached before the filter changed.
-    if (!isDiningVenue(place.name, place.kind)) return
-    if (feed.places.some(p => sameVenue(p, place))) return
-    photos.push(
-      loadPhoto(place, previews, photos.length < 2 ? 'high' : 'auto').then((p) => {
-        if (!p || feed.places.some((v) => v.picture === p.picture)) return
-        feed.places.push(p)
-        update()
-      }),
-    )
-    warmMenu(place, menu)
+    for (const { place, menu } of entries) {
+      if (feed.places.some(p => sameVenue(p, place))) continue
+      photos.push(
+        loadPhoto(place, previews, photos.length < 2 ? 'high' : 'auto').then((p) => {
+          if (!p || feed.places.some((v) => v.picture === p.picture)) return
+          feed.places.push(p)
+          update()
+        }),
+      )
+      warmMenu(place, menu)
+    }
   })
     .catch(error => {
       feed.error = true

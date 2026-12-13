@@ -1,4 +1,5 @@
 import { loadCities, newYork } from './cities.js'
+import { currentPosition } from './opening-location.js'
 import { cityFeed } from './city-feed.js'
 import { sautePan } from './saute-pan.js'
 import { reservation, bookable } from './reservations.js'
@@ -205,7 +206,9 @@ const modalPages = [
   'create',
 ]
 
-const explore=createExplorer({b,ic,e,draw,accountButton,app,go,toast,watchVenues,warmMenu})
+const explore=createExplorer({b,ic,e,draw,accountButton,app,go,toast,watchVenues,warmMenu,currentPosition,
+  preferences: () => ({ cuisine: account?.cuisine, favorites: account?.favorites, feed }),
+})
 const onAgenda = () => !!account && !mid && ['explore','home'].includes(screen)
 const watchAgenda = agendaWatch(onAgenda, async () => {
   const before = meals, owner = account
@@ -2781,7 +2784,7 @@ async function boot() {
     catch { sessionStorage.removeItem('pendingPlan') }
   }
   if (!catalog.length) {
-    if (!kind && !draft) explore.warmSaved()
+    if (!kind && !draft) explore.preloadLocation(window.openingPlaces)
     const session = window.openingSession
     delete window.openingSession
     const [opening, data] = await Promise.all([

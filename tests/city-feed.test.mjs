@@ -4,7 +4,7 @@ import { cityFeed } from '../web/city-feed.js'
 import { cityForArea } from '../netlify/server/cities.mjs'
 import rows from '../web/us-cities.json' with { type: 'json' }
 
-test('city pages keep the original results, expand once per request and stop at the search boundary', async t => {
+test('city pages keep the original results and finish the nearest towns before widening', async t => {
   const center = cityForArea('Cockrell Hill, TX')
   const calls = []
   const listing = (n, photo = n) => ({
@@ -62,8 +62,9 @@ test('city pages keep the original results, expand once per request and stop at 
   assert.equal(feed.places.length, 5)
   await feed.more(center)
   assert.equal(ids().at(-1), 'us-8')
-  for (let i = 0; i < 10; i++) await feed.more(center)
-  assert.equal(feed.hasMore, false)
+  for (let i = 0; i < 10 && !feed.atBoundary; i++) await feed.more(center)
+  assert.equal(feed.atBoundary, true)
+  assert.equal(feed.hasMore, true)
   assert.equal(calls.length, 10)
   assert.equal(new Set(calls).size, calls.length)
   assert.equal(feed.localCount, 3)
@@ -106,11 +107,63 @@ test('Royal Pines follows Asheville addresses, retries limits and reaches beyond
   await feed.more(center)
   assert.deepEqual(calls.slice(3), [asheville.cityId, asheville.cityId])
   assert.equal(feed.places.length, 2)
-  for (let i = 0; i < 20 && feed.hasMore; i++) await feed.more(center)
-  assert.equal(feed.hasMore, false)
+  for (let i = 0; i < 20 && !feed.atBoundary; i++) await feed.more(center)
+  assert.equal(feed.atBoundary, true)
   assert.ok(calls.indexOf(hendersonville.cityId) > 10)
   assert.equal(feed.places.at(-1).cityId, hendersonville.cityId)
   assert.equal(cityFeed(center, () => {}), feed)
+})
+
+test('Carrollwood continues past 19 nearby towns, reusing more distant photos before fetching new towns', async t => {
+  const center = cityForArea('Carrollwood, FL')
+  const tampa = cityForArea('Tampa, FL')
+  const palmRiver = cityForArea('Palm River-Clair Mel, FL')
+  const calls = []
+  const listing = (n, town) => ({
+    id: 'us-fl-' + n, name: 'Kitchen ' + n, area: town.label,
+    lat: town.lat, lon: town.lon, photos: [n + '-1'],
+  })
+  const outer = listing(3, palmRiver)
+  const data = {
+    [center.cityId]: [listing(1, center)],
+    [tampa.cityId]: [listing(2, tampa), outer, listing(9, cityForArea('Miami, FL'))],
+    [palmRiver.cityId]: [outer, listing(4, palmRiver)],
+  }
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (url === '/us-cities.bin') return Response.json(rows)
+    const id = new URL(url, 'http://localhost').searchParams.get('city')
+    calls.push(id)
+    const entries = (data[id] || []).map(place => JSON.stringify({place}))
+    return new Response([...entries, '{"done":true}', ''].join('\n'))
+  })
+  globalThis.document = { querySelector: () => true }
+  globalThis.Image = class {
+    naturalWidth = 640
+    naturalHeight = 480
+    async decode() {}
+  }
+  t.after(() => {
+    delete globalThis.document
+    delete globalThis.Image
+  })
+  const feed = cityFeed(center, () => {})
+  await feed.ready
+  const ids = () => feed.places.map(p => p.id)
+  for (let i = 0; i < 20 && !feed.atBoundary; i++) await feed.more(center)
+  assert.equal(calls.length, 20)
+  assert.equal(feed.hasMore, true)
+  assert.deepEqual(ids(), ['us-fl-1','us-fl-2'])
+  await feed.more(center)
+  assert.equal(calls.length, 20)
+  assert.deepEqual(ids(), ['us-fl-1','us-fl-2','us-fl-3'])
+  await feed.more(center)
+  assert.equal(calls.at(-1), palmRiver.cityId)
+  assert.deepEqual(ids(), ['us-fl-1','us-fl-2','us-fl-3','us-fl-4'])
+  for (let i = 0; i < 600 && feed.hasMore; i++) await feed.more(center)
+  assert.equal(feed.hasMore, false)
+  assert.equal(new Set(calls).size, calls.length)
+  assert.equal(feed.localCount, 1)
+  assert.equal(feed.places.length, 4)
 })
 
 test('switching cities can reuse an exact locality while new results are pending', async t => {

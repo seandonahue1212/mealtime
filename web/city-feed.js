@@ -1,6 +1,6 @@
 import { distance } from './area.js'
 import { cuisineMatches } from './dining.js'
-import { loadCities } from './cities.js'
+import { loadCities, nearbyMiles } from './cities.js'
 import { sameVenue } from './nyc.js'
 import { isDiningVenue } from './venue-filter.js'
 
@@ -86,7 +86,7 @@ async function readListings(cityId, receive, retry = true) {
   }
 }
 
-async function appendNearby(feed, center, cities, warmMenu, update) {
+async function appendNearby(feed, cities, warmMenu, receive) {
   await Promise.all(cities.map(async city => {
     // Keep embedded menus. Explore schedules missing menus only for distinct,
     // in-range candidates that fit in the lookahead window.
@@ -97,13 +97,7 @@ async function appendNearby(feed, center, cities, warmMenu, update) {
     function collect() {
       // Never import another search's own nearby pages.
       const end = source.localCount ?? source.places.length
-      while (received < end) {
-        const p = source.places[received++]
-        if ((distance(center, p) ?? Infinity) > 12) continue
-        if (feed.places.some(v => v.picture === p.picture || sameVenue(v, p))) continue
-        feed.places.push(p)
-        update()
-      }
+      while (received < end) receive(source.places[received++])
     }
     const unsubscribe = source.subscribe(collect)
     try {
@@ -131,11 +125,13 @@ export function cityFeed(city, warmMenu, preferences = () => ({})) {
   const listeners = new Set(),
     previews = new Map(),
     photos = []
-  let neighbors
+  let radius = 12, farther
+  const neighbors = [], deferred = []
   const feed = {
     places: [],
     loading: true,
     hasMore: true,
+    atBoundary: false,
     until: Infinity,
     // Only Explore requests another page. Typing and warming a neighboring
     // city's listings must never start a recursive search.
@@ -150,17 +146,38 @@ export function cityFeed(city, warmMenu, preferences = () => ({})) {
           feeds.delete(cityId)
           feeds.set(cityId, feed)
         }
-        const first = !neighbors
-        neighbors ??= (await loadCities()).nearby(center, Infinity).filter(p =>
-          p.cityId !== cityId && p.state === center.state && distance(center, p) <= 12)
+        const first = !farther
+        farther ??= (await loadCities()).nearby(center, Infinity).filter(p =>
+          p.cityId !== cityId && p.state === center.state)
+        function add(p) {
+          if (feed.places.some(v => v.picture === p.picture || sameVenue(v, p))) return
+          feed.places.push(p)
+          update()
+        }
+        // A town just inside the boundary can return restaurants just outside
+        // it. Keep their verified photos even after that town leaves the cache.
+        const before = feed.places.length
+        if (feed.atBoundary) {
+          radius = Math.min(radius + 6, nearbyMiles)
+          deferred.sort((a, b) => a.miles - b.miles)
+          while (deferred.length && deferred[0].miles <= radius) add(deferred.shift().place)
+        }
+        while (farther.length && distance(center, farther[0]) <= radius) neighbors.push(farther.shift())
         // After the closest two towns, follow actual restaurant addresses
         // before trying more towns that may have no listings.
         if (!first) {
           const areas = new Set(feed.places.map(p => p.area))
           neighbors.sort((a, b) => Number(areas.has(b.label)) - Number(areas.has(a.label)))
         }
-        await appendNearby(feed, center, neighbors.splice(0, first ? 2 : 1), warmMenu, update)
-        feed.hasMore = !feed.rejected && neighbors.length > 0
+        if (feed.places.length === before && neighbors.length) {
+          await appendNearby(feed, neighbors.splice(0, first ? 2 : 1), warmMenu, place => {
+            const miles = distance(center, place) ?? Infinity
+            if (miles <= radius) add(place)
+            else if (miles <= nearbyMiles) deferred.push({ place, miles })
+          })
+        }
+        feed.atBoundary = !neighbors.length
+        feed.hasMore = !feed.rejected && !!(neighbors.length || farther.length || deferred.length)
       } catch {
         feed.error = true
         feed.hasMore = false

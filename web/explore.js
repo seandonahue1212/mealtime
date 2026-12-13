@@ -396,12 +396,18 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
         fill(s)
       })
     }
+    const nearEnd = s.rows.length - s.cursor <= 5
     if (slots > 0 && s.city?.hasMore && !s.city.loading) {
-      void s.city.more(s.center)
-      return
+      // Widen one band as the diner advances. Keep going through sparse
+      // bands at the bottom, but don't search an entire region on open.
+      const low = nearEnd && (s.expandedAt == null || scrollY > 0)
+      if (!s.city.atBoundary || low || s.cursor > (s.expandedAt ?? 0)) {
+        if (s.city.atBoundary) s.expandedAt = s.cursor
+        void s.city.more(s.center)
+        return
+      }
     }
     const waiting = s.running || s.ready.length || s.queued.length || s.city?.loading
-    const nearEnd = s.rows.length - s.cursor <= 5
     if (waiting && nearEnd && room(s) > 0 && (!s.rows.length || s.city?.localCount != null || !s.city)) {
       if (!s.status.querySelector('.saute-pan')) s.status.innerHTML = sautePan
       return

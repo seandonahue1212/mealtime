@@ -2,6 +2,7 @@ import { normalize } from './nyc.js'
 import { distance } from './area.js'
 
 export const newYork = '3651000'
+export const nearbyMiles = 70
 const cityZone = (zone) => (zone === 'Pacific/Honolulu' ? zone : 'America/' + zone)
 export function cityPlace([cityId, name, state, lat, lon, zone]) {
   return { cityId, name, state, label: name + ', ' + state, lat, lon, timeZone: cityZone(zone) }
@@ -68,7 +69,7 @@ export function cityIndex(rows) {
         const [, , , lat, lon] = row
         if (Math.abs(lat - p.lat) > 1 || Math.abs(lon - p.lon) > 3) continue
         const d = distance(p, { lat, lon })
-        if (d <= 70) closest.push({ row, d })
+        if (d <= nearbyMiles) closest.push({ row, d })
       }
       return closest
         .sort((a, b) => a.d - b.d)

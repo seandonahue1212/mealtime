@@ -540,7 +540,7 @@ async function run() {
     // distant branches and empty pages while keeping the first cards stable.
     const texas = {
       '4815796': [1, 2, 3], // Cockrell Hill
-      '4821628': [2, 6, 99], // Duncanville
+      '4821628': [2, 6, 110], // Duncanville, including a branch beyond 70 miles
       '4819000': [4, 5, 7, 8, 9], // Dallas
       '4833824': [1], // Highland Park
       '4830464': [10], // Grand Prairie
@@ -603,6 +603,34 @@ async function run() {
     assert.equal(await page.locator('main .nearby-label').count(), 1)
     assert.equal(await page.locator('main .nearby-label + button strong').innerText(), initial[3])
     assert.equal(await location.innerText(),'Cockrell Hill')
+    // Carrollwood used to stop after the 19 towns within 12 miles.
+    const florida = []
+    await page.route('**/city-restaurants?*', async route => {
+      const cityId = new URL(route.request().url()).searchParams.get('city')
+      florida.push(cityId)
+      const outer = cityId === '1254387' // Palm River-Clair Mel, 12.4 miles
+      const count = outer ? 2 : florida.length <= 20 ? (florida.length <= 4 ? 3 : 2) : 0
+      const places = Array.from({length:count}, (_,i) => {
+        const n = florida.length * 10 + i
+        return {place:{cityId, id:'us-fl'+n, name:'Kitchen '+n, kind:'Italian',
+          area:outer?'Palm River-Clair Mel, FL':'Carrollwood, FL', address:n+' Oak St, FL',
+          lat:outer?27.9245:28.0582, lon:outer?-82.3794:-82.5158, photos:[(500+n)+'-1'],
+          reservation:'https://www.opentable.com/r/kitchen-'+n}}
+      })
+      await route.fulfill({body:[...places,{done:true}].map(v=>JSON.stringify(v)).join('\n')+'\n'})
+    })
+    await tap('around')
+    await input.fill('Carrollwood, FL')
+    await input.press('Enter')
+    await rows.nth(43).waitFor({state:'attached'})
+    const local = await namesInFeed()
+    assert.equal(local.length, 44)
+    assert.equal(florida.length, 20)
+    await scroll(100000)
+    await rows.nth(45).waitFor({state:'attached'})
+    assert.equal(florida[20], '1254387')
+    assert.deepEqual((await namesInFeed()).slice(0,44), local)
+    assert.equal(await page.locator('main .nearby-label').count(), 1)
     assert.equal(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       true,

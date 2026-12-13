@@ -263,8 +263,8 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
       '" fetchpriority="' +
       (i === 0 ? 'high' : i < 4 ? 'auto' : 'low') +
       '">'
-    const beyond = s.district && p.area !== s.district &&
-      (!i || s.shown[i-1].area === s.district)
+    const beyond = s.city ? i === s.city.localCount :
+      s.district && p.area !== s.district && (!i || s.shown[i-1].area === s.district)
     return (beyond ? '<h2 class="nearby-label">Nearby neighborhoods</h2>' : '') + b(
       'venue:' + i,
       image +
@@ -279,6 +279,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
   function more(s) {
     if (s !== state || !s.list.isConnected) return
     watch.disconnect()
+    if (!s.remaining.length && s.city?.hasMore) return s.city.more(s.center)
     const start = s.shown.length
     // Load every local card immediately. Only append other neighborhoods on scroll.
     let count = 0
@@ -308,14 +309,15 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
       s.status.textContent = ''
       if (s.city.loading) {
         if (!s.shown.length) s.status.innerHTML = sautePan
+        else if (s.city.localCount != null) s.status.textContent = 'Finding nearby restaurants…'
         return
       }
-      if (s.city.error && !s.list.querySelector('.venue-row')) {
+      if (!s.city.hasMore && s.city.error && !s.list.querySelector('.venue-row')) {
         s.status.innerHTML = '<p>Couldn’t load restaurants. Please try again.</p>' + b('explore','Try again','link')
         return
       }
     }
-    if (s.remaining.length) watch.observe(s.status)
+    if (s.remaining.length || s.city?.hasMore) watch.observe(s.status)
     else if (!s.list.querySelector('.venue-row')) {
       s.list.replaceChildren()
       s.status.innerHTML = '<p>No reservable restaurants with photos nearby. Try another ' +
@@ -389,7 +391,9 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
       (entries) => {
         if (entries.some((v) => v.target === s.status && v.isIntersecting)) more(s)
       },
-      { rootMargin: '760px 0px' },
+      // Remote pages need time for discovery and photo checks. Start while
+      // the diner still has a few cards left, even on a three-result feed.
+      { rootMargin: city ? '1500px 0px' : '760px 0px' },
     )
     s.unsubscribe?.()
     if (s.shown.length) {
@@ -400,9 +404,11 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     if (city) {
       function append() {
         if (s !== state || !s.list.isConnected) return
-        const batch = city.places.slice(s.received || 0)
+        const start = s.received || 0
+        const batch = city.places.slice(start, city.localCount)
+        const nearby = city.places.slice(Math.max(start, city.localCount ?? city.places.length))
         s.received = city.places.length
-        s.remaining.push(...order(batch, center, hour, null, day, cuisine, batch.length))
+        s.remaining.push(...order(batch, center, hour, null, day, cuisine, batch.length), ...nearby)
         if (s.remaining.length) more(s)
         else watchNext(s)
         expandPhoto()

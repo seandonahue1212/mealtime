@@ -436,9 +436,10 @@ async function run() {
     assert.ok(Math.abs(options.y - beforeSearch.y - beforeSearch.height) < 1)
     assert.ok(options.y + options.height <= (await page.locator('main .wheel-gps').boundingBox()).y)
     await shot('inline-city')
+    assert.deepEqual(searches,['2507000'])
     await page.getByRole('option',{name:/Boston MA/}).click()
     await ready()
-    assert.deepEqual(searches,['2507000'])
+    assert.equal(searches.filter(id => id === '2507000').length, 1)
     const pan = page.locator('main .saute-pan')
     assert.equal(await pan.count(),0)
     assert.equal(await rows.count(),1)
@@ -479,6 +480,42 @@ async function run() {
     await page.getByRole('button', { name: 'Choose area' }).waitFor()
     await noFooter(2)
     await shot('elsewhere')
+    // A three-card city expands without a second tap. Skip duplicates,
+    // distant branches and empty pages while keeping the first cards stable.
+    const texas = {
+      '4815796': [1, 2, 3], // Cockrell Hill
+      '4821628': [2, 6, 99], // Duncanville
+      '4819000': [4, 5, 7, 8, 9], // Dallas
+      '4833824': [1], // Highland Park
+      '4830464': [10], // Grand Prairie
+    }
+    const requests = []
+    await page.route('**/city-restaurants?*', route => {
+      const id = new URL(route.request().url()).searchParams.get('city')
+      requests.push(id)
+      const places = (texas[id] || []).map(n => ({
+        place: {cityId:id, id:'us-tx'+n, name:'Table '+n, kind:'Italian',
+          area:id==='4815796'?'Cockrell Hill, TX':'Dallas, TX', address:n+' Main St, TX',
+          lat:32.7382+n/100, lon:-96.8886, photos:[(200+n)+'-1'],
+          reservation:'https://www.opentable.com/r/table-'+n},
+      }))
+      return route.fulfill({body:[...places,{done:true}].map(v=>JSON.stringify(v)).join('\n')+'\n'})
+    })
+    await page.route('https://resizer.otstatic.com/**',route=>route.fulfill({path:'web/venue-gran.webp'}))
+    await tap('around')
+    await input.fill('Cockrell Hill, TX')
+    await input.press('Enter')
+    await rows.nth(8).waitFor({state:'attached'})
+    const namesInFeed = () => rows.locator('strong').allTextContents()
+    const initial = await namesInFeed()
+    assert.deepEqual(initial.slice(0,3).sort(), ['Table 1','Table 2','Table 3'])
+    assert.deepEqual(initial.slice(3), [4,5,6,7,8,9].map(n=>'Table '+n))
+    assert.deepEqual(requests.sort(), ['4815796','4819000','4821628'])
+    await scrollNext()
+    assert.deepEqual(await namesInFeed(), [...initial,'Table 10'])
+    assert.equal(await page.locator('main .nearby-label').count(), 1)
+    assert.equal(await page.locator('main .nearby-label + button strong').innerText(), 'Table 4')
+    assert.equal(await location.innerText(),'Cockrell Hill, TX')
     assert.equal(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       true,

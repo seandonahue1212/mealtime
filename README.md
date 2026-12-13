@@ -56,7 +56,7 @@ If you already booked directly and the seating check expired, use **Already book
 
 ### US city search
 
-Tap the Explore location, then **Search US cities** or type over the wheel. Pick a city and state to save it on this device. New York keeps its local directory. Other cities use String to find OpenTable branches in the city or within 12 miles in the same state. Search, Map and Add a place share those results. Coverage varies. A city without a qualifying listing stays empty.
+Tap the Explore location, then **Search US cities** or type over the wheel. Pick a city and state to save it on this device. New York keeps its local directory. Other cities use String to find OpenTable branches in the city or within 12 miles in the same state. As you approach the end of the feed, Explore checks the two closest eligible cities together, then one at a time. It adds distinct restaurants within 12 miles of the original location under **Nearby neighborhoods**. Search, Map and Add a place share the loaded results. Coverage varies.
 
 The [city list](web/us-cities.json) contains 36,056 city and state pairs. Run `node scripts/build-cities.mjs` to rebuild from the Census Gazetteer. Only the city ID goes to the discovery endpoint. A settled match can start loading before selection unless Data Saver is on. String searches up to ten listings and checks up to five more when fewer than three qualify. The browser decodes each branch photo before displaying the card. Embedded menu items arrive with the listing. Missing menus use the existing String menu service. Successful searches are cached for up to 12 hours. New searches and menu reads can use String credits.
 

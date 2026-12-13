@@ -201,6 +201,14 @@
 #profileForm .btn {
   margin-top: 22px;
 }
+#profileForm .bilt-profile {
+  color: var(--r);
+  --face: white;
+  --edge: inset 0 0 0 1px var(--r);
+}
+#profileForm .bilt-profile + .btn {
+  margin-top: 12px;
+}
 /* Places to try */
 .pick-shelf {
   margin-top: clamp(10px, 2dvh, 22px);

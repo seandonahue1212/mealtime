@@ -891,6 +891,10 @@ function planningMessage(message) {
 }
 let pollingConnection = false
 async function syncConnection() {
+  if (screen === 'profile' && !loading && !connected()) {
+    const label = $('.bilt-profile .btn-label')
+    if (label && label.textContent !== 'Connect Bilt') label.lastChild.textContent = 'Connect Bilt'
+  }
   if (document.hidden || loading || !account || !biltState.member || pollingConnection ||
       !['bilt','check','connection','table'].includes(screen) || (screen !== 'connection' && (!m?.host || m.booked))) return
   const before = biltState, previous = account, page = screen
@@ -956,7 +960,8 @@ function availabilityPage(result = lastAvailability) {
 let tableQuery, lastAvailability
 function connectionPage() {
   if (!connected()) return m ? go('table') : home()
-  draw(`${bar(m ? 'table' : pageBack,'<strong>Dining preferences</strong>',null)}<div class=pad>
+  const back = pages.previous() === 'profile' ? 'profile' : m ? 'table' : pageBack
+  draw(`${bar(back,'<strong>Bilt connected</strong>',null)}<div class=pad>
     ${memberControls()}
     ${connected() && biltState.tables ? b('availability','Find a table with Bilt','btn pill') : ''}
   </div>`)
@@ -1644,6 +1649,23 @@ function loginPage() {
     </form>`)
 }
 
+// Square mark from https://www.bilt.com/mkt/images/bilt-logo.svg
+const biltMark = '<svg width="20" height="20" viewBox="120 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M120 24V0H144V24H120ZM136.688 14.6563V9.34375H142V14.6563H136.688ZM127.969 7.34375V2H142V7.34375H127.969ZM125.969 2V7.34375H122V2H125.969ZM134.688 9.34375V14.6563H122V9.34375H134.688ZM130.719 16.6563V22H142V16.6563H130.719ZM128.719 16.6563V22H122V16.6563H128.719Z"/></svg>'
+async function connectBilt(button) {
+  if (connected()) return push('connection')
+  if (!biltState.member) throw Error('Bilt sign-in is currently unavailable.')
+  if (window.webkit?.messageHandlers?.share || /iPhone|iPad|Android/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+    return showActionError(button, 'Open My profile on a computer running the Mealtime companion to connect Bilt.')
+  }
+  const edited = new URLSearchParams(new FormData(button.form)).toString() !== pageState.initialProfile
+  const message = (edited ? 'Leaving will discard your unsaved profile changes. ' : '') +
+    'Run “npm run host” in the Mealtime folder on this computer before signing in. Bilt will ask for account management access. Connecting won’t book a table.'
+  if (!await decision(message, 'Continue to Bilt')) return
+  const { url } = await api('biltStart', { mid: '' })
+  location.assign(url)
+}
+
 function profilePage() {
   draw(`${bar(pageBack, '<b>My profile</b>', null)}
     <div class=pad>
@@ -1659,9 +1681,11 @@ function profilePage() {
         ${input('defaultArea', 'Usual area', account.defaultArea, 'text', 'maxlength=60 placeholder="City or area"')}
         <h2>Dining preferences</h2>
         <div class=stack>${diningFields(account)}</div>
+        ${b('connectBilt', biltMark + (connected() ? 'Manage Bilt' : 'Connect Bilt'), 'btn pill bilt-profile')}
         <button type=submit data-a=profileSave class="btn pill"><span class=btn-label>Save profile</span></button>
       </form>
     </div>`)
+  pageState.initialProfile = new URLSearchParams(new FormData($('#profileForm'))).toString()
 }
 
 const replyHeading = () => when(m.date) + ' · ' + timeLabel() + ' · ' + areaLabel(m)
@@ -2620,6 +2644,8 @@ async function action(cmd, source) {
     }
     case 'profile':
       return push('profile')
+    case 'connectBilt':
+      return connectBilt(source)
     case 'profileSave': {
       const { display, budget, cuisine, diet, bookingDiet, defaultArea } = form('#profileForm')
       const saved = await api('profile', {
@@ -3400,7 +3426,12 @@ async function boot() {
   }
   if (['connect-bilt','bilt-connected','bilt-error','bilt-result'].includes(kind)) {
     history.replaceState(null, '', '/')
-    if (kind !== 'bilt-result' && !connected()) return home()
+    if (kind !== 'bilt-result' && !connected()) {
+      if (!account) return requireAccount('profile', 'home', 'login')
+      go('profile')
+      if (kind !== 'connect-bilt') showActionError($('[data-a=connectBilt]'), 'Bilt didn’t connect. Check the companion and try again.')
+      return
+    }
     if (!account) return requireAccount('home', 'home', 'login')
     if (!i && draft && sessionStorage.pendingPlan && kind === 'bilt-connected') return go('create')
     if (kind === 'bilt-result') i = sessionStorage.biltMid

@@ -20,13 +20,13 @@ Here’s a simulated Bilt Checkout. Two portions would cost a hundred and ninety
 
 Back to ramen. Mia taps Tribeca and spins the neighborhood wheel past Chinatown and Greenwich Village. She picks the East Village, and Explore updates.
 
-### 0:45–0:57 · Search and menus
+### 0:45–0:57 · String search and menus
 
-Mia searches for Taishoken on Second Avenue. The New York directory loads first. Mealtime reuses saved menus while String finds more dishes and prices.
+Mia types Taishoken. When she pauses, String searches restaurant websites and OpenTable by name. Mealtime combines those results with its New York directory.
 
-### 0:57–1:09 · Create the invitation
+### 0:57–1:09 · Bilt Member MCP and String
 
-Mia calls it Ramen Night. December thirteenth, seven thirty, dinner for two. As she types, String checks public listings while Bilt checks member availability.
+Bilt’s Member MCP matches the Second Avenue branch and checks seats for two on December thirteenth at seven thirty. String checks public availability in parallel.
 
 ### 1:09–1:21 · Copy and paste
 
@@ -48,17 +48,17 @@ On the deployed app, Netlify Server sends an update over WebSockets. Each phone 
 
 Only Sam gets asked, “Can you start fifteen minutes later?” He says yes. Seven thirty works for both friends. Mia still decides whether to book.
 
-### 2:09–2:21 · Bilt dining
+### 2:09–2:21 · Bilt personal and group suggestions
 
-Only Mia needs to connect Bilt. She can also let dining history and eligible offers guide recommendations. That takes separate permission. We’ll leave it off.
+With consent, past Bilt Card transactions shape Mia’s Explore suggestions. Shared dining history and eligible Bilt offers can break group ties without revealing purchases.
 
 ### 2:21–2:33 · Restaurant terms
 
 In this simulation, the restaurant confirms two seats with no minimum. Mia records that answer, and Mealtime checks it against both diners’ replies.
 
-### 2:33–2:45 · Bilt Member MCP
+### 2:33–2:45 · Bilt Member MCP reservation
 
-Bilt’s Member MCP rechecks the table. Mia picks indoor seating and taps “Book for two.” The simulated confirmation arrives on both phones.
+Mia picks indoor seating and taps “Book for two.” Bilt’s Member MCP rechecks the seats and submits the reservation. Both phones show the simulated confirmation.
 
 ### 2:45–3:00 · Shared confirmation
 

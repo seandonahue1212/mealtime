@@ -1,4 +1,4 @@
-import { sautePan } from './saute-pan.js'
+import { sautePan, nextToss, liftFeed } from './saute-pan.js'
 import { loadCities, newYork } from './cities.js'
 import { cityFeed, listingPhoto, cityPriority } from './city-feed.js'
 import { bookable } from './reservations.js'
@@ -113,7 +113,13 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
       if (!reduced.matches && scrollY > 0) window.scrollTo(0, 0)
     }
   }
-  window.addEventListener('scroll', () => expandPhoto(), { passive: true })
+  window.addEventListener('scroll', () => {
+    expandPhoto()
+    if (state?.follow && active(state) && Math.abs(scrollY - state.follow.y) > 1) {
+      state.follow = null
+      trackPosition(state)
+    }
+  }, { passive: true })
   reduced.addEventListener('change', () => expandPhoto())
   function resetOpening() {
     revealed = false
@@ -358,9 +364,44 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     s.cursor = low
     fill(s)
   }
+  // Only a diner's own scrolling extends the lookahead and search radius.
+  function readerPosition(s) {
+    return s.follow?.cursor ?? s.cursor
+  }
   function room(s) {
-    // Data Saver keeps discovery close to the viewport.
-    return s.cursor + 1 + (navigator.connection?.saveData ? 2 : 100) - s.rows.length
+    return readerPosition(s) + 1 + (navigator.connection?.saveData ? 2 : 100) - s.rows.length
+  }
+  function release(s, toss) {
+    s.frame = null
+    if (!active(s) || room(s) <= 0) return
+    if (reduced.matches || !s.rows.length || !scrollY) toss = null
+    else if (!toss) {
+      toss = nextToss(s.status)
+      if (toss) {
+        const image = new Image()
+        image.src = photo(s.ready[0])
+      }
+    }
+    if (toss && (!toss.pan.isConnected || toss.animation.currentTime == null ||
+      toss.pan.getBoundingClientRect().bottom > innerHeight)) toss = null
+    if (toss && toss.animation.currentTime < toss.peak) {
+      s.frame = requestAnimationFrame(() => release(s, toss))
+      return
+    }
+    const next = s.ready.shift()
+    if (hasPhoto(next)) {
+      const top = toss && (s.follow?.top ?? s.status.getBoundingClientRect().top)
+      appendRows(s, [next], { fromPan: !toss })
+      if (toss) {
+        s.lift = liftFeed(s.list, s.status, s.rows[s.rows.length - 1], top, toss)
+        s.follow = { cursor: s.follow?.cursor ?? s.cursor, y: scrollY, top }
+        s.lift.onfinish = s.lift.oncancel = () => {
+          s.lift = null
+          trackPosition(s)
+        }
+      }
+    }
+    fill(s)
   }
   function fill(s) {
     if (!active(s)) return
@@ -386,28 +427,26 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
         fill(s)
       })
     }
-    if (s.ready.length && !s.frame && room(s) > 0) {
-      // Even a burst of cache hits paints one restaurant at a time.
-      s.frame = requestAnimationFrame(() => {
-        s.frame = null
-        if (!active(s) || room(s) <= 0) return
-        const next = s.ready.shift()
-        if (hasPhoto(next)) appendRows(s, [next], { fromPan: true })
-        fill(s)
-      })
+    if (s.ready.length && !s.frame && !s.lift && room(s) > 0) {
+      s.frame = requestAnimationFrame(() => release(s))
     }
     const nearEnd = s.rows.length - s.cursor <= 5
     if (slots > 0 && s.city?.hasMore && !s.city.loading) {
       // Widen one band as the diner advances. Keep going through sparse
       // bands at the bottom, but don't search an entire region on open.
-      const low = nearEnd && (s.expandedAt == null || scrollY > 0)
-      if (!s.city.atBoundary || low || s.cursor > (s.expandedAt ?? 0)) {
-        if (s.city.atBoundary) s.expandedAt = s.cursor
+      const cursor = readerPosition(s)
+      const low = s.rows.length + s.ready.length - cursor <= 5 && (s.expandedAt == null || scrollY > 0)
+      if (!s.city.atBoundary || low || cursor > (s.expandedAt ?? 0)) {
+        if (s.city.atBoundary) s.expandedAt = cursor
         void s.city.more(s.center)
         return
       }
     }
+    if (s.lift) return
     const waiting = s.running || s.ready.length || s.queued.length || s.city?.loading
+    // A fast fling can reach the bottom before the pan mounts. Reserve its
+    // space so the dock won't cover it, and keep it through the final landing.
+    s.status.classList.toggle('pan-space', !!(s.follow || (s.rows.length && waiting && room(s) > 0)))
     if (waiting && nearEnd && room(s) > 0 && (!s.rows.length || s.city?.localCount != null || !s.city)) {
       if (!s.status.querySelector('.saute-pan')) s.status.innerHTML = sautePan
       return
@@ -484,6 +523,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     if (revealed && s.pinned && !reduced.matches) s.scroll = Math.max(0, s.scroll - introDistance)
     s.pinned = !revealed
     s.list = app.querySelector('.feed-list')
+    s.follow = null
     s.dock = app.querySelector('.explore-dock')
     headerSize.observe(app.querySelector('.explore-head'))
     s.status = app.querySelector('.feed-status')

@@ -14,3 +14,37 @@ export const sautePan = `<svg class="saute-pan" viewBox="0 0 104 84" role="img" 
     <path d="M21 54h40" stroke="white" stroke-width="2" stroke-linecap="round"/>
   </g>
 </svg>`
+
+// Match the food's apex and the return to rest in @keyframes pan-toss.
+// Read the live CSS clock so adding a card never restarts the skillet.
+export function nextToss(status) {
+  const pan = status.querySelector('.saute-pan')
+  if (!pan || pan.getBoundingClientRect().bottom > innerHeight) return
+  const animation = pan.querySelector('.saute-food').getAnimations().find(a => a.animationName === 'pan-toss')
+  if (!animation || animation.currentTime == null) return
+  const { delay, duration } = animation.effect.getTiming()
+  const first = delay + duration * .4
+  const cycle = Math.max(0, Math.ceil((animation.currentTime - first) / duration))
+  return { pan, animation, peak: first + cycle * duration, duration: duration * (.74 - .4) }
+}
+
+export function liftFeed(list, status, row, top, toss) {
+  // Measure the actual addition, including any section heading or wrapped
+  // caption. Scroll once, then reveal the moving list above the stationary pan.
+  // Don't measure the intrinsic placeholder of a buffered card.
+  row.style.contentVisibility = 'visible'
+  const height = status.getBoundingClientRect().top - top
+  window.scrollBy(0, Math.round(height))
+  row.style.removeProperty('content-visibility')
+  const timing = { duration: toss.duration, easing: 'cubic-bezier(.22,.64,.32,1)' }
+  const start = document.timeline.currentTime - (toss.animation.currentTime - toss.peak)
+  const lift = list.animate([
+    { transform: 'translateY(' + height + 'px)', clipPath: 'inset(0 0 ' + height + 'px 0)' },
+    { transform: 'translateY(0)', clipPath: 'inset(0)' },
+  ], timing)
+  lift.startTime = start
+  for (const el of [row.previousElementSibling, row]) {
+    if (el === row || el?.matches('.nearby-label')) el.animate({ opacity: [0, 1] }, timing).startTime = start
+  }
+  return lift
+}

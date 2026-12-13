@@ -181,6 +181,12 @@ body {
 .feed-status:empty {
   height: 1px;
 }
+.feed-status {
+  --pan-width: 80px;
+}
+.feed-status.pan-space:empty {
+  height: calc(40px + var(--pan-width) * 84 / 104);
+}
 .feed-status:not(:empty) {
   padding: 20px var(--pad);
   text-align: center;
@@ -196,7 +202,7 @@ body {
 .saute-pan {
   display: block;
   margin-inline: auto;
-  width: 80px;
+  width: var(--pan-width, 80px);
   color: var(--r);
   animation: pan-appear 120ms 420ms both;
 }

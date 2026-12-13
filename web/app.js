@@ -267,7 +267,9 @@ function draw(html, css = '') {
     app.querySelector('button[data-a="' + CSS.escape(focus) + '"]')?.focus({ preventScroll: true })
   }
   if (previous !== pageName) {
-    if (previous && !['pick', 'around', 'detail'].includes(pageName) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const fromMasthead = ['home', 'explore'].includes(previous) &&
+      ['home', 'explore', 'profile', 'login'].includes(pageName)
+    if (previous && !fromMasthead && !['pick', 'around', 'detail'].includes(pageName) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       app.firstElementChild.animate([{ opacity: 0.76 }, { opacity: 1 }], {
         duration: 115,
         easing: 'ease-out',
@@ -1284,7 +1286,8 @@ const red = '#c5263c'
 function invitation() {
   const d = when(m.date, { month: 'long', day: 'numeric' }) + ' at ' + fmt(m.time)
   const img = m.places[0]?.img || 12
-  draw(`${bar('home', '', null, '', 'X')}${m.style === 'card' ? `<div class=gingham><div class=paper><i style="font-size:21px">${e(m.organizer)} invites you to</i><h1>${e(m.title)}</h1><img width="80%" src=cheers.svg alt=""><div class=sp></div><b>${d}</b><div style="margin-top:7px">${e(areaLabel(m))}</div></div></div>` : `<div class=mid><h1>${e(m.title)}</h1><div class=sm>${e(m.organizer)} invited you</div><div style="position:relative;width:90%;margin:auto;aspect-ratio:1.08"><div class=pol><img src=p${img}.jpg alt="">Dinner</div><div class=pol><img src=p14.jpg alt="">${when(m.date, { weekday: 'long' })}!</div><span style="position:absolute;top:62%;left:42%;color:var(--r);font-size:64px;transform:rotate(-12deg)">♥</span></div><b style="font-size:19px">${d}</b><p>${e(m.area)}</p></div>`}
+  const preview = screen === 'preview' ? '<span class="preview-label">(preview)</span>' : ''
+  draw(`${bar('home', preview, null, '', 'X')}${m.style === 'card' ? `<div class=gingham><div class=paper><i style="font-size:21px">${e(m.organizer)} invites you to</i><h1>${e(m.title)}</h1><img width="80%" src=cheers.svg alt=""><div class=sp></div><b>${d}</b><div style="margin-top:7px">${e(areaLabel(m))}</div></div></div>` : `<div class=mid><h1>${e(m.title)}</h1><div class=sm>${e(m.organizer)} invited you</div><div style="position:relative;width:90%;margin:auto;aspect-ratio:1.08"><div class=pol><img src=p${img}.jpg alt="">Dinner</div><div class=pol><img src=p14.jpg alt="">${when(m.date, { weekday: 'long' })}!</div><span style="position:absolute;top:62%;left:42%;color:var(--r);font-size:64px;transform:rotate(-12deg)">♥</span></div><b style="font-size:19px">${d}</b><p>${e(m.area)}</p></div>`}
  <div class="pad mid"><div class=ctr style="margin:22px 0 14px">${faces()}<span>${m.guests.length} going</span></div><p class="invite-places${m.places.length === 1 ? ' single' : ''}">${m.places.map((v) => e(v.name)).join(' · ') || (m.suggest ? 'Suggest a place after you join.' : 'Restaurant undecided.')}</p>${m.zone && screen === 'invitation' ? b('inviteMap', ic('Map', 17) + 'View area', 'link mid-link') : ''}</div>
  ${foot(b('in', 'Count me in', 'btn pill') + `<div class=between style="padding:12px 12px 0">${b('flex', 'Suggest a time', 'link')}${b('decline', 'Can’t make it', 'link')}</div>`)}`)
 }
@@ -2564,7 +2567,7 @@ async function run(f, button) {
   let restore
   const transition = pages.buttonTransition(button)
   const busy =
-    button &&
+    button && !button.matches('.plate-button') &&
     setTimeout(() => {
       if (button.isConnected) restore = pending(button)
     }, 240)
@@ -2643,7 +2646,7 @@ app.addEventListener('click', (event) => {
         const origin = screen
         await settlePlate(btn)
         if (screen === origin) return action(btn.dataset.a)
-      })
+      }, btn)
     }
     run(() => action(btn.dataset.a, btn), btn)
   }

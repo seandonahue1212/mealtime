@@ -47,10 +47,25 @@ async function check(engine, reducedMotion) {
     })
     await page.goto(url)
     await button('venue:5').waitFor()
-    await page.evaluate(async () => {
-      await document.fonts.ready
-      scrollTo(0, document.body.scrollHeight)
-    })
+    await page.evaluate(() => document.fonts.ready)
+    const toggle = page.locator('main .masthead .ball')
+    const header = await toggle.boundingBox()
+    for (const destination of ['home', 'explore']) {
+      await toggle.tap()
+      await current(destination)
+      assert.deepEqual(await toggle.boundingBox(), header)
+      if (reducedMotion === 'reduce') {
+        assert.equal(await page.locator('.leaving-page').count(), 0)
+      } else {
+        const moving = page.locator('main .agenda-heading, main .feed-list')
+        const offset = await moving.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).m41)
+        assert.ok(destination === 'home' ? offset > 0 : offset < 0)
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
+      }
+    }
+    await page.waitForFunction(() => !document.querySelector('.back-layer') &&
+      !document.querySelector('main .feed-list').getAnimations().length)
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
     await button('venue:12').waitFor()
     await button('venue:12').evaluate(row => row.scrollIntoView({ block: 'center' }))
     const y = await page.evaluate(() => {

@@ -1,4 +1,4 @@
-import { animatePrimaryAction } from './feedback.js'
+import { animateMasthead, animatePrimaryAction } from './feedback.js'
 
 // Keep the original sections laid out at their own scroll positions. Only the
 // foreground belongs to #app, so delegated actions always target the live page.
@@ -95,11 +95,11 @@ export function installPageSwipes(app, busy, restore) {
   // Capture the origin before navigation, but only animate a successful page
   // change. A validation error or a pending request keeps its original controls.
   function buttonTransition(button) {
-    if (reduced.matches || !button?.matches('.btn, [data-nav], [data-a="preview"]')) return
+    if (reduced.matches || !button?.matches('.masthead button, .btn, [data-nav], [data-a="preview"]')) return
     finishMotion?.()
     const origin = app.firstElementChild
     const y = scrollY
-    const kind = button.dataset.nav
+    const kind = button.closest('.masthead') ? 'masthead' : button.dataset.nav
     const start = button.getBoundingClientRect()
     return () => {
       const page = app.firstElementChild
@@ -120,7 +120,7 @@ export function installPageSwipes(app, busy, restore) {
         incoming.push(page.animate([{opacity:0}, {opacity:1}], {delay:105, duration:175, fill:'backwards'}))
       } else {
         exit = layer.animate([{opacity:1}, {opacity:0}], {duration:145, easing:'ease-out', fill:'forwards'})
-        incoming = animatePrimaryAction(page, start, origin)
+        incoming = kind === 'masthead' ? animateMasthead(page, start, origin) : animatePrimaryAction(page, start, origin)
       }
       function hideOrigin() {
         layer.classList.remove('leaving-page')

@@ -87,6 +87,10 @@
 }
 
 /* Datebook */
+:is([data-screen='home'], [data-screen='explore']) {
+  /* Contain horizontal transitions without adding a scroll container. */
+  overflow-x: clip;
+}
 .masthead {
   --header-gap: 14px;
   padding-top: var(--header-gap);
@@ -531,6 +535,15 @@
   font-size: 15px;
 }
 /* Invitations and replies */
+.preview-label {
+  --check: 6px;
+  --thread: #bf233b22;
+  display: inline-block;
+  padding: 4px 17px 5px;
+  border-radius: 3px;
+  font: italic 22px/1.15 var(--s);
+  color: #8c1f31;
+}
 .gingham {
   margin: clamp(18px, 3dvh, 36px) var(--pad) 8px;
   padding: 13px;

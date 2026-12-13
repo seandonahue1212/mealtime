@@ -143,10 +143,57 @@ export async function settlePlate(button) {
   const movements = Array.from(button.querySelectorAll('.fork, .knife'))
     .flatMap(utensil => utensil.getAnimations())
   await Promise.allSettled(movements.map(animation => animation.finished))
-
-  // The finished promises resolve before paint. Show the final pose briefly.
+  // Let the utensils land before the plate leaves the header.
   await new Promise(requestAnimationFrame)
-  await new Promise(resolve => setTimeout(resolve, 100))
+}
+
+export function animateMasthead(page, start, origin) {
+  const motion = []
+  const easing = 'cubic-bezier(.22,.76,.24,1)'
+  const enter = (el, transform, delay = 70) => motion.push(el.animate([
+    { opacity: 0, transform }, { opacity: 1, transform: 'none' },
+  ], { delay, duration: 235, easing, fill: 'backwards' }))
+
+  const toggle = page.querySelector('.masthead .ball svg')
+  if (toggle) {
+    // Calendar lives to the right of Explore. Only move the content below
+    // the shared header so the logo and the two tap targets stay put.
+    const direction = page.dataset.screen === 'home' ? 1 : -1
+    const content = '.masthead ~ *, .explore-head ~ *, .datebook ~ *, .explore-dock'
+    for (const el of origin.querySelectorAll(content)) {
+      motion.push(el.animate({ transform: ['none', 'translateX(' + -14 * direction + 'px)'] },
+        { duration: 145, easing: 'ease-in', fill: 'forwards' }))
+    }
+    for (const el of page.querySelectorAll(content)) enter(el, 'translateX(' + 24 * direction + 'px)', 85)
+    motion.push(origin.querySelector('.masthead .ball svg').animate([
+      { opacity: 1 }, { opacity: 0, transform: 'scale(.7)' },
+    ], { duration: 80, fill: 'forwards' }))
+    enter(toggle, 'scale(.7) rotate(' + -20 * direction + 'deg)', 50)
+    return motion
+  }
+
+  const plate = page.querySelector('.profile-heading .plate')
+  if (plate) {
+    // Move the actual profile plate from the button, above the outgoing page.
+    const end = plate.getBoundingClientRect()
+    motion.push(
+      origin.querySelector('.plate-button .plate').animate({ opacity: [0, 0] }, 150),
+      page.animate({ backgroundColor: ['transparent', 'white'], zIndex: [6, 6] }, 150),
+      plate.parentElement.animate({ borderBottomColor: ['transparent', 'var(--l)'] },
+        { delay: 90, duration: 180, fill: 'backwards' }),
+      plate.animate([
+        { transform: `translate(${start.x - end.x}px, ${start.y - end.y}px)` },
+        { transform: 'none' },
+      ], { duration: 310, easing }),
+    )
+    enter(page.querySelector('.profile-heading h1'), 'translateX(32px)', 150)
+    for (const el of page.querySelectorAll('.top, .profile-heading .link, .profile-heading ~ *'))
+      enter(el, 'translateY(10px)', 95)
+  } else {
+    // Guest sign-in has no matching plate.
+    for (const el of page.children) enter(el, 'translateY(12px)')
+  }
+  return motion
 }
 
 export function settleSelection(element) {

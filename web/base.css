@@ -43,6 +43,7 @@
 }
 /* Size the checks to the surface, from a narrow trim to the full tablecloth. */
 .gingham,
+.preview-label,
 .trim::before,
 .mealart::before,
 .explore-dock::before {
@@ -553,6 +554,9 @@ input[type='checkbox']:checked:before {
   visibility: visible;
   z-index: 5;
   box-shadow: -5px 0 22px #221e2126;
+}
+.back-layer.leaving-page:has(.masthead) {
+  box-shadow: none;
 }
 main.can-go-back {
   touch-action: pan-y pinch-zoom;

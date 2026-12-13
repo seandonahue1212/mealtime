@@ -122,7 +122,9 @@ body {
   contain: layout style;
 }
 .feed-list .nearby-label {
-  padding-inline: var(--pad);
+  margin-inline: var(--pad);
+  padding-top: 18px;
+  border-top: 1px solid var(--l);
 }
 .venue-row > img {
   grid-column: 1/-1;

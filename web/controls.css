@@ -95,13 +95,14 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .plate-button :is(.fork, .knife) {
-    transition: transform 280ms var(--settle);
+    transition: transform 190ms var(--settle);
   }
 }
 :where(.day.on, .area-marker, .tag, .picked-place, .quick-place, .invite-seat)[data-contact] {
   filter: brightness(0.9);
 }
 .day:not(.on)[data-contact],
+.masthead .ball[data-contact],
 .tools button[data-contact],
 .choice button.ball[data-contact],
 .calendar-head button[data-contact] {
@@ -164,6 +165,7 @@ button[aria-busy='true']:not(.btn) {
   #message button::before,
   #message button svg,
   .top button svg,
+  .masthead .ball svg,
   .tools button svg,
   .calendar-head button svg,
   .choice button.ball svg,
@@ -183,6 +185,7 @@ button[aria-busy='true']:not(.btn) {
   #message button[data-contact]::before {
     transform: translateY(1px) scale(0.94);
   }
+  .masthead .ball[data-contact] svg,
   :is(.reactions, #message, .tools, .top, .calendar-head, .choice) button[data-contact] svg,
   :is(.quick-place, .picked-place, .place)[data-contact] img,
   .invite-seat[data-contact] span {

@@ -60,10 +60,16 @@ async function check(engine, reducedMotion) {
       })
     })
     await profileButton.tap()
-    await get('profileSave').waitFor()
+    const entry = await p.waitForFunction(() => {
+      const plate = document.querySelector('main .profile-heading .plate')
+      if (plate) return { x: new DOMMatrix(getComputedStyle(plate).transform).m41 }
+    })
+    assert.equal((await entry.jsonValue()).x > 0, reducedMotion !== 'reduce')
     if (reducedMotion !== 'reduce') await p.waitForFunction(() => window.landed.length === 2)
     assert.deepEqual(await p.evaluate(() => window.landed.sort()),
       reducedMotion === 'reduce' ? [] : ['fork', 'knife'])
+    await p.waitForFunction(() => !document.querySelector('.leaving-page') &&
+      !document.querySelector('main .profile-heading').getAnimations({subtree:true}).length)
     await shot('profile')
     assert.equal(await p.inputValue('#profileForm [name=display]'), 'Sam')
     await p.locator('#profileForm [name=defaultArea]').waitFor()

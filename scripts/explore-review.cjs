@@ -360,6 +360,7 @@ async function run() {
     assert.equal(await rows.count(), localCount)
     assert.ok((await districts()).every(label => label === 'Chinatown'))
     await scrollNext()
+    assert.equal(await page.locator('main .nearby-label').evaluate(el => getComputedStyle(el).borderTopWidth), '1px')
     // The scroll appends another batch beyond the lazy-image threshold.
     // Check the cards we scrolled to, whose indices stay stable.
     const end = await rows.count()

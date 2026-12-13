@@ -207,6 +207,7 @@ const modalPages = [
 ]
 
 const explore=createExplorer({b,ic,e,draw,accountButton,app,go,toast,watchVenues,warmMenu,currentPosition,
+  menuReady: p => refreshAt.get(menuRequest(p)?.key) > Date.now(),
   preferences: () => ({ cuisine: account?.cuisine, favorites: account?.favorites, feed }),
 })
 const onAgenda = () => !!account && !mid && ['explore','home'].includes(screen)
@@ -657,7 +658,7 @@ function warmMenu(place, menu) {
     refreshAt.set(place.id, menu.updatedAt + 12*3600000)
   } else if (!document.hidden && !navigator.connection?.saveData) {
     const request = menuRequest(place)
-    if (request && !(refreshAt.get(request.key)>Date.now())) void loadMenu(request,true)
+    if (request && !(refreshAt.get(request.key)>Date.now())) return loadMenu(request, true)
   }
 }
 function loadMenu({key, params}, preview = false) {

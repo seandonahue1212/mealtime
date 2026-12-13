@@ -87,50 +87,34 @@ async function readListings(cityId, receive, retry = true) {
 }
 
 async function appendNearby(feed, center, cities, warmMenu, update) {
-  const candidates = []
-  function flush() {
-    candidates.sort((a, b) => distance(center, a) - distance(center, b))
-    for (const p of candidates) {
-      if (feed.places.some(v => v.picture === p.picture || sameVenue(v, p))) continue
-      feed.places.push(p)
+  await Promise.all(cities.map(async city => {
+    // Keep embedded menus. Explore schedules missing menus only for distinct,
+    // in-range candidates that fit in the lookahead window.
+    const source = cityFeed(city, (place, menu) => {
+      if (menu?.sections?.length) warmMenu(place, menu)
+    })
+    let received = 0
+    function collect() {
+      // Never import another search's own nearby pages.
+      const end = source.localCount ?? source.places.length
+      while (received < end) {
+        const p = source.places[received++]
+        if ((distance(center, p) ?? Infinity) > 12) continue
+        if (feed.places.some(v => v.picture === p.picture || sameVenue(v, p))) continue
+        feed.places.push(p)
+        update()
+      }
     }
-    candidates.length = 0
-  }
-  // Publish the first usable photo without waiting on a town's last page or photo.
-  // Batch later arrivals so nearby restaurants still sort together by distance.
-  let timer
-  try {
-    await Promise.all(cities.map(async city => {
-      const source = cityFeed(city, warmMenu)
-      let received = 0
-      function collect() {
-        // Never import another search's own nearby pages.
-        const end = source.localCount ?? source.places.length
-        for (const p of source.places.slice(received, end)) {
-          if ((distance(center, p) ?? Infinity) <= 12) candidates.push(p)
-        }
-        received = end
-        if (!candidates.length || timer) return
-        timer = setTimeout(() => {
-          timer = undefined
-          flush()
-          update()
-        }, feed.places.length ? 150 : 0)
-      }
-      const unsubscribe = source.subscribe(collect)
-      try {
-        collect()
-        await source.ready
-      } finally {
-        unsubscribe()
-      }
-      feed.error ||= source.error
-      feed.rejected ||= source.rejected
-    }))
-  } finally {
-    clearTimeout(timer)
-    flush()
-  }
+    const unsubscribe = source.subscribe(collect)
+    try {
+      collect()
+      await source.ready
+    } finally {
+      unsubscribe()
+    }
+    feed.error ||= source.error
+    feed.rejected ||= source.rejected
+  }))
 }
 
 export function cityFeed(city, warmMenu, preferences = () => ({})) {

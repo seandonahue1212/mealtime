@@ -36,7 +36,7 @@ async function review(engine, executablePath) {
       for (const c of calls) assert.deepEqual(c, {action: 'venueMenu', pid: c.pid, preview: true})
     }
     await page.goto(url)
-    await complete(40)
+    await complete(101)
     await tap('around')
     await page.getByRole('button', {name:'Chinatown', exact:true}).click()
     // Nearby picks can overlap the first neighborhood's preview cache.
@@ -47,9 +47,10 @@ async function review(engine, executablePath) {
     const { nyClock } = await import('../web/meal-time.js')
     const { time, date } = nyClock()
     const menus = new Set([0,3].flatMap(i => feedOrder(catalog, areas[i], areas[i].label,
-      Math.floor(time / 60), null, date, '').slice(0,40).map(p => p.id || p.photo)))
+      Math.floor(time / 60), null, date, '').slice(0,101).map(p => p.id || p.photo)))
     await complete(menus.size)
-    await tap('venue:10')
+    // Stay at the top to isolate tap reuse from the rolling scroll buffer.
+    await tap('venue:0')
     await page.locator('#app .venue-menu li').first().waitFor()
     await tap('explore')
     await tap('new')
@@ -75,7 +76,7 @@ async function review(engine, executablePath) {
     await page.locator('#app .venue-menu li').first().waitFor()
     await complete(menus.size)
     assert.deepEqual(errors, [])
-    console.log(engine.name(), '40 per feed, 25 + 25 location matches, 25 name matches, no duplicate taps')
+    console.log(engine.name(), '100 ahead, 25 + 25 location matches, 25 name matches, no duplicate taps')
   } finally {
     await browser.close()
   }

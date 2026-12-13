@@ -84,7 +84,7 @@ export function feedOrder(list, center, district, hour, feed, day, cuisine, favo
     return order(places, center, hour, priority, day, cuisine, places.length)
   })
 }
-export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, watchVenues, warmMenu, preferences, currentPosition }) {
+export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, watchVenues, warmMenu, menuReady, preferences, currentPosition }) {
   let state, watch, previews, cleanup, saved, selected
   let locationRequest = 0, locating = false, localPlaces
   // The heading can wrap, and a signed-in diner may also have a meal alert.
@@ -143,7 +143,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
       row.remove()
       if (list) expandPhoto()
       if (shelf && !shelf.querySelector('.pick-card')) shelf.remove()
-      if (list && list === state?.list && !list.querySelector('.venue-row')) more(state)
+      if (list && list === state?.list) trackPosition(state)
     },
     true,
   )
@@ -262,7 +262,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
       '<img width=864 height=560 src="' +
       photo(p) +
       '" alt="" decoding=async loading="' +
-      (i < 4 || (s.district && i < 35 && !navigator.connection?.saveData) ? 'eager' : 'lazy') +
+      (i < 4 || !navigator.connection?.saveData ? 'eager' : 'lazy') +
       '" fetchpriority="' +
       (i === 0 ? 'high' : i < 4 ? 'auto' : 'low') +
       '">'
@@ -279,55 +279,96 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
       'venue-row',
     )
   }
-  function more(s) {
-    if (s !== state || !s.list.isConnected) return
-    watch.disconnect()
-    if (!s.remaining.length && s.city?.hasMore) return s.city.more(s.center)
+  function appendRows(s, items) {
+    if (!items.length) return
     const start = s.shown.length
-    // Load every local card immediately. Only append other neighborhoods on scroll.
-    let count = 0
-    if (!start && s.district) {
-      while (count < s.remaining.length && s.remaining[count].area === s.district) count++
-    }
-    const items = s.remaining.splice(0, count || 8).filter(hasPhoto)
+    const before = s.rows.length
     s.shown.push(...items)
-    if (items.length) {
-      const before = s.list.childElementCount
-      s.list.insertAdjacentHTML('beforeend', items.map((p, j) => markup(p, start + j, s)).join(''))
-      for (const row of Array.from(s.list.children).slice(before)) {
-        if (row.matches('.venue-row')) previews.observe(row)
-      }
-    }
-    if (start) previews.add(items)
-    else preload(s)
-    watchNext(s)
+    s.list.insertAdjacentHTML('beforeend', items.map((p, j) => markup(p, start + j, s)).join(''))
+    for (let i = before; i < s.rows.length; i++) observeRow(s.rows[i])
+    if (!before) expandPhoto()
   }
-  function preload(s) {
-    // Unnamed locations render only eight cards at a time. Give them the
-    // same initial menu coverage as a full neighborhood.
-    previews.add([...s.shown, ...s.remaining.slice(0, Math.max(0, 40 - s.shown.length))])
+  function observeRow(row) {
+    previews.observe(row)
+    watch.observe(row)
   }
-  function watchNext(s) {
-    if (s.city) {
-      if (s.city.loading && (!s.shown.length || s.city.localCount != null)) {
-        // Keep the animation running when a partial page arrives.
-        if (!s.status.querySelector('.saute-pan')) s.status.innerHTML = sautePan
-        return
-      }
-      s.status.textContent = ''
-      if (s.city.loading) return
-      if (!s.city.hasMore && s.city.error && !s.list.querySelector('.venue-row')) {
-        s.status.innerHTML = '<p>Couldn’t load restaurants. Please try again.</p>' + b('explore','Try again','link')
-        return
-      }
-    }
-    if (s.remaining.length || s.city?.hasMore) watch.observe(s.status)
-    else if (!s.list.querySelector('.venue-row')) {
-      s.list.replaceChildren()
-      s.status.innerHTML = '<p>No reservable restaurants with photos nearby. Try another ' +
-        (s.city ? 'city' : 'neighborhood') + '.</p>' + b('around','Choose area','link')
-    }
+  function active(s) {
+    return s === state && !document.hidden && app.contains(s.list) && !s.status.hasAttribute('data-locating')
   }
+  // Count real cards above the viewport, excluding section labels and broken
+  // images. Absolute action indices stay stable for back navigation and taps.
+  function trackPosition(s) {
+    if (!active(s)) return
+    let low = 0, high = Math.max(0, s.rows.length - 1)
+    while (low < high) {
+      const mid = (low + high) >>> 1
+      if (s.rows[mid].getBoundingClientRect().bottom <= 0) low = mid + 1
+      else high = mid
+    }
+    s.cursor = low
+    fill(s)
+  }
+  function room(s) {
+    // Data Saver keeps discovery close to the viewport.
+    return s.cursor + 1 + (navigator.connection?.saveData ? 2 : 100) - s.rows.length
+  }
+  function fill(s) {
+    if (!active(s)) return
+    // Reserve a slot for each pending preview. Completion order, not candidate
+    // order, determines the next card. A slow lookup never stalls the others.
+    let slots = room(s) - s.running - s.ready.length - s.queued.length
+    while (slots > 0 && s.remaining.length) {
+      const p = s.remaining.shift()
+      if (!hasPhoto(p)) continue
+      slots--
+      // Cache hits and embedded menus never wait behind a network read.
+      if (menuReady(p)) s.ready.push(p)
+      else s.queued.push(p)
+    }
+    while (s.queued.length && s.running < 4 && s.running + s.ready.length < room(s)) {
+      const p = s.queued.shift()
+      s.running++
+      Promise.resolve(warmMenu(p)).finally(() => {
+        s.running--
+        if (s !== state) return
+        // Keep the existing menu link when the provider has no dishes.
+        if (hasPhoto(p)) s.ready.push(p)
+        fill(s)
+      })
+    }
+    if (s.ready.length && !s.frame && room(s) > 0) {
+      // Even a burst of cache hits paints one restaurant at a time.
+      s.frame = requestAnimationFrame(() => {
+        s.frame = null
+        if (!active(s) || room(s) <= 0) return
+        const next = s.ready.shift()
+        if (hasPhoto(next)) appendRows(s, [next])
+        fill(s)
+      })
+    }
+    if (slots > 0 && s.city?.hasMore && !s.city.loading) {
+      void s.city.more(s.center)
+      return
+    }
+    const waiting = s.running || s.ready.length || s.queued.length || s.city?.loading
+    const nearEnd = s.rows.length - s.cursor <= 5
+    if (waiting && nearEnd && room(s) > 0 && (!s.rows.length || s.city?.localCount != null || !s.city)) {
+      if (!s.status.querySelector('.saute-pan')) s.status.innerHTML = sautePan
+      return
+    }
+    s.status.textContent = ''
+    if (waiting || s.rows.length || s.remaining.length) return
+    if (s.city?.error) {
+      s.status.innerHTML = '<p>Couldn’t load restaurants. Please try again.</p>' + b('explore','Try again','link')
+      return
+    }
+    s.list.replaceChildren()
+    s.status.innerHTML = '<p>No reservable restaurants with photos nearby. Try another ' +
+      (s.city ? 'city' : 'neighborhood') + '.</p>' + b('around','Choose area','link')
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (state && !document.hidden) trackPosition(state)
+  })
   function show(catalog, feed, day, cuisine, area) {
     if (!locationRequest && !saved) locate(true)
     const center = selected || saved ||
@@ -350,6 +391,10 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
         city,
         remaining: city || locating ? [] : feedOrder(localPlaces, center, district, hour, feed, day, cuisine, favorites),
         shown: [],
+        queued: [],
+        ready: [],
+        running: 0,
+        cursor: 0,
         scroll: 0,
       }
     }
@@ -393,38 +438,46 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     }
     previews = watchVenues(s.shown, s.list)
 
-    watch = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((v) => v.target === s.status && v.isIntersecting)) more(s)
-      },
-      // Remote pages need time for discovery and photo checks. Start while
-      // the diner still has a few cards left, even on a three-result feed.
-      { rootMargin: city ? '1500px 0px' : '760px 0px' },
-    )
+    s.rows = s.list.getElementsByClassName('venue-row')
+    watch = new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting || e.boundingClientRect.bottom <= 0)) trackPosition(s)
+    })
     s.unsubscribe?.()
     if (s.shown.length) {
       s.list.innerHTML = s.shown.map((p,i)=>hasPhoto(p) ? markup(p,i,s) : '').join('')
-      for (const row of s.list.querySelectorAll('.venue-row')) previews.observe(row)
-      preload(s)
+      for (const row of s.rows) observeRow(row)
+      previews.add(s.shown)
     }
     if (city) {
       function append() {
         if (s !== state || !s.list.isConnected) return
         const start = s.received || 0
-        const batch = city.places.slice(start, city.localCount)
-        const nearby = city.places.slice(Math.max(start, city.localCount ?? city.places.length))
+        const end = city.localCount ?? city.places.length
+        const batch = city.places.slice(start, end)
         s.received = city.places.length
-        const ranked = order(batch, center, hour, null, day, cuisine, batch.length)
-        if (center.gps || favorites?.length) ranked.sort(cityPriority(center, { cuisine, favorites }))
-        s.remaining.push(...ranked, ...nearby)
-        if (s.remaining.length) more(s)
-        else watchNext(s)
-        expandPhoto()
+        // The opening city's own results still appear as soon as photos load.
+        if (batch.length) {
+          const ranked = order(batch, center, hour, null, day, cuisine, batch.length).filter(hasPhoto)
+          if (center.gps || favorites?.length) ranked.sort(cityPriority(center, { cuisine, favorites }))
+          appendRows(s, ranked)
+          previews.add(ranked)
+        }
+        s.remaining.push(...city.places.slice(Math.max(start, end)))
+        fill(s)
       }
       s.unsubscribe = city.subscribe(append)
       append()
-    } else if (!s.shown.length) more(s)
-    else watchNext(s)
+    } else {
+      if (!s.shown.length) {
+        // Preserve the opening neighborhood (or eight cards for an unnamed area).
+        let count = 0
+        if (district) while (s.remaining[count]?.area === district) count++
+        const opening = s.remaining.splice(0, count || 8).filter(hasPhoto)
+        appendRows(s, opening)
+        previews.add(opening)
+      }
+      fill(s)
+    }
     expandPhoto(s.scroll)
     if (s.scroll)
       requestAnimationFrame(() => {
@@ -439,6 +492,7 @@ export function createExplorer({ b, ic, e, draw, accountButton, app, go, toast, 
     resetOpening,
     resume() {
       if (!locating && app.querySelector('[data-locating]')) go('explore')
+      else if (state) trackPosition(state)
     },
     city: () => state?.city,
     center: () => locating ? undefined : state?.center,

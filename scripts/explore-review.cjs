@@ -68,7 +68,10 @@ async function run() {
     const mapWidth = (await at('cityMap').boundingBox()).width
     const { exploreCatalog: activeCatalog } = await import('../web/explore.js')
     const active = activeCatalog((await import('../netlify/server/meal.mjs')).venues)
-    assert.equal(await rows.count(), active.filter(p => p.area === 'SoHo').length)
+    const openingCount = active.filter(p => p.area === 'SoHo').length
+    assert.ok(await rows.count() >= openingCount)
+    assert.ok((await rows.locator('.venue-copy .sm').allTextContents()).slice(0,openingCount)
+      .every(label => label.includes('SoHo')))
     assert.equal(await rows.locator('svg').count(), 0)
     console.log('First picks', await page.locator('.venue-copy strong').allTextContents())
     await shot('feed')
@@ -299,6 +302,7 @@ async function run() {
     await tap('explore')
     await page.waitForFunction(() => scrollY > 300)
     await noFooter()
+    await page.waitForFunction(() => document.querySelectorAll('main .venue-row').length >= 101)
     await scrollNext()
     await scrollNext()
     assert.equal((await rows.last().locator('img').boundingBox()).width, 393)
@@ -386,11 +390,10 @@ async function run() {
       photo(p) !== broken && (p.area === 'Chinatown' || distance(areas[3], p) < 3.2))
     const localCount = available.filter(p => p.area === 'Chinatown').length
     assert.ok(localCount > 0)
-    assert.equal(await rows.count(), localCount)
-    assert.ok((await districts()).every(label => label === 'Chinatown'))
+    assert.ok(await rows.count() >= localCount)
+    assert.ok((await districts()).slice(0,localCount).every(label => label === 'Chinatown'))
     await scrollNext()
     assert.equal(await page.locator('main .nearby-label').evaluate(el => getComputedStyle(el).borderTopWidth), '1px')
-    // The scroll appends another batch beyond the lazy-image threshold.
     // Check the cards we scrolled to, whose indices stay stable.
     const end = await rows.count()
     await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
@@ -407,7 +410,7 @@ async function run() {
     assert.ok(labels.length > localCount && labels.length <= available.length)
     assert.ok(!labels.slice(next).includes('Chinatown'))
     assert.doesNotMatch(await page.locator('main .feed-list').innerText(), /At 43 Bayard/i)
-    assert.equal(await rows.count(), await page.locator('main .venue-row > img[src^="venue-"]').count())
+    assert.equal(await page.locator('main .venue-row > img:not([src^="venue-"])').count(), 0)
     await tap('around')
     await input.fill('Financial District')
     await input.press('Enter')
@@ -534,6 +537,13 @@ async function run() {
     }
     const requests = []
     const nextCity = Promise.withResolvers()
+    const heldMenus = new Map([4, 5].map(n => ['us-tx' + n, Promise.withResolvers()]))
+    await page.route('**/api', async route => {
+      const gate = heldMenus.get(route.request().postDataJSON()?.pid)
+      if (!gate) return route.fallback()
+      await gate.promise
+      return route.fulfill({json:{sections:[{title:'Dinner',items:[{name:'Soup',price:'$9'}]}]}})
+    })
     await page.route('**/city-restaurants?*', async route => {
       const id = new URL(route.request().url()).searchParams.get('city')
       requests.push(id)
@@ -550,12 +560,19 @@ async function run() {
     await tap('around')
     await input.fill('Cockrell Hill, TX')
     await input.press('Enter')
-    await rows.nth(8).waitFor({state:'attached'})
     const namesInFeed = () => rows.locator('strong').allTextContents()
+    await rows.nth(6).waitFor({state:'attached'})
+    const partial = await namesInFeed()
+    assert.deepEqual(partial.slice(3).sort(), ['Table 6','Table 7','Table 8','Table 9'])
+    heldMenus.get('us-tx5').resolve()
+    await rows.nth(7).waitFor({state:'attached'})
+    assert.deepEqual(await namesInFeed(), [...partial,'Table 5'])
+    heldMenus.get('us-tx4').resolve()
+    await rows.nth(8).waitFor({state:'attached'})
     const initial = await namesInFeed()
     assert.deepEqual(initial.slice(0,3).sort(), ['Table 1','Table 2','Table 3'])
-    assert.deepEqual(initial.slice(3), [4,5,6,7,8,9].map(n=>'Table '+n))
-    assert.deepEqual(requests.sort(), ['4815796','4819000','4821628'])
+    assert.deepEqual(initial, [...partial,'Table 5','Table 4'])
+    assert.deepEqual(requests.slice(0,3).sort(), ['4815796','4819000','4821628'])
     await scroll(100000)
     await pan.waitFor()
     await pan.evaluate(el => el.getAnimations()[0]?.finished)
@@ -573,7 +590,7 @@ async function run() {
     await noFooter()
     assert.deepEqual(await namesInFeed(), [...initial,'Table 10'])
     assert.equal(await page.locator('main .nearby-label').count(), 1)
-    assert.equal(await page.locator('main .nearby-label + button strong').innerText(), 'Table 4')
+    assert.equal(await page.locator('main .nearby-label + button strong').innerText(), initial[3])
     assert.equal(await location.innerText(),'Cockrell Hill, TX')
     assert.equal(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),

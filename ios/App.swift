@@ -31,7 +31,7 @@ final class MealScene: UIResponder, UIWindowSceneDelegate {
 }
 
 final class MealController: UIViewController, WKNavigationDelegate, WKScriptMessageHandler {
-    private let base = URL(string: "https://mealtime-supper.netlify.app/")!
+    private let base = URL(string: "https://mealtime-nyc.netlify.app/")!
     private let cherry = UIColor(red: 197/255, green: 38/255, blue: 60/255, alpha: 1)
     private var web: WKWebView!
     private let launchLogo = UILabel()

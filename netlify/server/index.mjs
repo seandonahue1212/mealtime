@@ -142,7 +142,7 @@ async function locations(input, ip) {
   rate.set('search', (rate.get('search') || 0) + 1)
   const query = new URLSearchParams({ q, limit: 4, lang: 'en' })
   const response = await fetch('https://photon.komoot.io/api/?' + query, {
-    headers: { 'User-Agent': 'Mealtime/1.0 (+https://mealtime-supper.netlify.app/)' },
+    headers: { 'User-Agent': 'Mealtime/1.0 (+https://mealtime-nyc.netlify.app/)' },
     signal: AbortSignal.timeout(7000),
   })
   check(response.ok, 'Location search unavailable.')

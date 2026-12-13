@@ -28,7 +28,7 @@ export const biltConfig = {
   staging: !!(process.env.BILT_CLIENT_ID && process.env.BILT_CLIENT_SECRET),
 }
 const origin = cloud
-  ? 'https://mealtime-supper.netlify.app'
+  ? 'https://mealtime-nyc.netlify.app'
   : 'http://localhost:' + (process.env.PORT || 4130)
 const get = (store, token) => {
   const value = store.get(token)

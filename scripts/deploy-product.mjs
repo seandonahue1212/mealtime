@@ -12,9 +12,9 @@ if (process.argv.length !== 3 || process.argv[2] !== '--confirm-production') {
   process.exit(1)
 }
 
-const site = '7220e2c6-9848-454d-af03-89dde3558a31'
+const site = '95eec04f-dcdc-4749-a3d0-8a51d7834c4f'
 if (JSON.parse(readFileSync('.netlify/state.json', 'utf8')).siteId !== site)
-  throw Error('Link this checkout to mealtime-supper first.')
+  throw Error('Link this checkout to mealtime-nyc first.')
 // Resolve the pinned CLI only after the release is explicitly confirmed.
 const cli = realpathSync(execFileSync('npm',
   ['exec', '--yes', '--package=netlify-cli@27.29.0', '--', 'which', 'netlify'],

@@ -26,8 +26,8 @@ def wrap(x,y,s,width,sz=11,ld=14.6,col=ink,font='Main'):
  return y
 rect(0,0,612,792,cream)
 label(38,33,'EEG/HACK    /    GROUP DINING', 'Bold',9,accent)
-label(574,33,'mealtime-supper.netlify.app','Bold',9,muted,True)
-c.linkURL('https://mealtime-supper.netlify.app/',(370,752,574,780),relative=0,thickness=0)
+label(574,33,'mealtime-nyc.netlify.app','Bold',9,muted,True)
+c.linkURL('https://mealtime-nyc.netlify.app/',(370,752,574,780),relative=0,thickness=0)
 rule(46)
 label(36,104,'Mealtime','Display',56)
 label(39,133,'Where and when can we all meet?','It',17.2,accent)
@@ -65,7 +65,7 @@ label(278,266,'“Could you do 7:45 instead?”','Display',18,ink)
 label(278,289,'That time works for everyone else.','Main',10.5,muted)
 
 label(38,343,'How a meal comes together','Display',20)
-steps=[('Propose a meal','Pick a time and type a location or draw a circle on the map. Restaurants are optional. The host decides who can invite friends and suggest places.'),('Collect suggestions','Friends share their time windows and vote privately. The host enters seating times checked with each restaurant.'),('Ask one person privately','If a time falls just outside one guest’s range, only that guest gets the question. A no stays private.'),('Book and share','The host rechecks the table, books and shares a confirmed plan. Anyone can host or join without a Bilt account.')]
+steps=[('Propose a meal','Pick a time and a neighborhood. Search for a restaurant or leave the choice open. Share a link with a friend.'),('Collect suggestions','Friends share their time windows and vote privately. Mealtime checks available times against the group’s replies.'),('Ask one person privately','If a time falls just outside one guest’s range, only that guest gets the question. A no stays private.'),('Book and share','A host connected to Bilt can book eligible tables. Both diners can save the confirmed plan to their calendars.')]
 
 for i,(h,b) in enumerate(steps):
  x=38+280*(i%2); y=369+74*(i//2)
@@ -74,7 +74,7 @@ for i,(h,b) in enumerate(steps):
  print(i,end)
 rule(503)
 label(38,530,'What the judges can try','Display',20)
-rows=[('Menus','Open a restaurant to see dishes, prices and group policies.'),('Vert  /  UI & UX','Answer privately on one phone and watch the host’s shortlist update on another.'),('Bilt  /  Optional','Check available tables and review a staging cart.'),('Netlify','Join on a Netlify site and watch Netlify Server sync the table over WebSockets.'),('EEG  /  Grand Prize','Start a meal on a laptop and scan the invitation on a phone.')]
+rows=[('String','Web Access finds menus. Browser reads each branch’s booking rules.'),('Vert  /  UI & UX','Answer privately on one phone and watch the host’s shortlist update on another.'),('Bilt Member MCP','Check seats, opt into offers and history, then review an eligible table.'),('Bilt Checkout','See how one guest opting into a $95 menu changes the test checkout.'),('Netlify','Server sends live updates over WebSockets. Blobs saves the shared plan.')]
 for i,(a,b) in enumerate(rows):
  y=554+i*21
  label(38,y,a,'Bold',10.3,ink)
@@ -83,7 +83,7 @@ for i,(a,b) in enumerate(rows):
 rule(661)
 label(38,685,'WHAT WOULD MAKE BOOKING EASIER?','Bold',9,accent)
 wrap(38,707,'A temporary hold would keep the table available while a guest replies. A reservation-linked cart could let diners pay separately.',535,11.5,15.4)
-label(38,756,'The video uses example times. Guests can join without Bilt. The host books directly with the restaurant.','Main',9.4,muted)
+label(38,756,'The video simulates available tables, booking and checkout. Guests can join without Bilt.','Main',9.4,muted)
 x=38
 for title,url in [('One White Street FAQ','https://onewhitestreetnyc.com/faqs'),('Gran Morsi menu','https://www.granmorsi.com/menu'),('Group booking terms','https://www.opentable.com/r/gran-morsi-new-york')]:
  w=fm.stringWidth(title,'Bold',9)

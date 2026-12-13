@@ -4,7 +4,7 @@ Pick a restaurant and a time that work for your group.
 
 Mealtime is a mobile group meal planner. The host picks a time and an area. Restaurants can come later. Friends reply privately. If moving dinner by 15 minutes would make room for everyone, only the person who needs to shift gets asked.
 
-[Open Mealtime](https://mealtime-supper.netlify.app/) · [Slides and three-minute demo](https://mealtime-supper.netlify.app/show/) · [Solo presentation guide](PRESENT.md)
+[Open Mealtime](https://mealtime-nyc.netlify.app/) · [Slides and three-minute demo](https://mealtime-nyc.netlify.app/show/) · [Solo presentation guide](PRESENT.md)
 
 See [ten screens from the live app](output/Mealtime-mobile.png) and the [design study](DESIGN-STUDY.md) behind the invitation, calendar and shared table. The study covers 29 iPhone apps.
 
@@ -45,7 +45,7 @@ For iOS launch checks, keep the generated scene manifest enabled. `MealScene` cr
 
 ### Keeping your meals
 
-If you originally used a username, link your email in **My profile** or open [Link your email](https://mealtime-supper.netlify.app/#link-email) when signed out. Confirm your current password once to keep your existing meals and sessions.
+If you originally used a username, link your email in **My profile** or open [Link your email](https://mealtime-nyc.netlify.app/#link-email) when signed out. Confirm your current password once to keep your existing meals and sessions.
 
 If you have an active session without a password, open **My profile → Create an account to keep my meals** before signing out or letting the session expire. Choose an email and password to keep your meals, profile and favorites. Sign in again on other devices.
 
@@ -117,7 +117,7 @@ The server encrypts the Bilt connection, pending authorization and short-lived b
 
 ### Bilt access and recovery
 
-Bilt’s event client only accepts loopback callbacks. Mealtime uses `http://localhost:45454/callback` and checks the sign-in state and PKCE verifier. For an automatic return on a demo laptop, optionally run `npm run host` there before opening [local sign-in](http://localhost:4130/#connect-bilt) or [production sign-in](https://mealtime-supper.netlify.app/#connect-bilt). Local and production meals are separate. Automatic web return on any device requires Bilt to register the hosted callback. Production defaults to closing new member connections at the start of Monday, December 14, 2026 in New York. Set `BILT_MCP_UNTIL` to a sponsor-approved ISO timestamp to change that cutoff. The event guide specifies Monday without an exact time. Manual planning stays available. See [Member MCP](https://mcp.bilt.com/docs).
+Bilt’s event client only accepts loopback callbacks. Mealtime uses `http://localhost:45454/callback` and checks the sign-in state and PKCE verifier. For an automatic return on a demo laptop, optionally run `npm run host` there before opening [local sign-in](http://localhost:4130/#connect-bilt) or [production sign-in](https://mealtime-nyc.netlify.app/#connect-bilt). Local and production meals are separate. Automatic web return on any device requires Bilt to register the hosted callback. Production defaults to closing new member connections at the start of Monday, December 14, 2026 in New York. Set `BILT_MCP_UNTIL` to a sponsor-approved ISO timestamp to change that cutoff. The event guide specifies Monday without an exact time. Manual planning stays available. See [Member MCP](https://mcp.bilt.com/docs).
 
 **Private dining preferences** is optional. It checks up to 90 days of posted dining activity and offers. Only matched preferences affect Explore. Opting in from a meal allows eligible branches to break ties for that meal. Stop using preferences or disconnect to remove the contribution. This workflow does not infer anyone’s budget. **Check history and offers once** reports whether Bilt returned card activity and matched a restaurant. It does not enable ranking. The result clears on close or after one minute. A member without a Bilt Card can still use table search.
 
@@ -140,7 +140,7 @@ For a matched time window, combine production server and scheduled-function logs
 - `node scripts/branch-review.mjs --live` compares current public restaurant pages with the first labeled sample. Pass a second argument such as `tests/fixtures/branch-policy-2.json` for another sample. Replace `--live` with a directory containing `<id>.html` snapshots for an offline replay. This checks extraction and group matching at known URLs. It does not test discovery, provider inventory or whether the restaurants have changed their policies.
 - `npm test` covers permissions, private responses, consent, party changes, budget constraints and restaurant ordering.
 - With Playwright installed, `node scripts/dining-review.cjs` checks the Explore feed, Bilt table access and reservation review with sample data. It starts an isolated local server.
-- `node scripts/netlify-review.cjs` checks the QR destination, guest admission, private replies, revision-only WebSockets, reload, polling and reconnect. It uses localhost by default. `NETLIFY_REVIEW=1 URL=https://mealtime-supper.netlify.app node scripts/netlify-review.cjs` creates six disposable accounts and two meals on the deployed revision. No booking or payment is submitted.
+- `node scripts/netlify-review.cjs` checks the QR destination, guest admission, private replies, revision-only WebSockets, reload, polling and reconnect. It uses localhost by default. `NETLIFY_REVIEW=1 URL=https://mealtime-nyc.netlify.app node scripts/netlify-review.cjs` creates six disposable accounts and two meals on the deployed revision. No booking or payment is submitted.
 - `STAGING_CART=1 node scripts/sponsor-review.cjs` uses the configured local site and a real, unpaid Bilt staging cart. It checks the published String Browser evidence, absence of a restaurant booking link and the server-verified subtotal. Set URL to the production origin to repeat on Netlify.
 - With Playwright, Chromium, WebKit and axe-core installed, start the local app and run `node scripts/mobile-review.cjs`. It saves screenshots at four viewport sizes and a layout report under output/playwright. The large phone run includes automated accessibility checks. Use AUDIT_ALL=1 to include the other sizes.
 - With Playwright, Chromium and WebKit installed, run `node scripts/touch-review.cjs` against the local app. It tests contact, cancellation, double taps, keyboard retry, failure recovery, and reduced motion. Network writes and the feedback bridge are simulated for this check.

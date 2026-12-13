@@ -2,7 +2,7 @@ const signup = require('./test-account.cjs')
 const { chromium } = require('playwright'),
   fs = require('fs'),
   assert = require('node:assert/strict')
-const base = process.env.URL || 'https://mealtime-supper.netlify.app',
+const base = process.env.URL || 'https://mealtime-nyc.netlify.app',
   out = process.env.OUT || 'output/screens'
 fs.mkdirSync(out, { recursive: true })
 const browserPath = process.env.BROWSER

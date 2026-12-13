@@ -6,7 +6,7 @@ import { authorize, finishProfileLogin, finishLogin, disconnectBilt, memberState
 import { start, startForOrigin, callbackOrigin } from '../netlify/server/member.mjs'
 
 test('the companion only returns to the registered Mealtime origin for each flow', () => {
-  for (const origin of ['http://localhost:4130','http://localhost:4131','https://mealtime-supper.netlify.app']) {
+  for (const origin of ['http://localhost:4130','http://localhost:4131','https://mealtime-nyc.netlify.app']) {
     const {state,url} = startForOrigin(origin)
     assert.equal(callbackOrigin(state),origin)
     assert.equal(new URL(url).searchParams.get('redirect_uri'),'http://localhost:45454/callback')
@@ -14,11 +14,12 @@ test('the companion only returns to the registered Mealtime origin for each flow
   assert.equal(callbackOrigin(startForOrigin('http://localhost:9999').state),undefined)
   assert.equal(callbackOrigin(start('local.9999.').state),undefined)
   assert.equal(callbackOrigin(start('local.4131.example.').state),undefined)
+  assert.equal(callbackOrigin(start('site.').state),undefined)
   assert.equal(callbackOrigin(start().state),undefined)
 })
 
 test('the clipboard parser only returns the current loopback state and code', () => {
-  const {state, url} = start('site.')
+  const {state, url} = startForOrigin('https://mealtime-nyc.netlify.app')
   const base = 'http://localhost:45454/callback'
   const query = '?state=' + state + '&session_state=private&code=abc.1-2_3'
   for (const address of [base + query, base.slice(7) + query])

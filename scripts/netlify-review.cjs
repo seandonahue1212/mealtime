@@ -9,7 +9,7 @@ const sharp = require('sharp')
 const signup = require('./test-account.cjs')
 
 const url = process.env.URL || 'http://localhost:4130'
-const live = url === 'https://mealtime-supper.netlify.app'
+const live = url === 'https://mealtime-nyc.netlify.app'
 const date = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
 const button = (page, action) => page.locator(`#app [data-a="${action}"]`).first()
 const tap = (page, action) => button(page, action).click()

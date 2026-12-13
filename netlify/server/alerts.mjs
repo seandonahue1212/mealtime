@@ -130,7 +130,7 @@ export function alerts({ read, save, queued, list, remove, durable = !!list, sen
         if (TTL > 0) {
           await send(device.sub, JSON.stringify({ mid, question: event.startsWith('ask-') }), {
             TTL, urgency: 'high', timeout: 7000, topic: stamp.slice(0,32),
-            vapidDetails: { subject: 'https://mealtime-supper.netlify.app/', publicKey, privateKey },
+            vapidDetails: { subject: 'https://mealtime-nyc.netlify.app/', publicKey, privateKey },
           })
           outcome = 'sent'
         }

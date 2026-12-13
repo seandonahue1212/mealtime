@@ -4,7 +4,7 @@ const assert = require('node:assert/strict')
 const { chromium } = require('playwright')
 const signup = require('./test-account.cjs')
 const url = process.env.URL || 'http://localhost:4130'
-assert(/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(url) || url === 'https://mealtime-supper.netlify.app')
+assert(/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(url) || url === 'https://mealtime-nyc.netlify.app')
 assert.equal(process.env.STAGING_CART, '1', 'Set STAGING_CART=1 for a Bilt test cart.')
 ;(async () => {
   const browser = await chromium.launch({ executablePath:process.env.BROWSER })

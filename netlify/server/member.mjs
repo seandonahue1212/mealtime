@@ -8,7 +8,8 @@ const nonce = () => randomBytes(36).toString('base64url')
 const appOrigins = new Map([
   ['local.', 'http://localhost:4130'],
   ['local.4131.', 'http://localhost:4131'],
-  ['site.', 'https://mealtime-supper.netlify.app'],
+  // Keep callbacks from older installations bound to their original site.
+  ['site.nyc.', 'https://mealtime-nyc.netlify.app'],
 ])
 export function startForOrigin(origin) {
   for (const [prefix, target] of appOrigins) if (target === origin) return start(prefix)

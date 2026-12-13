@@ -1,12 +1,12 @@
 # Presenting Mealtime
 
-[Open the slides](https://mealtime-supper.netlify.app/show/) · [Play the recording](https://mealtime-supper.netlify.app/show/#video) · [Open Mealtime](https://mealtime-supper.netlify.app/)
+[Open the slides](https://mealtime-nyc.netlify.app/show/) · [Play the recording](https://mealtime-nyc.netlify.app/show/#video) · [Open Mealtime](https://mealtime-nyc.netlify.app/)
 
 Use the arrow keys to change slides and F for full screen. The last QR code opens the app. For a solo live walkthrough, use the laptop as the host and a phone as the guest.
 
 ## Recorded demo · December 13
 
-[Read along with the video](https://mealtime-supper.netlify.app/show/Mealtime-Dec13-read-along.html) · [Voiceover PDF](output/pdf/Mealtime-Dec13-voiceover.pdf) · [Timed script](output/Mealtime-Dec13-voiceover.md)
+[Read along with the video](https://mealtime-nyc.netlify.app/show/Mealtime-Dec13-read-along.html) · [Voiceover PDF](output/pdf/Mealtime-Dec13-voiceover.pdf) · [Timed script](output/Mealtime-Dec13-voiceover.md)
 
 Mia and Sam plan dinner at Taishoken for 7:30 p.m. in New York. The recording uses simulated availability, booking and checkout. The $95 checkout example is for Gran Morsi.
 

@@ -26,7 +26,7 @@ Sam is browsing Explore when his request arrives. He could keep 7:30, which woul
 
 **2:10–2:50 · Reservation and estimate**
 
-The host reviews the time and party before making a reservation. A guest’s yes never books a table. We verified a $570 staging cart for all six diners. The protected form requires separate Bilt access. No payment or order went through. The final booking in the film is simulated.
+The host reviews the time and party before making a reservation. A guest’s yes never books a table. All six diners chose family style in our test. Bilt’s hosted checkout showed six at $95 each, totaling $570. We stopped before payment. The final booking in the film is simulated.
 
 **2:50–3:00 · Next dinner**
 
@@ -38,12 +38,12 @@ Friends save the plan to their calendars. Dinner clubs could pay $5 per month th
 2. Scan the invitation QR on your phone. Choose **Count me in**, sign in with a different account, set a time window and join. Suggest a restaurant. Show the update on the laptop.
 3. Open **Vote** on the phone. Swipe and undo. On the laptop, select a restaurant and show **Enter checked times**. For a real meal, use only times verified with the restaurant.
 4. With an eligible member signed in on the laptop, open **Check tables → Check tables with Bilt**. Show the matching options. Stop before **Confirm real reservation**. Use the recording for the simulated confirmation.
-5. Open the Gran Morsi menu estimate and choose **Test Bilt Checkout**. Show the verified staging result only if the guest form is accessible and Bilt has confirmed a test payment.
+5. Open the Gran Morsi menu estimate and show how many diners opted in. As host, choose **Review Bilt checkout**. For a new cart, select **Review with Bilt**. In a browser with staging access, select **Continue to Bilt**, then **Continue as guest**. Compare the quantity and total. Stop before **Pay now**. If staging access is unavailable, show the Mealtime estimate and describe the prior test.
 
 ## Questions
 
 **What would improve Bilt support?** A shared restaurant ID across transactions, offers and availability, plus an eligibility check for each location. A reservation-linked merchant cart could let people pay their own shares.
 
-**What works today?** Two independent browser sessions share updates through Netlify Server and Blobs. Menus update automatically. Saved selections are labeled. Bilt Checkout returned an open staging session. Completing hosted checkout requires separate access.
+**What works today?** Two independent browser sessions share updates through Netlify Server and Blobs. Menus update automatically. Saved selections are labeled. Bilt’s hosted guest checkout showed $95 for one diner and $570 for six in staging. The partner API confirmed the six-person cart was still open and unpaid after review.
 
 **What if Wi-Fi fails?** Open the downloaded PDF or the local copy of output/index.html. The video has on-screen explanations and instrumental music. It can play muted while you talk.

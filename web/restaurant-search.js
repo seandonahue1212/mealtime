@@ -1,6 +1,6 @@
 import { loadPhoto, readListings, townListings } from './city-feed.js'
 import { hasPhoto } from './explore.js'
-import { sameVenue } from './nyc.js'
+import { normalize, sameVenue } from './nyc.js'
 import { districtNames } from './districts.js'
 
 // A city in either field scopes this search only. A neighborhood stays a
@@ -10,11 +10,13 @@ export function searchScope(index, text, district) {
   const area = district.trim()
   // The Census list has namesakes for NYC boroughs in other states.
   // Explicit city/state pairs always use their own records.
-  const borough = (area || query).match(/^(brooklyn|manhattan|queens|(?:the )?bronx|staten island)(?:,? ny)?$/i)
+  const borough = normalize(area || query).match(
+    /^(brooklyn|manhattan|queens|(?:the )?bronx|staten island)(?: (?:ny|new york))?$/,
+  )
   if (borough && index) return {
     city: index.search('NYC', 1, true)[0],
     name: area ? query : '',
-    area: borough[1].toLowerCase().replace(/^the /, ''),
+    area: borough[1].replace(/^the /, ''),
   }
   const city = index?.search(area || query, 1, true)[0]
   if (city) return { city, name: area ? query : '', area: '' }

@@ -34,6 +34,24 @@ test('both Search fields recognize exact cities and states, leaving partial name
   assert.equal(searchScope(cities, '', 'Brooklyn CT').city.label, 'Brooklyn, CT')
 })
 
+test('Search and Add keep NYC borough filters across state spellings and comma spacing', () => {
+  const cities = cityIndex(rows)
+  const city = cityForArea('New York, NY')
+  for (const [location, area] of [
+    ['Brooklyn,NY', 'brooklyn'],
+    ['Manhattan, New York', 'manhattan'],
+    ['Queens,  NY', 'queens'],
+    ['The Bronx, N.Y.', 'bronx'],
+    ['Staten Island New York', 'staten island'],
+  ]) {
+    const expected = {city, name:'Blue Cafe', area}
+    assert.deepEqual(searchScope(cities, 'Blue Cafe', location), expected)
+    assert.deepEqual(addSearchScope(cities, 'Blue Cafe in ' + location), expected)
+    assert.deepEqual(addSearchScope(cities, location), {city, name:'', area})
+  }
+  assert.equal(addSearchScope(cities, 'Brooklyn,CT').city.label, 'Brooklyn, CT')
+})
+
 test('Add uses one field for restaurants, addresses, NYC neighborhoods and US cities', () => {
   const cities = cityIndex(rows)
   for (const text of ['Pepolino', '155 W 51st St']) {
